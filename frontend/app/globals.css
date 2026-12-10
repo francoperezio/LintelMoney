@@ -179,3 +179,11 @@ th.num { text-align: right; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 150ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0ms !important; }
 }
+
+/* Hover: buttons and cards lift with a soft shadow. */
+:root { --lift: 0 18px 36px -16px #03060d40, 0 4px 10px -4px #03060d1a; --lift-sm: 0 10px 20px -10px #03060d4d, 0 2px 6px -2px #03060d1f; }
+button, .button, .card { transition: transform .25s var(--ease-out), box-shadow .25s var(--ease-out), background-color .2s ease, border-color .2s ease, color .2s ease; }
+@media (hover: hover) {
+  button:hover:not(:disabled):not(.link):not(.asset), .button:hover { transform: translateY(-2px); box-shadow: var(--lift-sm); }
+  .card:not(.note):hover { transform: translateY(-4px); box-shadow: var(--lift); border-color: var(--line-strong); }
+}

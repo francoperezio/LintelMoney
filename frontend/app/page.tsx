@@ -25,7 +25,6 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-in">
-            <span className="lp-badge">Real-world asset lending · Cardano</span>
             <h1>Borrow dollars against your tokenized real estate. Keep the asset.</h1>
             <p className="lp-lead">
               Lock a tokenized real-world asset as collateral and receive a dollar stablecoin on Cardano. Repay and it is

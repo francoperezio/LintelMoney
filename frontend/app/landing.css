@@ -28,7 +28,6 @@
 
 .lp section.lp-hero { background: linear-gradient(var(--raised), var(--bg)); text-align: center; padding: clamp(72px, 10vw, 136px) 0; }
 .lp-hero .lp-in { display: grid; justify-items: center; gap: var(--s5); }
-.lp-badge { font-family: var(--mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); background: var(--accent-soft); border: 1px solid #b9d5ff; border-radius: 999px; padding: var(--s1) var(--s3); }
 .lp-row { display: flex; align-items: center; justify-content: center; gap: var(--s5); flex-wrap: wrap; margin-top: var(--s2); }
 
 /* Example loan as the figures band: number on top, label pinned to the bottom. */
@@ -75,4 +74,14 @@
   .lp-facts li { border-left: 0; padding-left: 0; min-height: 0; padding-bottom: var(--s5); border-top: 1px solid var(--on-dark-line); }
   .lp-facts li:first-child { border-top: 0; }
   .lp-cards article, .lp-sides article { min-height: 0; }
+}
+
+/* Hover: everything clickable or card-like lifts with a soft shadow. */
+.lp-cta, .lp-cards article, .lp-sides article, .lp-panel { transition: transform .25s var(--ease-out), box-shadow .25s var(--ease-out), background-color .2s ease, border-color .2s ease, color .2s ease; }
+.lp-stats div { transition: background-color .2s ease; }
+@media (hover: hover) {
+  .lp-cards article:hover, .lp-sides article:hover, .lp-panel:hover { transform: translateY(-6px); box-shadow: var(--lift); }
+  .lp-cards article:hover { border-color: var(--line-strong); }
+  .lp-cta:hover { transform: translateY(-2px); box-shadow: var(--lift-sm); }
+  .lp-stats div:hover { background: var(--side); }
 }
