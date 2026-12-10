@@ -1,17 +1,75 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { recommendedActions, type ActionKind, type Chip } from "../../lib/actions";
-import { short, type Holding } from "../../lib/assets";
+import { formatUnits, short, type Holding } from "../../lib/assets";
+import { actionBlock, DEMO_ROLES, loadMarket, type Block, type DemoRole, type LoanState, type MarketSnapshot, type MarketState, type Need, type Token } from "../../lib/market";
 import { useWallet, WalletProvider } from "../../lib/wallet";
 
-// ponytail: no market is deployed yet, so protocol actions are shown and cannot
-// run. Read this from deployments/preprod.json once it exists.
-const MARKET_LIVE = false;
-const EXPLORER = "https://preprod.cardanoscan.io/token/";
+const EXPLORER = "https://preprod.cardanoscan.io/";
 const ACTION_TITLE: Record<ActionKind, string> = { lend: "Lend dollars", borrow: "Borrow dollars", repay: "Repay a loan", faucet: "Get test tokens" };
+const TABS = [["user", "User"], ["provider", "Provider"], ["issuer", "Issuer"], ["admin", "Admin"]] as const;
+
+// What the views share: the market snapshot and why an action is off.
+
+type App = { market: MarketState; block: (need?: Need) => Block };
+const AppContext = createContext<App | null>(null);
+
+export function useApp(): App {
+  const value = useContext(AppContext);
+  if (!value) throw new Error("useApp needs the /app shell above it");
+  return value;
+}
+
+export const amount = (quantity: bigint, token: Token) => `${formatUnits(quantity, token.decimals)} ${token.ticker}`;
+export const percent = (bps: number) => `${formatUnits(BigInt(bps), 2)}%`;
+export const day = (ms: number) => new Date(ms).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" });
+export const txUrl = (hash: string) => `${EXPLORER}transaction/${hash}`;
+
+const LOAN_STATE: Record<LoanState, [string, string]> = {
+  healthy: ["Healthy", "ok"], callable: ["Can be called", "warn"], called: ["Called", "bad"], liquidatable: ["Can be liquidated", "bad"],
+};
+export function Health({ state }: { state: LoanState }) {
+  const [label, tone] = LOAN_STATE[state];
+  return <span className={`tag ${tone}`}>{label}</span>;
+}
+
+/** Action buttons, off with the reason beside them; hidden behind the reason when the wallet may not act. */
+export function Actions({ need = "wallet", labels }: { need?: Need; labels: string[] }) {
+  const { reason, hide } = useApp().block(need);
+  if (hide) return <p className="hint">{reason}</p>;
+  return (
+    <div className="actions">
+      {labels.map((label) => <button key={label} disabled>{label}</button>)}
+      <span className="hint">{reason}</span>
+    </div>
+  );
+}
+
+/** A view: its title, then either the deployed market or how to deploy one. `actions` are listed off while there is none. */
+export function View({ title, lead, actions, children }: { title: string; lead: string; actions: string[]; children: (snapshot: MarketSnapshot) => ReactNode }) {
+  const { market } = useApp();
+  return (
+    <section className="view">
+      <header><h1>{title}</h1><p className="hint">{lead}</p></header>
+      {market.status === "live" ? children(market.snapshot) : (
+        <section className="card">
+          <h3>No market is deployed on preprod</h3>
+          <p>This view reads the pool, the settings and the loans of the market in <code className="mono">deployments/preprod.json</code>. That file has no market yet.</p>
+          <p className="hint">To deploy one, with the CIP-113 core and the two tokens on preprod, run from <code className="mono">off-chain/</code>:</p>
+          <pre className="mono">{"just issuer-allow <market script hash>\njust market-deploy"}</pre>
+          <p className="hint">Both commands arrive with the transaction library. Until then, <Link href="?demo=1">see this view with example data</Link>.</p>
+          <Actions labels={actions} />
+        </section>
+      )}
+    </section>
+  );
+}
+
+// The chat and the wallet sidebar, shared by the four views.
 
 type Item =
   | { id: number; role: "user" | "agent"; kind: "text" | "note"; text: string }
@@ -47,29 +105,32 @@ function AssetCard({ holding }: { holding: Holding | undefined }) {
         {holding.policyId && <div><dt>Policy id</dt><dd className="mono wrap">{holding.policyId}</dd></div>}
       </dl>
       <p className="hint">What you can borrow against it depends on the market price and its 70% limit. The market is not deployed on preprod yet.</p>
-      {holding.policyId && <div className="actions"><a className="button" href={EXPLORER + holding.unit} target="_blank" rel="noreferrer">View on explorer</a></div>}
+      {holding.policyId && <div className="actions"><a className="button" href={`${EXPLORER}token/${holding.unit}`} target="_blank" rel="noreferrer">View on explorer</a></div>}
     </section>
   );
 }
 
-function ActionCard({ action, name, amount }: { action: ActionKind; name: string; amount: string }) {
+function ActionCard({ action, name, amount: quantity }: { action: ActionKind; name: string; amount: string }) {
   return (
     <section className="card">
       <h3>{ACTION_TITLE[action]}</h3>
       <dl className="facts">
         {name && <div><dt>Asset</dt><dd>{name}</dd></div>}
-        {amount && <div><dt>Amount</dt><dd>{amount}</dd></div>}
+        {quantity && <div><dt>Amount</dt><dd>{quantity}</dd></div>}
       </dl>
       <div className="actions">
-        <button className="primary" disabled={!MARKET_LIVE}>Confirm</button>
-        {!MARKET_LIVE && <span className="hint">Available when the market is deployed on preprod.</span>}
+        <button className="primary" disabled>Confirm</button>
+        <span className="hint">Available when the market is deployed on preprod.</span>
       </div>
     </section>
   );
 }
 
-function Screen() {
+function Screen({ children }: { children: ReactNode }) {
   const wallet = useWallet();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [market, setMarket] = useState<MarketState | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -80,12 +141,27 @@ function Screen() {
 
   const connected = wallet.status === "connected";
   const byUnit = useMemo(() => new Map(wallet.holdings.map((h) => [h.unit, h])), [wallet.holdings]);
-  const chips = recommendedActions({ installed: wallet.installed, connected, networkId: wallet.networkId, holdings: wallet.holdings, marketLive: MARKET_LIVE });
+  // The example data shows only with ?demo=1; &as=<role> stands in for a connected wallet of that role.
+  const demo = params.get("demo") === "1";
+  const as = demo ? DEMO_ROLES.find((role) => role === params.get("as")) ?? null : null;
+  const query = params.size ? `?${params}` : "";
+  // ponytail: the chips stay "soon" until an action can run; pass the market state here when lending.ts is wired.
+  const chips = recommendedActions({ installed: wallet.installed, connected, networkId: wallet.networkId, holdings: wallet.holdings, marketLive: false });
 
+  useEffect(() => {
+    let current = true;
+    void loadMarket({ demo, as, address: wallet.address }).then((state) => { if (current) setMarket(state); });
+    return () => { current = false; };
+  }, [demo, as, wallet.address]);
   useEffect(() => {
     fetch("/api/chat").then((r) => r.json()).then((d: { on: boolean }) => setChatOn(d.on)).catch(() => setChatOn(false));
   }, []);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [items, busy]);
+  useEffect(() => { if (items.length > 0 || busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [items, busy]);
+
+  const app = useMemo<App | null>(() => market && {
+    market,
+    block: (need = "wallet") => actionBlock(market, as ? { connected: true, networkId: 0 } : { connected, networkId: wallet.networkId }, need),
+  }, [market, as, connected, wallet.networkId]);
 
   const add = (...fresh: NewItem[]) => setItems((old) => [...old, ...fresh.map((item) => ({ ...item, id: nextId.current++ }) as Item)]);
 
@@ -188,13 +264,23 @@ function Screen() {
       </aside>
 
       <main>
-        <div className={items.length === 0 ? "thread start" : "thread"}>
-          {items.length === 0 && (
-            <section className="greeting">
-              <h1>{connected ? "What do you want to do with your assets?" : "Connect your wallet to begin."}</h1>
-              <p className="hint">See what you hold, ask about it, and act on it from here.</p>
-            </section>
+        <header className="bar">
+          <nav className="tabs" aria-label="Views">
+            {TABS.map(([slug, label]) => (
+              <Link key={slug} href={`/app/${slug}${query}`} aria-current={pathname === `/app/${slug}` ? "page" : undefined}>{label}</Link>
+            ))}
+          </nav>
+          {demo && (
+            <p className="demo" role="status">
+              <strong>Example data.</strong> Nothing here is on-chain. View as:{" "}
+              {([null, ...DEMO_ROLES] as (DemoRole | null)[]).map((role) => (
+                <Link key={role ?? "none"} href={`${pathname}?demo=1${role ? `&as=${role}` : ""}`} aria-current={role === as ? "true" : undefined}>{role ?? "no wallet"}</Link>
+              ))}
+            </p>
           )}
+        </header>
+        <div className="thread">
+          {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <p className="hint" role="status">Reading the market…</p>}
           {items.map((item) => (
             <div key={item.id} className={`msg ${item.role}`}>
               {item.kind === "text" && (item.role === "user" ? <p className="bubble">{item.text}</p> : <p>{item.text}</p>)}
@@ -216,10 +302,10 @@ function Screen() {
   );
 }
 
-export default function Page() {
+export function Shell({ children }: { children: ReactNode }) {
   return (
     <WalletProvider>
-      <Screen />
+      <Screen>{children}</Screen>
     </WalletProvider>
   );
 }

@@ -14,6 +14,7 @@ build: _install
 test: _install
     @npx tsc --noEmit
     @npx vitest run
+    @npx next build
 
 # Run the app on http://localhost:3000. Long-running: Ctrl-C to stop.
 dev: _install
