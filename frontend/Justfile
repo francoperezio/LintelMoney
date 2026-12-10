@@ -1,0 +1,23 @@
+# Frontend component (Next.js): the landing and the agent screen
+# Part of stocky
+#
+# Keys live in ../.env.local (gitignored; see ../.env.example). Without
+# ANTHROPIC_API_KEY the chat is off and the rest of the app works.
+
+# Install dependencies only when needed, as the off-chain component does.
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+build: _install
+    @npx next build
+
+test: _install
+    @npx tsc --noEmit
+    @npx vitest run
+
+# Run the app on http://localhost:3000. Long-running: Ctrl-C to stop.
+dev: _install
+    @if [ -f ../.env.local ]; then set -a; . ../.env.local; set +a; fi; npx next dev
+
+clean:
+    @rm -rf node_modules .next
