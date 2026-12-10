@@ -2,6 +2,7 @@
 // quotes, what a liquidator pays) arrives in the snapshot: the frontend writes
 // no protocol formula. Amounts are bigint base units; times are POSIX ms.
 import { demoSnapshot } from "./market.fixture";
+import type { QuoteTerms } from "./quote";
 
 export type Token = { ticker: string; decimals: number };
 
@@ -50,6 +51,8 @@ export type Loan = {
   debt: bigint;
   collateralQty: bigint;
   collateralValue: bigint;
+  /** Most debt the collateral backs at the current price. */
+  limit: bigint;
   ltvBps: number;
   due: number;
   callDeadline: number | null;
@@ -59,17 +62,6 @@ export type Loan = {
 };
 
 export type Activity = { txHash: string; at: number; action: string; detail: string };
-
-/** One borrow quote: what `quote.ts` answers for a collateral amount, an amount and a term. */
-export type Quote = {
-  collateralQty: bigint;
-  amount: bigint;
-  termDays: number;
-  maxBorrow: bigint;
-  interest: bigint;
-  debt: bigint;
-  due: number;
-};
 
 export type Roles = { issuer: boolean; operator: boolean; liquidator: boolean; holder: boolean };
 
@@ -84,6 +76,8 @@ export type WalletView = {
 };
 
 export type MarketSnapshot = {
+  /** When the snapshot was read. */
+  asOf: number;
   tokens: { stable: Token; share: Token; collateral: Token };
   pool: Pool;
   settings: { current: MarketSettings; pending: Pending<MarketSettings> | null };
@@ -91,7 +85,6 @@ export type MarketSnapshot = {
   loans: Loan[];
   /** Newest first. */
   activity: Activity[];
-  quote: Quote | null;
   /** Null with no wallet connected. */
   wallet: WalletView | null;
 };
@@ -130,4 +123,14 @@ export function actionBlock(market: MarketState, wallet: { connected: boolean; n
   if (market.demo) return { reason: "Example data: nothing is signed", hide: false };
   // ponytail: nothing builds or signs yet, so every action stays off. Return null here once lending.ts is wired.
   return { reason: "Transactions are not wired yet", hide: false };
+}
+
+/** What a borrow quote depends on, read from the snapshot. */
+export function quoteTerms(s: MarketSnapshot): QuoteTerms {
+  const { current: price } = s.issuer, { current: settings } = s.settings;
+  return {
+    priceNum: price.priceNum, priceDen: price.priceDen,
+    maxLtvBps: BigInt(settings.maxLtvBps), rateBpsYear: BigInt(settings.rateBpsYear), maxTermMs: BigInt(settings.maxTermMs),
+    collateralUnit: 10n ** BigInt(s.tokens.collateral.decimals),
+  };
 }

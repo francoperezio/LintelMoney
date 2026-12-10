@@ -41,6 +41,7 @@ const tx = (byte: string) => byte.repeat(32);
 /** `as` stands in for a connected wallet of that role; otherwise a real connected address gets no role and no balance. */
 export function demoSnapshot(as: DemoRole | null, address: string | null): MarketSnapshot {
   return {
+    asOf: at(2026, 12, 10),
     tokens: { stable: { ticker: "USDrf", decimals: 6 }, share: { ticker: "lpUSDrf", decimals: 6 }, collateral: { ticker: "STKY-APT", decimals: 6 } },
     pool: { cash: 14_000_000000n, outstanding: 86_000_000000n, totalShares: 100_000_000000n, sharePrice: 1_000000n },
     settings: { current: settings, pending: { ...settings, liquidators: [KEY.operator, KEY.second], applyAfter: at(2026, 12, 11) } },
@@ -52,13 +53,13 @@ export function demoSnapshot(as: DemoRole | null, address: string | null): Marke
       {
         id: "a7".repeat(32), borrower: BORROWER,
         principalLeft: 66_000_000000n, interestLeft: 3_905_753425n, debt: 69_905_753425n,
-        collateralQty: 100_000_000000n, collateralValue: 100_000_000000n, ltvBps: 6990,
+        collateralQty: 100_000_000000n, collateralValue: 100_000_000000n, limit: 70_000_000000n, ltvBps: 6990,
         due: at(2027, 5, 30), callDeadline: null, state: "healthy", liquidation: null,
       },
       {
         id: "b3".repeat(32), borrower: BORROWER,
         principalLeft: 20_000_000000n, interestLeft: 591_780822n, debt: 20_591_780822n,
-        collateralQty: 25_000_000000n, collateralValue: 25_000_000000n, ltvBps: 8236,
+        collateralQty: 25_000_000000n, collateralValue: 25_000_000000n, limit: 17_500_000000n, ltvBps: 8236,
         due: at(2027, 2, 8), callDeadline: at(2026, 12, 12), state: "called",
         liquidation: { pays: 22_500_000000n, receives: 25_000_000000n, toPool: 20_591_780822n, surplus: 1_908_219178n },
       },
@@ -71,10 +72,6 @@ export function demoSnapshot(as: DemoRole | null, address: string | null): Marke
       { txHash: tx("b2"), at: at(2026, 11, 10), action: "Borrow", detail: "20,000 USDrf for 90 days" },
       { txHash: tx("a1"), at: at(2026, 11, 5), action: "Deposit", detail: "100,000 USDrf" },
     ],
-    quote: {
-      collateralQty: 100_000_000000n, amount: 66_000_000000n, termDays: 180,
-      maxBorrow: 70_000_000000n, interest: 3_905_753425n, debt: 69_905_753425n, due: at(2027, 6, 8),
-    },
     wallet: as ? WALLETS[as] : address ? { ...empty, address } : null,
   };
 }
