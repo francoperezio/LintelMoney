@@ -66,7 +66,7 @@ export function toSnapshot(raw: Raw): MarketSnapshot {
   const d = DEPLOYMENT;
   const tokens = {
     stable: { ticker: d.usdrf.name, decimals: d.usdrf.decimals, unit: raw.units.stable },
-    collateral: { ticker: d.collateral.name, decimals: d.collateral.decimals, unit: raw.units.collateral },
+    collateral: { ticker: d.collateral.ticker ?? d.collateral.name, decimals: d.collateral.decimals, unit: raw.units.collateral },
   };
   const unit = 10n ** BigInt(tokens.collateral.decimals);
   const price = (a: IssuerAttestation): Price => {

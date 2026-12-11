@@ -87,7 +87,8 @@ export type Deployment = {
   core: CoreConfig;
   operator: string;
   usdrf: { tag: string; name: string; decimals: number };
-  collateral: { name: string; decimals: number };
+  /** `ticker` is the name the app shows; `name` is the asset name on-chain. */
+  collateral: { name: string; ticker?: string; decimals: number };
   issuer?: { key: string; settings: SettingsRecord };
   market?: { settings: SettingsRecord; treasury: string; refScript?: OutRef };
   txs: Record<string, string>;

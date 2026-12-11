@@ -4,7 +4,7 @@ import { DEPLOYMENT, NO_PROVIDER } from "../../../lib/market";
 import { serverProvider } from "../../../lib/server";
 
 // The demo issuer's desk: enables the caller's key as a holder (propose, wait
-// the delay, apply) and mints 100,000 STKY-APT to it, signed here with the issuer key.
+// the delay, apply) and mints 100,000 LTL to it, signed here with the issuer key.
 // ponytail: no lock; two callers at once race for the issuer settings UTxO and one fails. Queue them if the demo gets busy.
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   try {
     let issuer = await s.readIssuer();
     const holder = (a: IssuerAttestation | null) => Boolean(a?.holders.some((h) => h.hash === keyHash));
-    if (holder(issuer.current) && (await s.collateralOf(owner)).qty > 0n) return Response.json({ reason: "This key is already enabled and holds STKY-APT" }, { status: 409 });
+    if (holder(issuer.current) && (await s.collateralOf(owner)).qty > 0n) return Response.json({ reason: "This key is already enabled and holds LTL" }, { status: 409 });
     if (!holder(issuer.current)) {
       // A change already pending is folded in, as the CLI does: the new holder is added to it.
       const base = issuer.next ?? issuer.current;

@@ -30,6 +30,7 @@
   },
   "collateral": {
     "name": "STKY-APT",
+    "ticker": "LTL",
     "decimals": 6
   },
   "txs": {

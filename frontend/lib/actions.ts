@@ -55,7 +55,7 @@ function forWallet(state: SessionState): Suggestion[] {
 const FOR_VIEW: Record<View, Suggestion[]> = {
   user: [card("Show what my wallet holds", "assets")],
   provider: [card("Show every pool", "pools")],
-  issuer: [card("Show the current and the pending price", "price"), card("Who can hold STKY-APT?", "holders")],
+  issuer: [card("Show the current and the pending price", "price"), card("Who can hold LTL?", "holders")],
   admin: [card("Which loans can be called or liquidated?", "risk"), card("Show every loan", "loans"), card("Show the market settings", "settings"), card("Show the latest activity", "activity")],
 };
 

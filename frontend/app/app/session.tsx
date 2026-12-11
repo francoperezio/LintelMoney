@@ -17,7 +17,7 @@ import { amount, day, Health, percent, Sign, TxLink, useApp } from "./shell";
 const SCREEN: Record<View, { ask: string; lead: string; placeholder: string }> = {
   user: { ask: "What do you want to do with your assets?", lead: "Borrow dollars against your tokenized assets, step by step, in this chat.", placeholder: "Say what you need: borrow 66,000 for six months" },
   provider: { ask: "What do you want to do with your dollars?", lead: "Open your own pool of USDrf, set its rate and term, and follow what it earns.", placeholder: "Open a pool of 50,000 at 12% for 180 days" },
-  issuer: { ask: "What do you want to review as the issuer?", lead: "Who may hold STKY-APT and what it is worth.", placeholder: "Ask about the price or the holders" },
+  issuer: { ask: "What do you want to review as the issuer?", lead: "Who may hold LTL and what it is worth.", placeholder: "Ask about the price or the holders" },
   admin: { ask: "What do you want to check in the market?", lead: "Risk settings, every loan and the protocol's activity.", placeholder: "Which loans can be liquidated?" },
 };
 
@@ -199,7 +199,7 @@ const TERMS = [30, 90, 180, 365];
 const MARGINS: [string, number][] = [["Safer", 5000], ["Balanced", 6000]];
 export type Need = { pool: string; amount: string; termDays: number; targetBps: number };
 
-/** Get verified: the demo issuer enables the key and mints test STKY-APT, signed on the server. */
+/** Get verified: the demo issuer enables the key and mints test LTL, signed on the server. */
 function Verify({ s }: { s: MarketSnapshot }) {
   const app = useApp();
   const [state, setState] = useState<{ busy?: boolean; error?: string; cli?: boolean; txs?: Record<string, string> }>({});
