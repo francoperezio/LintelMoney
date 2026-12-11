@@ -21,5 +21,6 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`lending.md`](lending.md): the Stocky lending protocol: lender pools, loans
-  with CIP-113 collateral, the `market` validator and the `rwa` token module.
+- [`lending.md`](lending.md): the Stocky lending protocol: one isolated market
+  per synthetic asset, a shared USDrf pool with share tokens, open-ended loans
+  on a borrow index, CIP-113 collateral priced by an oracle feed.

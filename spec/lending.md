@@ -1,73 +1,94 @@
 # Stocky lending protocol
 
-A USDrf lending market on Cardano with CIP-113 tokenized real-world assets as collateral. Each lender opens their own pool and sets its rate and term; a borrower locks collateral tokens in a loan and draws USDrf from one pool; payments go straight to the lender. The pool shape follows FluidTokens' lending v4; the code is written on ContractsLibrary.
+Isolated lending markets on Cardano, one per synthetic asset. The operator opens each market; outside providers deposit USDrf into the market's single shared pool and receive the market's share token; borrowers lock the synthetic (a CIP-113 token held only by holders the issuer enabled) and borrow USDrf against it, priced by an oracle feed. Loans have no due date: they accrue interest on a borrow index at the market's rate, which the operator sets, and close by repayment or by liquidation once the debt passes the liquidation threshold.
 
-This is the statement of intent the validators in `on-chain/` are reviewed against. Validators: `on-chain/validators/market.ak`, `rwa.ak`, `test_token.ak`. Types and formulas: `on-chain/lib/stocky/`.
+This is the statement of intent the validators in `on-chain/` are reviewed against. Validators: `on-chain/validators/market.ak`, `rwa.ak`, `mock_oracle.ak`, `test_token.ak`. Types and formulas: `on-chain/lib/stocky/`. The off-chain library repeats every formula in `off-chain/src/quote.ts`, tested on the same cases.
 
-## The protocol
+The design source is the redesign of 2026-12-11 (one market per synthetic, created by the operator, Morpho Blue's isolation with an Aave/Compound borrow index). What it replaced: one pool per lender with its own rate and term (the shape of FluidTokens v4), loans with a due date, a margin call with a grace period, and a price published by the issuer.
 
-### Actors
+## Actors
 
-Names follow the diagram.
+| Actor | Who | Signs |
+|---|---|---|
+| Operator | Us. Opens markets, runs each market's Settings instance (rate, risk, oracle), publishes the mock oracle feed | Market launch and creation, propose and apply on the market settings, mock feed updates |
+| Issuer | Issues the synthetic and decides, with KYC, who may hold it. Runs the issuer Settings instance (holders only) | Token registration and minting, propose and apply on the issuer settings |
+| Provider | Anyone with USDrf | Deposit, withdraw |
+| Borrower | A holder the issuer enabled, with the synthetic | Borrow, withdraw collateral |
+| Payer | Anyone (normally the borrower) | Repay, add collateral |
+| Liquidator | Anyone with USDrf. The collateral can only land with a holder the issuer enabled, so in practice a KYC'd buyer | Liquidate |
+| Keeper | Anyone | Sync the rate, collect the reserve to the treasury |
+| RealFi | Issues USDrf. Takes no part in any Stocky transaction | nothing |
 
-| Actor | In the diagram | Who | Signs |
-|---|---|---|---|
-| Issuer | Emisor | The key that issues the collateral token and runs the issuer Settings instance: enabled holders and price | Token registration and minting, propose and apply on the issuer settings |
-| Operator | Nosotros | The key that launches the market and runs the market Settings instance | Deploy, propose and apply on the market settings |
-| Lender | Prestamistas | Anyone with USDrf. Owns one or more pools and sets their rate and term. | Open and manage their pools |
-| Borrower | Dueño | A holder the issuer enabled, with collateral tokens | Borrow, add collateral |
-| Payer | Dueño | Anyone (normally the borrower) | Pay |
-| Caller | Nosotros | Anyone | Margin call |
-| Liquidator | Mercado | A key in the market's `liquidators` list, which the issuer also enabled as holder, with USDrf | Liquidate |
-| RealFi | RealFi | Issues USDrf. Takes no part in any Stocky transaction. | nothing |
-
-### Assets
+## Assets
 
 | Asset | What | On preprod and the devnet |
 |---|---|---|
-| USDrf | The dollar that is lent. A plain native token. | On preprod and the devnet: asset name `USDrf`, 6 decimals, minted by the `test_token` policy (anyone can mint). On mainnet it would be RealFi's policy with asset name `USDr`; only the market configuration changes. |
-| Collateral token | A fraction of a real asset, CIP-113, held only by enabled holders | `STKY-APT`, 6 decimals, issued through our `rwa` module on the CIP-113 core |
-| Pool NFT | Identifies one lender's pool UTxO | Market policy. Asset name is the pool id: `blake2b_256` of the serialized reference of the first input of the Open transaction |
-| Loan NFT | Proves a loan UTxO was created by a valid Borrow | Market policy. Asset name is the loan id (32 bytes) |
-| Settings NFTs | Identify the issuer settings and the market settings UTxOs | Minted by the ContractsLibrary Settings validator, name `settings` (`73657474696e6773`) |
+| USDrf | The dollar that is lent. A plain native token | Asset name `USDrf`, 6 decimals, minted by the `test_token` policy (anyone can mint). On mainnet RealFi's policy with asset name `USDr`; only the market configuration changes |
+| Collateral | A synthetic asset, CIP-113, held only by enabled holders | `tXAU`, a test synthetic tracking gold, 6 decimals, issued through our `rwa` module on the CIP-113 core |
+| Pool NFT | Identifies the market's one pool UTxO | Market policy, asset name `pool` |
+| Share token | A provider's claim on the pool | Market policy, asset name `share`, 6 decimals (one share was worth one USDrf at creation) |
+| Loan NFT | Proves a loan UTxO was created by a valid Borrow | Market policy, asset name the loan id (32 bytes) |
+| Settings NFTs | Identify the issuer and market settings UTxOs | ContractsLibrary Settings, name `settings` |
+| Oracle feed NFT | Identifies the price feed UTxO | Mock: `mock_oracle` policy, name `OracleFeed`. Real feed: whatever the operator names in the settings |
 
-There is no share token. A pool has one owner, who adds and takes USDrf directly.
+## The collateral token module (`rwa`)
 
-### The collateral token module (`rwa`)
-
-Three withdraw-zero scripts, each with `publish` = `accept_registration`.
+Three withdraw-zero scripts, each with `publish` = ContractsLibrary `accept_registration`.
 
 | Script | Parameters | Rule |
 |---|---|---|
-| `rwa_issuance` | `issuer: VerificationKeyHash` | The issuer signed. It runs on registration, on registry-node updates and on every mint and burn. |
-| `rwa_transfer` | `issuer_settings: PolicyId`, `plb: ScriptHash`, `token_policy: PolicyId` | Reads `IssuerAttestation` from a reference input. Every output at the PLB that holds `token_policy` has an inline stake credential that is in `holders`. |
-| `rwa_third_party` | none | Always fails. Nobody can seize or freeze this token. |
+| `rwa_issuance` | `issuer: VerificationKeyHash` | The issuer signed. Runs on registration, registry-node updates and every mint and burn |
+| `rwa_transfer` | `issuer_settings: PolicyId`, `plb: ScriptHash`, `token_policy: PolicyId` | Reads `IssuerKyc` from a reference input. Every output at the PLB that holds `token_policy` has an inline stake credential in `holders` |
+| `rwa_third_party` | none | Always fails. Nobody can seize or freeze the token |
 
-Registry node: unfracking hook unset (`empty_vkey`), `global_state_cs` set to the issuer settings policy id.
+Registry node: unfracking hook unset, `global_state_cs` set to the issuer settings policy. Senders are not checked: a holder the issuer removed can still send to an enabled holder.
 
-Senders are not checked: a holder the issuer removed can still send to an enabled holder, which is the way out.
+### Issuer settings: KYC only
 
-### Issuer settings: KYC and price
+One ContractsLibrary Settings instance run by the issuer. `current` is:
 
-One ContractsLibrary Settings instance run by the issuer. `current` is an `IssuerAttestation`:
+```aiken
+pub type IssuerKyc {
+  holders: List<Credential>,
+}
+```
 
-| Field | Type | Meaning | Demo value |
-|---|---|---|---|
-| `holders` | `List<Credential>` | Credentials that may own the token: wallets after KYC, and scripts such as the market | issuer, borrower, liquidator, the market script |
-| `price_num`, `price_den` | `Int`, `Int` | USDrf base units per collateral base unit | 1 / 1 |
-| `valuation_ref` | `ByteArray` | SHA-256 of the appraisal document behind the price | hash of a sample PDF |
-| `price_valid_until` | `Int` | POSIX ms after which the price is stale | 35 days after it is set |
+The market script must be in `holders`: every loan is owned by it. The price no longer comes from the issuer.
 
-The issuer "signs" a price or a KYC decision by signing the Settings transaction that publishes it. Usable only if `price_num > 0` and `price_den > 0`.
+## Price: the oracle feed
 
-### Market configuration and settings
+The market reads the collateral's price from a reference input that holds the feed NFT named in the market settings. Its inline datum is in **Charli3's push-oracle format** (Charli3 "Datum Standard", and `lib/oracle_datum.ak` of `Charli3-Official/oracle-integration-aiken` at `c81a331`):
 
-A market is one `market` script. Its parameter fixes what must never change:
+```aiken
+pub type OracleDatum {
+  price_data: PriceData,
+}
+
+pub type PriceData {
+  SharedData
+  ExtendedData
+  GenericData { price_map: Pairs<Int, Int> }
+}
+```
+
+CBOR: `121([_ 123([_ {_ 0: price, 1: created_ms, 2: expiry_ms }])])`. Keys 0, 1 and 2 are read; any other key is ignored.
+
+**Why Charli3's format.** It is checked with no extra machinery: one reference input identified by an NFT, one constructor, three integers. Orcfax's on-chain format needs a fact-statement pointer, a second reference input and a check of the fact-statement policy. Charli3 announced it no longer operates feeds, so the real feed for each synthetic is `[INPUT]`: Twin's own feed, an Orcfax feed (a new reader), or a Charli3-format feed run by someone else (configuration only).
+
+**Units.** `price` is USDrf base units per collateral base unit, times `oracle_scale`. With both tokens at 6 decimals and Charli3's usual 6 decimals of precision, `oracle_scale = 1_000_000` and `price = 2_000_000_000` means 2,000 USDrf per tXAU.
+
+**Fresh.** `price > 0`, `upper <= expiry` and `upper - created <= oracle_max_age_ms`, where `upper` is the upper bound of the validity range.
+
+**The mock feed** (`mock_oracle.ak`, parameters `owner: VerificationKeyHash` and `seed: OutputReference`). `mint`: the seed is spent and exactly one `OracleFeed` is minted, or the owner signed and only burns. `spend`: the owner signed. The operator publishes it from a public price API (`oracle-publish` in the CLI, CoinGecko's PAX Gold price) with `expiry = created + oracle_max_age_ms`. Moving to a real feed is a market-settings change of `oracle_policy`, `oracle_name`, `oracle_scale` and `oracle_max_age_ms`, through propose and apply. No code changes.
+
+## Market configuration and settings
+
+A market is one `market` script. Its parameter fixes what never changes:
 
 ```aiken
 pub type MarketConfig {
+  seed: OutputReference,
   market_settings: PolicyId,
-  issuer_settings: PolicyId,
   plb: ScriptHash,
   collateral: (PolicyId, AssetName),
   stable: (PolicyId, AssetName),
@@ -75,262 +96,275 @@ pub type MarketConfig {
 }
 ```
 
-Both settings policies come from one-shot seeds, so two markets never share a script hash.
+`seed` is spent by Create, so a market has exactly one pool, and both `seed` and `market_settings` come from one-shot seeds, so two markets never share a script hash. Only the holder of the seed (the operator) can create a market.
 
-The market Settings instance, run by the operator, holds what can change. `current` is a `MarketSettings`:
-
-| Field | Type | Meaning | Demo value |
-|---|---|---|---|
-| `max_ltv_bps` | `Int` | Most the debt may be against the collateral value. The same number sets the borrow limit and the margin call. | 7000 |
-| `fee_bps` | `Int` | Our share of each interest payment | 1000 |
-| `liquidation_discount_bps` | `Int` | Discount the liquidator gets | 1000 |
-| `grace_ms` | `Int` | Time a called borrower has to cure | 72 hours (2 minutes on the devnet) |
-| `max_term_ms` | `Int` | Longest loan any pool may offer | 365 days |
-| `liquidators` | `List<VerificationKeyHash>` | Keys that may liquidate | the operator's key |
-
-Usable only if `0 < max_ltv_bps <= 10000`, `0 <= fee_bps <= 10000`, `0 <= liquidation_discount_bps < 10000`, `grace_ms > 0`, `max_term_ms > 0`. The validator checks this every time it reads the settings.
-
-The rate is not here: each lender sets it on their own pool.
-
-### Pools: the shape of FluidTokens v4
-
-Each lender opens their own pool, as in the "static lending pools" of FluidTokens' lending v4 (`FluidTokens/ft-cardano-loans-v4`, read 2026-12-10): one UTxO owned by one lender, which many borrowers draw from until it is empty. The repo has no licence, so no code is copied; we take the shape and write it on ContractsLibrary.
-
-| Taken from FluidTokens v4 | How it lands here |
-|---|---|
-| One pool per lender, spent by many borrowers | A pool UTxO at the `market` script with the lender as `owner` |
-| Pools and loans identified by a unique NFT | Pool NFT and loan NFT under the market policy |
-| The lender sets the terms of the pool | `rate_bps_year` and `max_term_ms` in the pool datum |
-| Repayments go straight to an address the lender names, with a datum | `repay_to` in the pool datum, copied into each loan. Paying and liquidating never spend a pool. |
-| A lender can be a wallet, a multisig or a script | `owner: Credential` checked with ContractsLibrary `is_authorized` |
-| CIP-113 principal or collateral next to native tokens | Collateral at the PLB, USDrf native, in the same transactions |
-
-Left out: lender and borrower bonds, installment schedules, borrowing from several pools in one transaction, dynamic pools, dutch auctions, compounding bots, pools gated by a KYC token (the collateral's transfer rule already is our KYC).
-
-### State
-
-Two kinds of UTxO.
-
-**A pool.** One UTxO per lender, whose payment credential is the `market` script. The stake credential is the lender's choice, so idle ADA can be delegated. It holds the pool NFT, USDrf and lovelace.
+The market Settings instance, run by the operator, holds what can change. `current` is:
 
 ```aiken
-pub type PoolDatum {
-  owner: Credential,
-  repay_to: Address,
+pub type MarketSettings {
   rate_bps_year: Int,
-  max_term_ms: Int,
+  fee_bps: Int,
+  max_ltv_bps: Int,
+  liquidation_threshold_bps: Int,
+  liquidation_discount_bps: Int,
+  oracle_policy: PolicyId,
+  oracle_name: AssetName,
+  oracle_scale: Int,
+  oracle_max_age_ms: Int,
 }
 ```
 
-`owner` authorizes every change to the pool. `repay_to` receives every payment and every liquidation proceeds of the loans the pool funded. Usable only if `rate_bps_year >= 0` and `max_term_ms > 0`.
+| Field | Meaning | Demo value |
+|---|---|---|
+| `rate_bps_year` | Borrow rate, simple per year, compounded at every pool transaction | 800 (8%) |
+| `fee_bps` | Share of the accrued interest that goes to the reserve | 1000 (10%) |
+| `max_ltv_bps` | Borrow limit: most the debt may be against the collateral value when borrowing or withdrawing collateral | 7000 |
+| `liquidation_threshold_bps` | Above it anyone may liquidate | 8000 |
+| `liquidation_discount_bps` | Discount the liquidator gets on the collateral | 500 |
+| `oracle_policy`, `oracle_name` | The feed NFT | the mock feed |
+| `oracle_scale` | Divisor of the feed's price | 1,000,000 |
+| `oracle_max_age_ms` | Oldest price accepted | 1 hour on preprod |
 
-**A loan.** One UTxO at `Address(Script(plb), Some(Inline(Script(market))))`: the PLB address with the market as owner. It holds the collateral, one loan NFT and lovelace.
+Real values per market: `[INPUT]`.
+
+**Usable** only if `0 <= rate_bps_year <= 100_000`, `0 <= fee_bps <= 10_000`, `0 < max_ltv_bps < liquidation_threshold_bps <= 10_000`, `0 <= liquidation_discount_bps < 10_000`, `oracle_scale > 0`, `oracle_max_age_ms > 0`. The validator checks this every time it reads the settings. Every change waits the instance's `apply_delay`.
+
+## State
+
+**The pool.** One UTxO per market at `Address(Script(market), None)`, holding lovelace (fixed at creation), the pool NFT and the cash in USDrf.
+
+```aiken
+pub type PoolDatum {
+  total_shares: Int,
+  borrowed_norm: Int,
+  index: Int,
+  last_accrual: Int,
+  reserve: Int,
+  rate_bps_year: Int,
+  fee_bps: Int,
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `total_shares` | Shares in circulation plus the seed shares, which have no token and are never withdrawn |
+| `borrowed_norm` | Sum of every open loan's `debt_norm` |
+| `index` | Borrow index, `RAY = 10^18` at creation, never decreasing |
+| `last_accrual` | POSIX ms the index was last moved to |
+| `reserve` | USDrf of the pool that belongs to the treasury: the fee on interest, minus bad debt it absorbed, minus what was collected |
+| `rate_bps_year`, `fee_bps` | The settings' values as of the last transaction that read them. Accrual uses these |
+
+`cash` is the USDrf in the pool UTxO's value, never a datum field.
+
+**A loan.** One UTxO at `Address(Script(plb), Some(Inline(Script(market))))`: the PLB address with the market as CIP-113 owner. It holds the collateral, one loan NFT and lovelace.
 
 ```aiken
 pub type LoanDatum {
   id: ByteArray,
   borrower: Address,
-  borrower_owner: Credential,
-  lender: Address,
-  principal_left: Int,
-  interest_left: Int,
-  due: Int,
+  owner: Credential,
+  debt_norm: Int,
   collateral_qty: Int,
-  fee_bps: Int,
   lovelace: Int,
-  call_deadline: Option<Int>,
 }
 ```
 
-`borrower` receives the USDrf surplus of a liquidation. `borrower_owner` is the credential that owns the collateral again when the loan closes. `lender` is the pool's `repay_to` at origination, so the lender is paid even after the pool is closed. `fee_bps` is copied from the settings at origination, so paying never reads the settings. The loan id is `blake2b_256` of the serialized reference of the pool input that the Borrow transaction spent.
+`borrower` receives a liquidation's surplus. `owner` authorizes withdrawing collateral (`is_authorized`) and owns the collateral again when the loan is repaid. `debt_norm` is the debt divided by the index; the debt now is `debt_of(debt_norm, index now)`. The loan id is `blake2b_256` of the serialized reference of the pool input the Borrow spent.
 
-### The validator
+## Formulas
+
+All integer arithmetic; `off-chain/src/quote.ts` uses the same formulas with `bigint`. `BPS = 10_000`, `YEAR_MS = 31_536_000_000`, `RAY = 10^18`. Rounding always favors the pool: debts round up, credit to a payer rounds down, shares minted and USDrf paid out round down.
+
+| Name | Formula | Rounding |
+|---|---|---|
+| `accrue(pool, t)` | If `t <= last_accrual`, unchanged. Else `growth = ceil(index * rate_bps_year * (t - last_accrual) / (BPS * YEAR_MS))`, `index' = index + growth`, `interest = floor(borrowed_norm * index' / RAY) - floor(borrowed_norm * index / RAY)`, `reserve' = reserve + floor(interest * fee_bps / BPS)`, `last_accrual' = t` | index up, fee down |
+| `debt_of(norm, index)` | `ceil(norm * index / RAY)` | up |
+| `norm_of_borrow(amount, index)` | `ceil(amount * RAY / index)` | up |
+| `norm_of_repay(amount, index)` | `floor(amount * RAY / index)` | down |
+| `assets_up`, `assets_down` | `cash + ceil(borrowed_norm * index / RAY) - reserve`, and the same with `floor` | |
+| `shares_for(amount)` | `floor(amount * total_shares / assets_up)` | down |
+| `withdrawal_for(shares)` | `floor(shares * assets_down / total_shares)` | down |
+| Borrowable | `debt * BPS * oracle_scale <= collateral_qty * price * max_ltv_bps` | |
+| Liquidatable | `debt * BPS * oracle_scale > collateral_qty * price * liquidation_threshold_bps` | |
+| `sale` | `floor(collateral_qty * price * (BPS - liquidation_discount_bps) / (oracle_scale * BPS))` | down |
+| Liquidation split | `to_pool = min(sale, debt)`, `surplus = sale - to_pool`, `shortfall = debt - to_pool`, `reserve' = max(0, reserve - shortfall)` | |
+| Share value (off-chain) | `assets_down / total_shares` | |
+| Supply APY (off-chain) | `rate_bps_year * utilization * (BPS - fee_bps) / BPS`, `utilization = borrowed / (cash + borrowed)` | |
+
+The time `t` of every accrual is the **lower** bound of the validity range, so nobody pays interest in advance; freshness of the price is checked against the **upper** bound.
+
+### Demo values
+
+Checked by `math.ak` and `quote.test.ts`. tXAU at 2,000 USDrf, the demo settings.
+
+| Step | Result |
+|---|---|
+| The operator creates the market with a 100 USDrf seed | 100 cash, 100 seed shares, index `RAY` |
+| A provider deposits 100,000 USDrf | 100,000 shares minted; 100,100 cash |
+| A borrower locks 50 tXAU (value 100,000) and borrows 60,000 | `debt_norm` 60,000; under the 70,000 limit; cash 40,100 |
+| One year later, at 8% | index 1.08 `RAY`, debt 64,800; interest 4,800, reserve 480; share value (40,100 + 64,800 - 480) / 100,100 = 1.043157 |
+| The operator raises the rate to 12% and syncs | the first year stays at 8%; from the sync, 12% |
+| The price drops to 1,600 | value 80,000, threshold 64,000 < 64,800: liquidatable |
+| Liquidation at 1,600 | the liquidator pays 76,000 for the 50 tXAU; 64,800 to the pool, 11,200 to the borrower |
+| Liquidation at 1,200 instead | sale 57,000 to the pool, shortfall 7,800: the reserve (480) goes to 0, providers lose the rest |
+
+## The validator
 
 `validator market(cfg: MarketConfig)`, one script hash for four purposes:
 
 | Handler | Rule |
 |---|---|
-| `withdraw` | Every rule of this section. Redeemer: `Action`. Runs once per transaction. |
-| `spend` (a pool UTxO) | The transaction has a withdrawal of the market's own credential. |
-| `mint` | Same. |
-| `publish` | `accept_registration`. Registration only: no delegation, so the reward account stays at zero. |
+| `withdraw` | Every rule below. Redeemer: `Action`. Runs once per transaction, so a transaction does exactly one action |
+| `spend` (the pool) | The transaction has a withdrawal of the market's credential |
+| `mint` | Same |
+| `publish` | `accept_registration`. No delegation: the reward account stays at zero |
 
 ```aiken
 pub type Action {
-  Open { pool_out_ix: Int }
-  Manage { pool_out_ix: Option<Int> }
-  Borrow { amount: Int, term_ms: Int, pool_out_ix: Int, loan_out_ix: Int }
-  Pay { amount: Int, next_out_ix: Int, lender_out_ix: Int, treasury_out_ix: Int }
+  Create { pool_out_ix: Int }
+  Deposit { amount: Int, pool_out_ix: Int }
+  Withdraw { shares: Int, pool_out_ix: Int }
+  Borrow { amount: Int, pool_out_ix: Int, loan_out_ix: Int }
+  Repay { amount: Int, pool_out_ix: Int, loan_out_ix: Int }
   AddCollateral { loan_out_ix: Int }
-  Call { loan_out_ix: Int }
-  Liquidate { lender_out_ix: Int, treasury_out_ix: Int, borrower_out_ix: Int }
+  WithdrawCollateral { qty: Int, loan_out_ix: Int }
+  Liquidate { pool_out_ix: Int, borrower_out_ix: Int }
+  Sync { pool_out_ix: Int }
+  Collect { amount: Int, pool_out_ix: Int, treasury_out_ix: Int }
 }
 ```
 
-**Rules for every action.**
+### Rules for every action
 
-1. A pool input is an input whose payment credential is the market. `Manage` and `Borrow` have exactly one, and it holds a pool NFT. Every other action has none.
-2. A loan input is an input at the PLB whose stake credential is the market. Each one holds exactly one loan NFT, and its datum `id` is that NFT's name. `Pay`, `AddCollateral`, `Call` and `Liquidate` have exactly one. Every other action has none.
+1. A pool input is an input whose payment credential is the market. There is at most one, it holds the pool NFT, and it is present exactly in the actions that list it below.
+2. A loan input is an input at the loan address. There is at most one; it holds exactly one loan NFT whose name is its datum `id`; it is present exactly in the actions that list it.
 3. The mint under the market policy is exactly what the action states, and nothing when it states none.
-4. A **pool output** has the market as payment credential, holds only lovelace, its pool NFT and USDrf, an inline usable `PoolDatum` and no reference script.
-5. A **loan output** is at the loan address above, holds only lovelace, the collateral token and one loan NFT, at least `lovelace` of the datum, an inline `LoanDatum` and no reference script.
-6. Outputs to the lender, the treasury and the borrower carry the loan id as inline datum. When an action names two or three of them, their indexes differ.
-7. Where time is read, the validity range is finite on both sides and at most 10 minutes wide. `lower` and `upper` are its bounds.
+4. The **next pool** (the output at `pool_out_ix`) is at the pool input's address, its value is the pool input's value plus the action's cash change in USDrf and nothing else, it has no reference script, and its inline datum equals the one the action computes.
+5. A **loan output** is at the loan address, holds only lovelace, the collateral and its loan NFT, at least the datum's `lovelace`, has an inline `LoanDatum` whose `collateral_qty` equals the collateral it holds, and no reference script.
+6. Every action that touches the pool first accrues it to `lower`: `p = accrue(pool, lower)`. The validity range is finite on both sides and at most 10 minutes wide wherever time is read.
+7. Where the price is read, the settings are read and usable, and the oracle is fresh (see "Price").
+8. Actions that read the settings (Create, Borrow, Liquidate, Sync) set the next pool's `rate_bps_year` and `fee_bps` to the settings'; the others keep them.
 
-### Formulas
+### Actions
 
-All integer arithmetic. The off-chain library uses the same formulas with `bigint`. `YEAR_MS = 31,536,000,000`.
+| Action | Pool | Loan | Settings, price | Mint |
+|---|---|---|---|---|
+| Create | none in, one out | none | settings | `pool` +1 |
+| Deposit | spent | none | none | `share` +minted |
+| Withdraw | spent | none | none | `share` -shares |
+| Borrow | spent | none in, one out | settings, price | loan id +1 |
+| Repay | spent | spent | none | loan id -1 on the last payment |
+| AddCollateral | none | spent | none | none |
+| WithdrawCollateral | reference input | spent | settings, price | none |
+| Liquidate | spent | spent | settings, price | loan id -1 |
+| Sync | spent | none | settings | none |
+| Collect | spent | none | none | none |
 
-| Name | Formula |
-|---|---|
-| `interest` | `(amount * rate_bps_year * term_ms + 10000 * YEAR_MS - 1) / (10000 * YEAR_MS)` (rounded up), with the pool's rate |
-| `debt` | `principal_left + interest_left` |
-| Healthy | `debt * price_den * 10000 <= collateral_qty * price_num * max_ltv_bps` |
-| Price fresh | `upper <= price_valid_until` |
-| Payment split | `interest_part = min(amount, interest_left)`, `principal_part = amount - interest_part` |
-| `fee` | `interest_part * fee_bps / 10000` (rounded down) |
-| `sale` | `collateral_qty * price_num * (10000 - liquidation_discount_bps) / (price_den * 10000)` (rounded down) |
-| Liquidation split | `to_lender = min(sale, debt)`, `principal_part = min(to_lender, principal_left)`, `interest_part = to_lender - principal_part`, `surplus = sale - to_lender` |
+**Create.** `cfg.seed` is spent. The settings are read and usable. The output at `pool_out_ix` is at `Address(Script(market), None)`, holds only lovelace, the pool NFT and `cash > 0` USDrf, has no reference script, and its datum is `{ total_shares: cash, borrowed_norm: 0, index: RAY, last_accrual: lower, reserve: 0, rate_bps_year, fee_bps }` from the settings. No share token is minted: the seed's shares belong to nobody, which is the first-deposit defense.
 
-With the demo values, checked on 2026-12-10:
+**Deposit.** `amount > 0`. `minted = shares_for(amount)` over `p`, and `minted > 0`. The next pool has `cash + amount` and `p` with `total_shares + minted`. The shares go wherever the depositor sends them.
 
-| Step | Result |
-|---|---|
-| A lender opens a pool with 100,000 USDrf at 12% a year, 365 days at most | one pool NFT, 100,000 USDrf in the pool |
-| 100,000 `STKY-APT` at price 1, loan of 66,000 USDrf for 180 days from that pool | interest 3,905.753425, debt 69,905.753425, under the 70,000 limit; 34,000 USDrf stay in the pool |
-| The debt is paid in full | fee 390.575342 to the treasury, 69,515.178083 to the lender's `repay_to` |
-| Instead, the price drops to 0.9 | value 90,000, limit 63,000: the loan can be called |
-| Liquidation at 0.9 | the liquidator pays 81,000: the lender gets 69,515.178083, the treasury 390.575342, the borrower 11,094.246575 |
-| Liquidation at 0.6 | the liquidator pays 54,000, all of it principal, to the lender, who loses 12,000 |
+**Withdraw.** `shares > 0`. `paid = withdrawal_for(shares)` over `p`, `0 < paid <= cash`. The next pool has `cash - paid` and `p` with `total_shares - shares`. The burn is the authorization; the USDrf goes wherever the burner sends it.
 
-### Transactions
+**Borrow.** `0 < amount <= cash`. `norm = norm_of_borrow(amount, p.index)`. The output at `loan_out_ix` is a loan output with `id = id_of(pool input reference)`, `debt_norm == norm`, `collateral_qty > 0` and `lovelace` equal to its lovelace. Borrowable at `debt_of(norm, p.index)`. The next pool has `cash - amount` and `p` with `borrowed_norm + norm`, rate and fee synced. The borrower's consent is the CIP-113 spend of their collateral (they sign as its owner); KYC is the token's: `rwa_transfer` requires the market in `holders`.
 
-| Transaction | Diagram step | Signed by | Spends | Reference inputs | Checked by |
-|---|---|---|---|---|---|
-| Deploy core | (setup) | Operator | Seed UTxOs | none | CIP-113 core |
-| Launch issuer settings | (setup) | Issuer | Seed UTxO | none | ContractsLibrary Settings |
-| Register and mint the collateral token | (setup) | Issuer | Registry node | protocol params | CIP-113 core, `rwa_issuance` |
-| Propose, apply issuer settings | 5 to 8, 14 | Issuer | Issuer settings UTxO | none | ContractsLibrary Settings |
-| Launch market settings, register the market credential | (setup) | Operator | Seed UTxO | none | ContractsLibrary Settings |
-| Open a pool | 3 | Lender | Any UTxO of the lender | none | `market` |
-| Manage a pool: add, take, change terms, close | 3 | Pool owner | The pool | none | `market` |
-| Borrow | 10, 11 | Borrower | A pool, borrower's collateral | both settings, protocol params, registry node | `market`, CIP-113 core, `rwa_transfer` |
-| Pay | 15, 16, 17, 18, 19 | Anyone | Loan | protocol params, registry nodes, issuer settings | `market`, CIP-113 core, `rwa_transfer` |
-| Add collateral | 21 | Anyone with collateral | Loan, the adder's collateral | protocol params, registry nodes, issuer settings | `market`, CIP-113 core, `rwa_transfer` |
-| Call | 20 | Anyone | Loan | both settings, protocol params, registry nodes | `market`, CIP-113 core, `rwa_transfer` |
-| Liquidate | 22 to 25 | Liquidator | Loan | both settings, protocol params, registry nodes | `market`, CIP-113 core, `rwa_transfer` |
+**Repay.** `debt = debt_of(loan.debt_norm, p.index)`, `0 < amount <= debt`.
+- `amount == debt`: the loan NFT is burned, `reduce = loan.debt_norm`, and the output at `loan_out_ix` is at `Address(Script(plb), Some(Inline(loan.owner)))` with at least `collateral_qty` of collateral, at least `lovelace`, and the loan id as inline datum.
+- `amount < debt`: nothing is minted, `reduce = norm_of_repay(amount, p.index) > 0`, and the output at `loan_out_ix` is a loan output with the same datum except `debt_norm - reduce`.
 
-The issuer settings appear as a reference input in every transaction that moves the collateral because `rwa_transfer` reads the holders. `market` itself reads them only where the rules below say so.
+The next pool has `cash + amount` and `p` with `borrowed_norm - reduce`. Repay reads no settings and no price.
 
-**Open.** No pool input and no loan input. Exactly one pool NFT is minted, named with the pool id. The output at `pool_out_ix` is a pool output holding that NFT. Anyone can open a pool; its owner is whoever the datum names.
+**AddCollateral.** Nothing is minted. The output at `loan_out_ix` is a loan output with the same datum except `collateral_qty`, which is higher. Reads nothing else.
 
-**Manage.** The pool owner is authorized: `is_authorized(owner, extra_signatories, withdrawals)`, so a key signs and a script owner withdraws zero.
+**WithdrawCollateral.** The loan's `owner` is authorized (`is_authorized`: a key signs, a script withdraws zero). `qty > 0`. The pool is a **reference input**, found by its NFT, and accrued to `lower` without being spent. The output at `loan_out_ix` is a loan output with the same datum except `collateral_qty - qty > 0`. Borrowable after, at `debt_of(debt_norm, p.index)`. To take all the collateral, repay.
 
-- `pool_out_ix == Some(ix)`: nothing is minted. The output at `ix` is a pool output at the pool input's address, holding the same pool NFT. The USDrf, the lovelace and every datum field may change. This is add, take and change terms.
-- `pool_out_ix == None`: the pool NFT is burned and nothing else is minted. This closes the pool.
+**Liquidate.** `debt = debt_of(loan.debt_norm, p.index)`. Liquidatable at the current price. The loan NFT is burned. The output at `borrower_out_ix` goes to `loan.borrower`, carries the loan id as inline datum, at least `lovelace` and at least `surplus` USDrf, and `borrower_out_ix != pool_out_ix`. The next pool has `cash + to_pool` and `p` with `borrowed_norm - loan.debt_norm`, `reserve'` by the split, rate and fee synced. The collateral goes wherever the liquidator sends it, which the token limits to enabled holders.
 
-Closing or changing a pool does not touch its open loans: each carries its own terms and `lender`.
+**Sync.** Nothing is minted. The next pool has the same cash and `p` with rate and fee synced. Anyone may send it; the operator sends one right after applying a rate change.
 
-**Borrow.**
+**Collect.** `0 < amount <= p.reserve` and `amount <= cash`. The output at `treasury_out_ix` goes to `cfg.treasury` with at least `amount` USDrf. The next pool has `cash - amount` and `p` with `reserve - amount`. Anyone may send it: the destination is fixed.
 
-1. Both settings are read and usable, and the price is fresh.
-2. `amount > 0` and `0 < term_ms <= min(pool max_term_ms, settings max_term_ms)`.
-3. Exactly one loan NFT is minted, named with the loan id.
-4. The output at `pool_out_ix` is at the pool input's address, has the same datum, and its value is the pool input's value minus `amount` USDrf.
-5. The output at `loan_out_ix` is a loan output with `id` as computed, `lender` equal to the pool's `repay_to`, `principal_left == amount`, `interest_left` by the formula with the pool's rate, `due == upper + term_ms`, `collateral_qty` equal to the collateral in the output and above zero, `fee_bps` equal to the settings', `lovelace` equal to the output's lovelace and `call_deadline == None`.
-6. The loan is healthy.
+## Transactions
 
-The borrower's consent and KYC are enforced by the token: the borrower signs as owner of the collateral, and `rwa_transfer` requires the market to be in `holders`.
+| Transaction | Signed by | Spends | Reference inputs | Checked by |
+|---|---|---|---|---|
+| Deploy the CIP-113 core | Operator | Seed UTxOs | none | CIP-113 core |
+| Launch issuer settings | Issuer | Seed | none | ContractsLibrary Settings |
+| Register and mint the synthetic | Issuer | Registry node | protocol params | CIP-113 core, `rwa_issuance` |
+| Enable a holder (propose, apply) | Issuer | Issuer settings | none | ContractsLibrary Settings |
+| Launch the mock feed | Operator | Feed seed | none | `mock_oracle` |
+| Publish a price | Operator | Feed UTxO | none | `mock_oracle` |
+| Launch market settings, register the market credential | Operator | Settings seed | none | ContractsLibrary Settings |
+| Create the market | Operator | Market seed, USDrf | market settings | `market` |
+| Change rate or risk (propose, apply), then Sync | Operator, then anyone | Market settings, then the pool | market settings | ContractsLibrary Settings, `market` |
+| Deposit, Withdraw | Provider | The pool | none | `market` |
+| Borrow | Borrower | The pool, the borrower's collateral | market settings, oracle, issuer settings, protocol params, registry node | `market`, CIP-113 core, `rwa_transfer` |
+| Repay | Anyone | The pool, the loan | issuer settings, protocol params, registry nodes | `market`, CIP-113 core, `rwa_transfer` |
+| Add collateral | Anyone with collateral | The loan, the adder's collateral | issuer settings, protocol params, registry nodes | `market`, CIP-113 core, `rwa_transfer` |
+| Withdraw collateral | Loan owner | The loan | the pool, market settings, oracle, issuer settings, protocol params, registry nodes | `market`, CIP-113 core, `rwa_transfer` |
+| Liquidate | Anyone with USDrf | The pool, the loan | market settings, oracle, issuer settings, protocol params, registry nodes | `market`, CIP-113 core, `rwa_transfer` |
+| Sync, Collect | Anyone | The pool | market settings (Sync) | `market` |
 
-**Pay.** It reads no settings unless it clears a call.
+The issuer settings are a reference input wherever the collateral moves, because `rwa_transfer` reads the holders. Every builder adds transaction metadata label 674, `["stocky", "<action>"]`, a hint for people that no validator checks.
 
-1. `0 < amount <= debt`. Split and fee by the formulas.
-2. The output at `lender_out_ix` goes to `lender` and holds at least `amount - fee` of USDrf.
-3. If `fee > 0`, the output at `treasury_out_ix` goes to `cfg.treasury` and holds at least `fee` of USDrf.
-4. If `amount < debt`: the output at `next_out_ix` is a loan output with the same datum except `principal_left` and `interest_left`, reduced by the split, and at least the same collateral.
-5. If `amount == debt`: exactly one loan NFT is burned, and the output at `next_out_ix` is at `Address(Script(plb), Some(Inline(borrower_owner)))` with at least `collateral_qty` of collateral, at least `lovelace` and the loan id as inline datum.
-6. `call_deadline` stays as it was. It may become `None` when the issuer and market settings are reference inputs, the price is fresh and the loan is healthy after the payment.
+## Invariants
 
-**Add collateral.** The output at `loan_out_ix` is a loan output with the same datum except `collateral_qty`, which is higher than before and equal to the collateral in the output. `call_deadline` follows rule 6 of Pay.
+- I1. A market has one pool: the pool NFT is minted once, by the Create that spends `cfg.seed`, and every action that spends the pool sends the NFT on to the same address.
+- I2. The pool's value is its creation lovelace, the pool NFT and its cash, nothing else; nobody can add or remove USDrf except through an action's exact cash change, so there are no donations to inflate the share price.
+- I3. `borrowed_norm` equals the sum of `debt_norm` of the open loans.
+- I4. `index` and `last_accrual` never decrease. Interest accrued at one rate stays when the rate changes.
+- I5. Share tokens in circulation plus the seed shares equal `total_shares`. The seed shares have no token and can never be withdrawn.
+- I6. A deposit never mints more shares than its USDrf buys, and a withdrawal never pays more than the shares are worth, both rounded against the actor.
+- I7. A loan UTxO with a loan NFT exists only if a Borrow passed every rule, and the NFT is burned when the loan closes.
+- I8. At creation and after every collateral withdrawal a loan is borrowable at a fresh price.
+- I9. A loan is liquidated only when it is liquidatable at a fresh price, and the pool receives the whole sale up to the debt.
+- I10. Collateral leaves a loan in three ways: to its owner on full repayment, to wherever its authorized owner sends it while the loan stays borrowable, or to a liquidator who paid the pool.
+- I11. Repay and AddCollateral read no settings and no price.
+- I12. One action per transaction, at most one pool input and one loan input, so one output cannot satisfy two loans.
+- I13. A pool or loan UTxO holds only its own assets.
+- I14. The collateral never sits outside the PLB, nor with a holder the issuer has not enabled (CIP-113 core and `rwa_transfer`).
+- I15. The treasury receives only what is in the reserve, and the reserve absorbs bad debt before the providers do.
 
-**Call.** Both settings are read and usable, and the price is fresh. `call_deadline` is `None`. The loan is unhealthy. The output at `loan_out_ix` is a loan output with the same value and the same datum except `call_deadline == Some(upper + grace_ms)`.
+## Threat model and assumptions
 
-**Liquidate.**
-
-1. Both settings are read and usable. Freshness is not required, so an issuer that stops publishing cannot lock collateral forever.
-2. A key in `liquidators` signed.
-3. `lower > due`, or `call_deadline` is `Some(d)` with `lower > d` and the loan is unhealthy at the current price.
-4. Exactly one loan NFT is burned.
-5. Split and fee by the formulas. The output at `lender_out_ix` goes to `lender` with at least `to_lender - fee` of USDrf.
-6. If `fee > 0`, the output at `treasury_out_ix` goes to `cfg.treasury` with at least `fee`.
-7. The output at `borrower_out_ix` goes to `borrower` with at least `lovelace`, and at least `surplus` of USDrf when it is above zero.
-
-The collateral goes wherever the liquidator sends it. Two lists apply: ours says who may liquidate, and the token only lets the collateral land with a holder the issuer enabled, which is the diagram's "only to buyers the issuer enabled".
-
-### Invariants
-
-- I1. A loan UTxO with a loan NFT exists only if a Borrow passed every rule, and the NFT is burned when the loan closes.
-- I2. At creation the loan is healthy at a fresh issuer price.
-- I3. Collateral leaves a loan in two ways: to the borrower's owner credential when the debt reaches zero, or in a liquidation that pays the lender and returns the surplus.
-- I4. A liquidation needs a signer in `liquidators`, and an overdue loan or a call whose deadline passed with the loan still unhealthy.
-- I5. A pool is spent only by its owner, or by a Borrow that leaves its address, its datum and every asset but the lent USDrf unchanged.
-- I6. Paying needs no settings, no fresh price and no pool. A borrower can always reduce the debt while the issuer keeps the market enabled, and can always close it while the issuer keeps the borrower enabled.
-- I7. One output cannot satisfy two loans: one loan per transaction, and every lender, borrower and treasury output carries the loan id.
-- I8. A pool or loan UTxO holds only its own assets, so nobody can stuff it with tokens.
-- I9. A loan's terms (rate, fee, lender, due date) are fixed at origination. Changing or closing the pool does not change them.
-- I10. The collateral never sits outside the PLB, and never with a holder the issuer has not enabled. Enforced by the CIP-113 core and `rwa_transfer`.
-
-### Threat model and assumptions
-
-- **The issuer is trusted for price and KYC.** A wrong price lets a loan be called or over-borrowed. Every change is staged on-chain and waits the instance's `apply_delay`, and `valuation_ref` ties each price to a document.
-- **The issuer can stop movements.** Removing the market from `holders` blocks new loans, partial payments, added collateral and calls, since each sends the collateral back to the market. A full payment and a liquidation still work. Removing a borrower blocks the return of the collateral; the loan then ends in a liquidation and the borrower receives the surplus in USDrf.
-- **Nobody can seize.** `rwa_third_party` always fails. A real regulated token would allow seizure by the issuer, and a lender holding it would have to price that in.
-- **The operator is trusted for the risk parameters.** Lowering `max_ltv_bps` makes loans callable. Changes wait the `apply_delay`. Rate and fee of an open loan are fixed at origination.
-- **Each lender sets their own rate and term.** The operator only caps the term. A lender who changes a pool's terms changes them for new loans only.
-- **If the operator closes the market settings, or the issuer closes theirs,** borrowing, calls and liquidations stop. Paying still works. Not enforced on-chain.
-- **Bad debt stays with the lender who funded the loan.** If `sale < principal_left` that lender receives less. Other pools are not touched.
-- **A stale price** blocks Borrow and Call, never Pay or Liquidate.
-- **`repay_to` is the lender's choice.** If it is an address the lender cannot spend from, payments still succeed and the lender loses them. The frontend fills in the lender's own wallet.
-- **Contention is per pool.** Two Borrows from the same pool in one block collide and one is retried. Different pools and every payment are independent.
-- **Anything sent to the pool or loan address without its NFT stays there.**
-- **Market identity is the `market` script hash.** Anyone can launch a look-alike. The frontend lists only the market in `deployments/`.
-- **The CIP-113 core on preprod is our own deployment.** Its upgrade multisig is the operator key.
-- **A liquidator must be on two lists:** `liquidators` in the market settings and `holders` in the issuer settings. If no whitelisted liquidator is enabled by the issuer, or none has USDrf, no loan can be liquidated.
-- **Test tokens.** Anyone can mint the preprod USDrf. It stands in for RealFi's token and has no value.
+- **The operator is trusted** for the rate, the risk numbers and the choice of oracle. Every change waits the settings' `apply_delay`, on-chain and visible. A rate change counts from the first transaction that reads the settings after it is applied (a Sync sent right after); the interval in between is billed at the old rate.
+- **The oracle is trusted.** A wrong or stale price lets someone borrow too much or liquidate a healthy loan. Stale prices are refused (`oracle_max_age_ms`, the feed's expiry). The mock feed is published by the operator, so in the demo the operator is also the price source. A synthetic can lose its peg to what it tracks; the feed prices the asset, not the token.
+- **A stale price blocks** Borrow, WithdrawCollateral and Liquidate. Repay and AddCollateral still work. If the feed stops for long, unhealthy loans cannot be liquidated and bad debt can grow.
+- **Bad debt is shared** by every provider of the market, after the reserve. Markets are isolated: one synthetic's bad debt never touches another market.
+- **Contention.** Every Deposit, Withdraw, Borrow, Repay, Liquidate, Sync and Collect spends the one pool UTxO, so two in one block collide and one retries. AddCollateral and WithdrawCollateral do not spend the pool.
+- **No batcher in this version.** Each action is a pure transition of `PoolDatum` (`math.ak`), so a later `Batch` action can fold the same transitions over a list of request UTxOs; it changes the script hash, so it ships as a new market.
+- **The issuer can stop movements.** Removing the market from `holders` blocks Borrow, partial Repay, AddCollateral and WithdrawCollateral, since each sends collateral to the market. A full Repay and a Liquidate still work. Removing a borrower blocks the return of their collateral; the loan then ends in a liquidation and the borrower gets the surplus in USDrf.
+- **Liquidators must be enabled holders.** Anyone may liquidate, but the collateral can only land with a holder the issuer enabled. If no enabled holder has USDrf, nothing can be liquidated.
+- **Nobody can seize.** `rwa_third_party` always fails.
+- **The share price can only fall through bad debt.** Rounding favors the pool by at most one base unit per operation.
+- **If the operator closes the market settings,** Create, Borrow, WithdrawCollateral, Liquidate and Sync stop. Deposit, Withdraw, Repay, AddCollateral and Collect still work.
+- **Weekend prices.** A stock synthetic has no fresh price while its market is closed: with the age limit, Borrow and Liquidate stop until it reopens. Whether to borrow on the last close with a lower limit is `[INPUT]`.
+- **Market identity** is the `market` script hash. Anyone can launch a look-alike; the frontend lists only the markets in `deployments/`.
+- **The CIP-113 core on preprod is our own deployment**, its upgrade multisig the operator key.
+- **Test tokens.** Anyone can mint the preprod USDrf.
 - ContractsLibrary v0.2.0 is not audited. CIP-113 is not final.
 
 ## Why the loan looks the way it does: CIP-113
 
-Read on 2026-12-10 from `cardano-foundation/cip113-programmable-tokens`, `documentation/08-INTEGRATION-GUIDES.md` and `09-DEVELOPING-MODULES.md`. The repo ships two audit reports of the core under `documentation/audit/`. The CIP itself is still an open pull request (`cardano-foundation/CIPs#444`), so the core can change.
+Read on 2026-12-10 from `cardano-foundation/cip113-programmable-tokens`, `documentation/08-INTEGRATION-GUIDES.md` and `09-DEVELOPING-MODULES.md`. The CIP is an open pull request (`cardano-foundation/CIPs#444`), so the core can change.
 
-- **Where a programmable token lives.** Always at an address whose payment credential is the core script `programmable_logic_base` (PLB) and whose stake credential is the **owner**. A key owner authorizes by signing. A script owner authorizes by a withdraw-zero of that script in the same transaction.
-- **A lending protocol is a script owner.** Our market script goes in the stake slot of the collateral UTxO. It needs a `withdraw` handler, a `publish` handler that accepts `RegisterCredential`, and its stake address registered once before it holds anything. An unregistered credential fails in phase 1 with no validator trace.
-- **One withdrawal authorizes every PLB input our script owns in that transaction.** Our handler must enumerate them.
-- **Every move of the collateral is a CIP-113 transfer.** The transaction carries four zero withdrawals (`programmable_logic_global`, `transfer`, the token's transfer logic, our market script), the protocol-params UTxO and the token's registry node as reference inputs, and a `BaseSpendRedeemer { params_idx, wdrl_idx }` per PLB input. Both indexes are positions in ledger order and are computed over the finished transaction. Script credentials sort before key credentials in the withdrawal map.
-- **PLB output shape.** An inline stake credential, an inline datum or none (never a datum hash), no reference script, and the datum at most `max_inline_datum_bytes` (1024 in the ContractsLibrary harness).
-- **Mixed assets.** A PLB UTxO can also hold a token that is not programmable. The core `transfer` asks one proof per policy found in the PLB **inputs**, in ascending policy order: `TokenExists` for the collateral, `TokenDoesNotExist` with its covering node for any other policy. So Borrow, where the loan NFT is only minted, carries `[TokenExists]` alone. Pay, AddCollateral, Call and Liquidate spend a loan UTxO and carry both proofs, with the covering node (the registry origin node when the market hash sorts before the token policy, else the token's own node) as one more reference input. Checked on preprod on 2026-12-10.
-- **Third-party actions do not ask the owner.** A token whose third-party logic allows seizure could take collateral out of a loan. Our module's third-party logic always fails.
-- **A token is defined by four credentials in its registry node:** issuance logic, transfer logic, third-party logic and an optional unfracking hook, plus `global_state_cs`. The token's policy id is the hash of the core's `issuance_mint` applied to the issuance-logic credential.
-- **Issuance needs two withdrawals:** the module's issuance logic and the protocol's `issuance_logic`, whose redeemer must cover the policy being minted. Registering a token and minting it are separate transactions.
-- **The core must exist first.** Four genesis transactions (protocol params, registry origin, issuance template, upgrade-multisig config) and one stake registration per withdraw-zero script. No shared core on preprod was found, so we deploy our own.
+- **Where a programmable token lives.** Always at an address whose payment credential is the core script `programmable_logic_base` (PLB) and whose stake credential is the **owner**. A key owner authorizes by signing; a script owner by a withdraw-zero of that script in the same transaction.
+- **A lending protocol is a script owner.** The market script goes in the stake slot of the loan UTxO. It needs a `withdraw` handler, a `publish` handler that accepts registration, and its stake address registered before it holds anything.
+- **One withdrawal authorizes every PLB input the script owns in that transaction.**
+- **Every move of the collateral is a CIP-113 transfer:** four zero withdrawals (`programmable_logic_global`, `transfer`, the token's transfer logic, the market), the protocol-params UTxO and the registry node as reference inputs, and a `BaseSpendRedeemer { params_idx, wdrl_idx }` per PLB input, with indexes computed over the finished transaction.
+- **PLB output shape.** An inline stake credential, an inline datum or none, no reference script, the datum at most 1024 bytes.
+- **Mixed assets.** The core `transfer` asks one proof per policy found in the PLB inputs, in ascending policy order: `TokenExists` for the collateral, `TokenDoesNotExist` with its covering node for the market policy (the loan NFT). Borrow, where the NFT is only minted, carries `[TokenExists]` alone.
+- **Third-party actions do not ask the owner,** so the module's third-party logic always fails.
 
 ## Audit: what is on-chain and what is not
 
-| Data | Where | How an auditor reads it |
-|---|---|---|
-| Enabled holders, price, valuation hash, current and pending | Issuer settings UTxO datum | UTxO with that settings NFT |
-| Risk parameters, current and pending | Market settings UTxO datum | UTxO with that settings NFT |
-| History of every price, KYC and parameter change | Transactions that spent either settings UTxO | Transactions of the settings addresses |
-| Each pool: owner, cash, rate, term, where it is repaid | The pool UTxOs and their datums | UTxOs at the market payment credential holding a pool NFT |
-| Open loans with debt, due date, collateral and call deadline | UTxOs at the loan address | Address UTxOs |
-| Every pool opened or changed, loan, payment, call and liquidation | Transactions that spent a pool or a loan, with the `market` withdrawal redeemer | Address transactions |
-| Label of the action, for people | Transaction metadata, label 674: `["stocky", "<action>"]` | Not checked by any validator, so it is a hint, never evidence. |
-
-| Data | Why it is off-chain |
+| Data | Where |
 |---|---|
-| The appraisal document | Too large, and may be private. Only its hash is on-chain. |
-| Who the people behind the keys are (KYC) | Personal data. The chain has credentials only. |
-| The legal agreement behind the collateral and its custody | Legal documents. |
-| How RealFi backs USDrf | RealFi's reserve, outside this protocol. |
-| Chat messages | Kept in the browser's memory for the session and sent to the model. Not stored. |
-| Provider key, model key, mnemonic | Secrets, in `.env.local`. |
+| Enabled holders, current and pending | Issuer settings UTxO |
+| Rate, risk numbers and oracle, current and pending | Market settings UTxO |
+| Price, time and expiry | Feed UTxO |
+| Cash, shares, borrowed, index, reserve | The pool UTxO |
+| Open loans: owner, normalized debt, collateral | UTxOs at the loan address |
+| Every deposit, withdrawal, loan, payment and liquidation | Transactions that spent the pool or a loan, with the `market` withdrawal redeemer |
+| Who the people behind the keys are (KYC), how RealFi backs USDrf, the synthetic's legal backing | Off-chain |
+| Provider key, model key, mnemonics | `.env.local`, never committed |
