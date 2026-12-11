@@ -32,9 +32,9 @@
 
 /* Example loan as the figures band: number on top, label pinned to the bottom. */
 .lp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.lp-stats div { display: flex; flex-direction: column-reverse; justify-content: space-between; gap: var(--s7); min-height: 220px; padding: var(--s4); border-left: 1px solid var(--line); }
+.lp-stats div { display: flex; flex-direction: column-reverse; justify-content: space-between; gap: var(--s7); min-height: 220px; padding: var(--s5) clamp(24px, 3.2vw, 56px); border-left: 1px solid var(--line); }
 .lp-stats div:first-child { border-left: 0; }
-.lp-stats dd { font-size: clamp(2.25rem, 4.4vw, 4.25rem); font-weight: 300; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.lp-stats dd { font-size: clamp(2rem, 3.6vw, 4.25rem); font-weight: 300; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .lp-stats dt { color: var(--muted); line-height: 1.3; }
 .lp-stats small { display: block; font-size: .875rem; opacity: .75; }
 

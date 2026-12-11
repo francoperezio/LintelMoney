@@ -8,7 +8,7 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "Stocky",
+  title: "LintelMoney",
   description: "Borrow dollars against your tokenized real-world assets on Cardano, without selling them.",
 };
 

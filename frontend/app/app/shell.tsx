@@ -82,7 +82,7 @@ function Frame({ children }: { children: ReactNode }) {
     <div className="app">
       <header className="bar">
         <div className="bar-in">
-          <Link href="/" className="brand" aria-label="Stocky, back to the landing">Stocky</Link>
+          <Link href="/" className="brand" aria-label="LintelMoney, back to the landing">LintelMoney</Link>
           <nav className="tabs" aria-label="Screens">
             {TABS.map(([slug, label]) => (
               <Link key={slug} href={`/app/${slug}${query}`} aria-current={pathname === `/app/${slug}` ? "page" : undefined}>{label}</Link>

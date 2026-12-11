@@ -515,7 +515,7 @@ export function Session({ view }: { view: View }) {
 
   function pick(suggestion: Suggestion) {
     if (suggestion.kind === "connect") return void wallet.connect();
-    if (suggestion.kind === "notice") return add({ role: "agent", kind: "note", text: "Stocky runs on Cardano preprod. In Lace, open Settings, Network, and choose Preprod, then reconnect." });
+    if (suggestion.kind === "notice") return add({ role: "agent", kind: "note", text: "LintelMoney runs on Cardano preprod. In Lace, open Settings, Network, and choose Preprod, then reconnect." });
     if (suggestion.kind === "card") open(suggestion.ref, suggestion.label);
   }
 

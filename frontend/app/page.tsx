@@ -17,7 +17,7 @@ export default function Landing() {
     <div className="lp">
       <header className="lp-top">
         <div className="lp-in">
-          <span className="lp-brand">Stocky</span>
+          <span className="lp-brand">LintelMoney</span>
           <OpenApp />
         </div>
       </header>
