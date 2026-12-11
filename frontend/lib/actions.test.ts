@@ -20,26 +20,28 @@ describe("suggestions", () => {
   it("shows read-only cards and the connect button with no wallet", () => {
     expect(ids({ ...base, connected: false })).toEqual(["assets", "connect"]);
   });
-  it("with no USDrf and no STKY-APT: get test USDrf and get verified", () => {
-    expect(ids(base)).toEqual(["faucet", "verify", "assets"]);
+  it("user with nothing yet: get verified, never the faucet", () => {
+    expect(ids(base)).toEqual(["verify", "assets"]);
+    expect(ids({ ...base, hasStable: true })).toEqual(["verify", "assets"]);
+    expect(ids({ ...base, hasCollateral: true })).toEqual(["verify", "assets"]);
   });
-  it("with USDrf: lend", () => {
-    expect(ids({ ...base, hasStable: true, view: "provider" })).toEqual(["lend", "pools"]);
-  });
-  it("with STKY-APT and enabled: borrow; not enabled: nothing to borrow with", () => {
+  it("user with LTL and enabled: borrow against it", () => {
     expect(ids({ ...base, hasCollateral: true, holder: true })).toEqual(["quote", "assets"]);
-    expect(ids({ ...base, hasCollateral: true })).toEqual(["assets"]);
+  });
+  it("provider: the faucet until there is USDrf, then open a pool", () => {
+    expect(ids({ ...base, view: "provider" })).toEqual(["faucet", "pools"]);
+    expect(ids({ ...base, view: "provider", hasStable: true })).toEqual(["lend", "pools"]);
   });
   it("with a loan: pay and add collateral", () => {
-    expect(ids({ ...base, hasStable: true, loans: [{ id: "a7a7a7a7", state: "healthy", callDeadline: null }] })).toEqual(["lend", "pay:a7a7a7a7", "add:a7a7a7a7", "assets"]);
+    expect(ids({ ...base, hasCollateral: true, holder: true, loans: [{ id: "a7a7a7a7", state: "healthy", callDeadline: null }] })).toEqual(["quote", "pay:a7a7a7a7", "add:a7a7a7a7", "assets"]);
   });
   it("puts a called loan and its deadline first", () => {
-    const state = { ...base, hasStable: true, loans: [{ id: "a7a7a7a7", state: "healthy" as const, callDeadline: null }, { id: "b3b3b3b3", state: "called" as const, callDeadline: Date.UTC(2026, 11, 14) }] };
-    expect(ids(state)).toEqual(["loan:b3b3b3b3", "lend", "pay:a7a7a7a7", "add:a7a7a7a7", "assets"]);
+    const state = { ...base, loans: [{ id: "a7a7a7a7", state: "healthy" as const, callDeadline: null }, { id: "b3b3b3b3", state: "called" as const, callDeadline: Date.UTC(2026, 11, 14) }] };
+    expect(ids(state)).toEqual(["loan:b3b3b3b3", "verify", "pay:a7a7a7a7", "add:a7a7a7a7", "assets"]);
     expect(suggestions(state)[0].label).toBe("Loan b3b3b3… was called: cure it by Dec 14, 2026");
   });
   it("follows the screen", () => {
-    expect(ids({ ...base, view: "issuer", hasStable: true })).toEqual(["lend", "price", "holders"]);
+    expect(ids({ ...base, view: "issuer", hasStable: true, hasCollateral: true, holder: true })).toEqual(["price", "holders"]);
     expect(ids({ ...base, view: "admin", connected: false })).toEqual(["risk", "loans", "settings", "activity", "connect"]);
   });
 });

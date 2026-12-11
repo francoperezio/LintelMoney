@@ -39,24 +39,25 @@ const card = (label: string, kind: CardKind, id?: string, key: string = kind): S
 const tag = (id: string) => `${id.slice(0, 6)}…`;
 const date = (ms: number) => new Date(ms).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" });
 
-/** Part 6 rules: a called loan first, then what the wallet can do with what it holds. */
+/** What the wallet can do on its screen: a called loan first, then the next step with what it holds. */
 function forWallet(state: SessionState): Suggestion[] {
+  if (state.view === "provider") return [state.hasStable ? card("Open a pool", "lend") : card("Get test USDrf", "faucet")];
+  if (state.view !== "user") return [];
   const urgent = state.loans.filter((l) => l.state === "called" || l.state === "liquidatable");
   const calm = state.loans.filter((l) => !urgent.includes(l));
   return [
     ...urgent.map((l) => card(l.state === "called" && l.callDeadline ? `Loan ${tag(l.id)} was called: cure it by ${date(l.callDeadline)}` : `Loan ${tag(l.id)} can be liquidated`, "loan", l.id)),
-    ...(!state.hasStable && !state.hasCollateral ? [card("Get test USDrf", "faucet"), card("Get verified", "verify")] : []),
-    ...(state.hasStable ? [card("Lend", "lend")] : []),
-    ...(state.hasCollateral && state.holder ? [card("Borrow", "quote")] : []),
+    state.hasCollateral && state.holder ? card("Borrow against my LTL", "quote") : card("Get verified and receive LTL", "verify"),
     ...calm.flatMap((l) => [card(`Pay loan ${tag(l.id)}`, "loan", l.id, "pay"), card(`Add collateral to loan ${tag(l.id)}`, "loan", l.id, "add")]),
   ];
 }
 
+// The tasks of each screen that need no wallet state.
 const FOR_VIEW: Record<View, Suggestion[]> = {
   user: [card("Show what my wallet holds", "assets")],
-  provider: [card("Show every pool", "pools")],
-  issuer: [card("Show the current and the pending price", "price"), card("Who can hold LTL?", "holders")],
-  admin: [card("Which loans can be called or liquidated?", "risk"), card("Show every loan", "loans"), card("Show the market settings", "settings"), card("Show the latest activity", "activity")],
+  provider: [card("Show every pool and manage mine", "pools")],
+  issuer: [card("Propose or apply a new price", "price"), card("Enable a holder (KYC)", "holders")],
+  admin: [card("Call or liquidate a loan", "risk"), card("Show every loan", "loans"), card("Change the market settings", "settings"), card("Show the latest activity", "activity")],
 };
 
 export function suggestions(state: SessionState): Suggestion[] {
