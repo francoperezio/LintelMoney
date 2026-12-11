@@ -61,7 +61,7 @@ main { min-width: 0; padding: 0 var(--s5); }
 .greeting h1 { font-size: clamp(2rem, 4.2vw, 3rem); }
 .msg { animation: rise 420ms var(--ease-out) both; scroll-margin-top: 80px; }
 .msg.user { display: flex; justify-content: flex-end; }
-.bubble { background: var(--dark); color: var(--on-dark); padding: var(--s3) var(--s4); border-radius: 18px 18px 4px 18px; max-width: 80%; }
+.bubble { background: var(--raised); color: var(--ink); padding: var(--s3) var(--s4); border-radius: 18px 18px 4px 18px; max-width: 80%; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: var(--s5); display: grid; gap: var(--s4); min-width: 0; }
 .card h3 { font-size: 1.25rem; }
 .card.note { color: var(--muted); background: var(--side); padding: var(--s4); }
