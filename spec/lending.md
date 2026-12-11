@@ -37,7 +37,7 @@ Three withdraw-zero scripts, each with `publish` = ContractsLibrary `accept_regi
 
 | Script | Parameters | Rule |
 |---|---|---|
-| `rwa_issuance` | `issuer: VerificationKeyHash` | The issuer signed. Runs on registration, registry-node updates and every mint and burn |
+| `rwa_issuance` | `issuer: VerificationKeyHash`, `asset: ByteArray` (the synthetic's name, so one issuer gets one CIP-113 policy per synthetic) | The issuer signed. Runs on registration, registry-node updates and every mint and burn |
 | `rwa_transfer` | `issuer_settings: PolicyId`, `plb: ScriptHash`, `token_policy: PolicyId` | Reads `IssuerKyc` from a reference input. Every output at the PLB that holds `token_policy` has an inline stake credential in `holders` |
 | `rwa_third_party` | none | Always fails. Nobody can seize or freeze the token |
 

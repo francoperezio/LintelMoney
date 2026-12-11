@@ -21,8 +21,10 @@ use stocky/types.{IssuerKyc}
 pub const settings_token_name = "settings"
 
 /// Issuance logic: the issuer signed. Runs on registration, on registry-node
-/// updates and on every mint and burn.
-validator rwa_issuance(issuer: VerificationKeyHash) {
+/// updates and on every mint and burn. `asset` names the synthetic: the CIP-113
+/// policy derives from this script's hash, so one issuer gets one policy per
+/// synthetic, and so one market per synthetic.
+validator rwa_issuance(issuer: VerificationKeyHash, _asset: ByteArray) {
   withdraw(_redeemer: Data, _account: Credential, self: Transaction) {
     list.has(self.extra_signatories, issuer)
   }
@@ -166,6 +168,7 @@ fn transfer(outputs: List<Output>) -> Transaction {
 test issuance_with_the_issuer_signature() {
   rwa_issuance.withdraw(
     issuer,
+    "tXAU",
     Void,
     Script(#"00"),
     Transaction { ..transaction.placeholder, extra_signatories: [issuer] },
@@ -175,6 +178,7 @@ test issuance_with_the_issuer_signature() {
 test issuance_without_the_issuer_signature() fail {
   rwa_issuance.withdraw(
     issuer,
+    "tXAU",
     Void,
     Script(#"00"),
     Transaction { ..transaction.placeholder, extra_signatories: [stranger] },

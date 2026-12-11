@@ -189,10 +189,15 @@ export async function fetchUsd(id: string, apiKey?: string): Promise<number> {
   return usd;
 }
 
-/** Registers the three `rwa` stake credentials (runs their `publish`). */
-export function registerRwaParts(s: Stocky): PartsInput {
+/** Registers the `rwa` stake credentials (runs their `publish`), skipping those a previous token already registered. */
+export async function registerRwaParts(s: Stocky): Promise<PartsInput> {
   const i = s.issuer;
-  return [i.issuance, i.transfer, i.thirdParty].map((sc) => registerWithdrawalScript(sc)) as never;
+  const fresh = [];
+  for (const sc of [i.issuance, i.transfer, i.thirdParty]) {
+    const info = await s.provider.fetchAccountInfo(s.w.reward(sc.hash)).catch(() => null);
+    if (!info?.active) fresh.push(sc);
+  }
+  return fresh.map((sc) => registerWithdrawalScript(sc)) as never;
 }
 
 /** Inserts the collateral's registry node after the node that covers its policy. */

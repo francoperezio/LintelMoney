@@ -137,7 +137,7 @@ export function derive(dep: Deployment) {
   };
   function issuerOf(rec: NonNullable<Deployment["issuer"]>) {
     const settings = settingsOf(rec.settings, n);
-    const issuance = withHash(applyScript(code("rwa_issuance.withdraw"), [rec.key]));
+    const issuance = withHash(applyScript(code("rwa_issuance.withdraw"), [rec.key, hex(dep.collateral.name)]));
     const issuanceMint = withHash(applyScript(issuanceMintCompiledCode, [mConStr1([issuance.hash]), core.paramsPolicy]));
     const policy = issuanceMint.hash;
     const transfer = withHash(applyScript(code("rwa_transfer.withdraw"), [settings.policy, plb, policy]));
