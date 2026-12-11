@@ -28,6 +28,9 @@ type App = {
 };
 const AppContext = createContext<App | null>(null);
 
+/** Told when a signed action is on-chain, so the thread can show the result. */
+export const DoneContext = createContext<(label: string, hash: string) => void>(() => {});
+
 export function useApp(): App {
   const value = useContext(AppContext);
   if (!value) throw new Error("useApp needs the /app shell above it");
@@ -56,6 +59,7 @@ type Phase = { phase: "idle" } | { phase: "busy"; text: string } | { phase: "sen
  */
 export function Sign({ need = "wallet", label, summary, problem, build }: { need?: Need; label: string; summary?: ReactNode; problem?: string | null; build: Build }) {
   const app = useApp();
+  const done = useContext(DoneContext);
   const [state, setState] = useState<Phase>({ phase: "idle" });
   const blocked = app.block(need);
   if (blocked?.hide) return <p className="hint">{blocked.reason}</p>;
@@ -67,6 +71,7 @@ export function Sign({ need = "wallet", label, summary, problem, build }: { need
       await waitFor(hash);
       setState({ phase: "done", hash });
       app.reload();
+      done(label, hash);
     } catch (cause) {
       console.error(cause);
       setState({ phase: "error", text: errorText(cause) });

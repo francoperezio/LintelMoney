@@ -65,6 +65,8 @@ main { min-width: 0; padding: 0 var(--s5); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: var(--s5); display: grid; gap: var(--s4); min-width: 0; }
 .card h3 { font-size: 1.25rem; }
 .card.note { color: var(--muted); background: var(--side); padding: var(--s4); }
+.card.note.done { color: var(--ink); border-left: 3px solid var(--ok); }
+.card.note.done strong { color: var(--ok); }
 .card pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: var(--s3) var(--s4); overflow-x: auto; }
 .step { display: grid; gap: var(--s1); }
 .step small, .rows h2 { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 400; }

@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { suggestions, type CardRef, type Suggestion, type View } from "../../lib/actions";
 import { formatUnits, parseUnits, short } from "../../lib/assets";
 import { quoteTerms, type Loan, type MarketSettings, type MarketSnapshot, type Pool, type Token } from "../../lib/market";
 import { DAY_MS, fee, maxDebt, quoteForNeed, quoteProblem, splitPayment } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
-import { amount, day, Dots, Health, percent, Sign, TxLink, useApp } from "./shell";
+import { amount, day, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from "./shell";
 
 // One screen is one chat session, new every time it opens. Above the chat, what
 // that actor needs at a glance; in the chat, cards the browser draws from the
@@ -202,6 +202,7 @@ export type Need = { pool: string; amount: string; termDays: number; targetBps: 
 /** Get verified: the demo issuer enables the key and mints test LTL, signed on the server. */
 function Verify({ s }: { s: MarketSnapshot }) {
   const app = useApp();
+  const done = useContext(DoneContext);
   const [state, setState] = useState<{ busy?: boolean; error?: string; cli?: boolean; txs?: Record<string, string> }>({});
   const me = s.wallet;
   const blocked = app.block("wallet");
@@ -210,7 +211,7 @@ function Verify({ s }: { s: MarketSnapshot }) {
     setState({ busy: true });
     const r = await fetch("/api/issuer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keyHash: me?.keyHash }) }).catch(() => null);
     const body = (await r?.json().catch(() => ({}))) as { reason?: string; txs?: Record<string, string> };
-    if (r?.ok) { setState({ txs: body.txs }); app.reload(); }
+    if (r?.ok) { setState({ txs: body.txs }); app.reload(); const last = Object.values(body.txs ?? {}).at(-1); if (last) done("Get verified", last); }
     else setState({ error: body?.reason ?? "The issuer did not answer", cli: r?.status === 503 && /ISSUER_MNEMONIC/.test(body?.reason ?? ""), txs: body?.txs });
   }
   return (
@@ -591,7 +592,8 @@ function Card({ item, open, need, setNeed }: { item: CardRef; open: (ref: CardRe
 
 type Item =
   | { id: number; role: "user" | "agent"; kind: "text" | "note"; text: string }
-  | { id: number; role: "agent"; kind: "card"; ref: CardRef };
+  | { id: number; role: "agent"; kind: "card"; ref: CardRef }
+  | { id: number; role: "agent"; kind: "done"; label: string; hash: string };
 type NewItem = Item extends infer T ? (T extends Item ? Omit<T, "id"> : never) : never;
 
 export function Session({ view }: { view: View }) {
@@ -604,6 +606,7 @@ export function Session({ view }: { view: View }) {
   const [chatOn, setChatOn] = useState<boolean | null>(null);
   const nextId = useRef(1);
   const end = useRef<HTMLDivElement>(null);
+  const note = useRef<HTMLTextAreaElement>(null);
 
   const snapshot = market.status === "live" ? market.snapshot : null;
   const me = snapshot?.wallet ?? null;
@@ -620,6 +623,8 @@ export function Session({ view }: { view: View }) {
   useEffect(() => { if (items.length > 0 || busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [items, busy]);
 
   const add = (...fresh: NewItem[]) => setItems((old) => [...old, ...fresh.map((item) => ({ ...item, id: nextId.current++ }) as Item)]);
+  // A signed action is on-chain: say so in the thread and hand the composer back.
+  const onDone = (label: string, hash: string) => { add({ role: "agent", kind: "done", label, hash }); note.current?.focus({ preventScroll: true }); };
   const open = (ref: CardRef, said: string) => add({ role: "user", kind: "text", text: said }, { role: "agent", kind: "card", ref });
 
   async function send(text: string) {
@@ -686,6 +691,7 @@ export function Session({ view }: { view: View }) {
   const fresh = items.length === 0;
 
   return (
+    <DoneContext.Provider value={onDone}>
     <div className={fresh ? "thread start" : "thread"}>
       <section className="panel" aria-label="At a glance"><Panel view={view} open={open} /></section>
       {fresh && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
@@ -694,6 +700,7 @@ export function Session({ view }: { view: View }) {
           {item.kind === "text" && (item.role === "user" ? <p className="bubble">{item.text}</p> : <p>{item.text}</p>)}
           {item.kind === "note" && <p className="card note">{item.text}</p>}
           {item.kind === "card" && <Card item={item.ref} open={open} need={need} setNeed={setNeed} />}
+          {item.kind === "done" && <p className="card note done"><strong>{item.label}: done.</strong> It is on-chain (<TxLink hash={item.hash} />) and your balances are updated. What next?</p>}
         </div>
       ))}
       {busy && <p className="thinking" role="status"><i /><i /><i /><span className="shimmer">Reading the market</span></p>}
@@ -713,12 +720,13 @@ export function Session({ view }: { view: View }) {
           : (
             <form className="composer" onSubmit={onSubmit}>
               <label className="sr" htmlFor="note">Message</label>
-              <textarea id="note" rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={SCREEN[view].placeholder} />
+              <textarea id="note" ref={note} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={SCREEN[view].placeholder} />
               <button className="send" aria-label="Send" disabled={busy || !draft.trim()}>↑</button>
             </form>
           )}
       </div>
       <div ref={end} />
     </div>
+    </DoneContext.Provider>
   );
 }
