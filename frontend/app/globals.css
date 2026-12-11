@@ -39,8 +39,11 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .bar { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 0 var(--s5); }
 .bar-in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: var(--s5); min-height: 60px; }
 .brand { font-size: 1.1rem; font-weight: 600; letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
-.tabs { display: flex; gap: var(--s5); overflow-x: auto; padding: 0 2px; flex: 1; }
+.tabs { display: flex; gap: 40px; overflow-x: auto; padding: 0 2px; flex: 1; }
 .tabs a, .account .tab { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); text-decoration: none; min-height: 60px; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; white-space: nowrap; outline-offset: -2px; }
+/* A hairline halfway between two tabs, so two-word names read as separate tabs. */
+.tabs a { position: relative; }
+.tabs a + a::before { content: ""; position: absolute; left: -20px; top: 50%; width: 1px; height: 14px; margin-top: -7px; background: var(--line-strong); }
 .tabs a:hover, .account .tab:hover { color: var(--ink); }
 .tabs a[aria-current], .account .tab[aria-current] { color: var(--ink); border-color: var(--ink); }
 .account { display: flex; align-items: center; gap: var(--s3); font-size: .9rem; }
