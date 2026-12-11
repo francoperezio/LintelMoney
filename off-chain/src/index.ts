@@ -1,10 +1,5 @@
-// Library entry point. Re-exports the framework-agnostic core so the package
-// can be imported from a backend or a frontend:
-//
-//   import { GiftCardContract, getGiftCardValidators } from "stocky-off-chain";
-//
-// Node-only helpers (reading the blueprint from disk, building a wallet from
-// environment variables) live behind the "stocky-off-chain/node"
-// subpath so they never reach a browser bundle.
-export * from "./contract.js";
+// Library entry point, safe for a browser bundle. Node-only helpers (env,
+// wallets from a mnemonic, the deployment file) live in "stocky-off-chain/node".
+export * from "./lending.js";
 export * from "./quote.js";
+export * as setup from "./setup.js";

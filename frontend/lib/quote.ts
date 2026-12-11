@@ -1,4 +1,4 @@
 // The borrow formulas live in the off-chain component; the frontend writes none of its own.
-// ponytail: imported from its source file because the package entry also pulls the transaction
-// library. Depend on "stocky-off-chain" once lending.ts makes that import worth its weight.
+// Imported from its source file, not "stocky-off-chain": quote.ts has no imports, so the
+// tests and the first paint skip the transaction library, which loads on demand.
 export * from "../../off-chain/src/quote";

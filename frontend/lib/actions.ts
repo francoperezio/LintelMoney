@@ -6,10 +6,10 @@ import type { LoanState } from "./market";
 export type View = "user" | "provider" | "issuer" | "admin";
 
 export type CardKind =
-  | "assets" | "collateral" | "quote" | "review" | "verify" | "loan"
-  | "pool" | "position" | "price" | "holders" | "settings" | "loans" | "risk" | "activity";
-/** A card in the thread; `loan` names the loan for the cards about one. */
-export type CardRef = { card: CardKind; loan?: string };
+  | "assets" | "faucet" | "verify" | "lend" | "pools" | "pool" | "quote" | "collateral" | "review" | "loan"
+  | "price" | "holders" | "settings" | "loans" | "risk" | "activity";
+/** A card in the thread; `id` names the pool or loan, `fill` prefills its form (from the chat). */
+export type CardRef = { card: CardKind; id?: string; fill?: Record<string, string> };
 
 export type Suggestion =
   | { id: string; label: string; kind: "connect" }
@@ -23,47 +23,40 @@ export type SessionState = {
   connected: boolean;
   /** CIP-30 network id: 0 is a testnet, 1 is mainnet. */
   networkId: number | null;
-  /** True once a market is deployed (or the example data is on). */
+  /** True once deployments/preprod.json has a market. */
   market: boolean;
   /** The issuer enabled the wallet as holder. */
   holder: boolean;
+  hasStable: boolean;
   hasCollateral: boolean;
-  hasShares: boolean;
   /** The wallet's own loans. */
-  loans: { id: string; state: LoanState }[];
+  loans: { id: string; state: LoanState; callDeadline: number | null }[];
 };
 
 export const LACE_URL = "https://www.lace.io";
 
-const card = (label: string, kind: CardKind, loan?: string): Suggestion => ({ id: loan ? `${kind}:${loan}` : kind, label, kind: "card", ref: loan ? { card: kind, loan } : { card: kind } });
+const card = (label: string, kind: CardKind, id?: string, key: string = kind): Suggestion => ({ id: id ? `${key}:${id}` : key, label, kind: "card", ref: id ? { card: kind, id } : { card: kind } });
 const tag = (id: string) => `${id.slice(0, 6)}…`;
+const date = (ms: number) => new Date(ms).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" });
 
-function forUser(state: SessionState): Suggestion[] {
-  if (!state.connected) return [card("See what a loan would cost", "quote")];
-  const urgent = state.loans.filter((loan) => loan.state !== "healthy");
-  const calm = state.loans.filter((loan) => loan.state === "healthy");
+/** Part 6 rules: a called loan first, then what the wallet can do with what it holds. */
+function forWallet(state: SessionState): Suggestion[] {
+  const urgent = state.loans.filter((l) => l.state === "called" || l.state === "liquidatable");
+  const calm = state.loans.filter((l) => !urgent.includes(l));
   return [
-    ...urgent.map((loan) => card(`Loan ${tag(loan.id)} needs attention: what can I do?`, "loan", loan.id)),
-    ...(state.holder ? [] : [card("Get verified to borrow", "verify")]),
-    ...(state.holder && state.hasCollateral ? [card("Borrow against my STKY-APT", "quote")] : []),
-    ...calm.map((loan) => card(`How is loan ${tag(loan.id)} doing?`, "loan", loan.id)),
-    card("Show what my wallet holds", "assets"),
+    ...urgent.map((l) => card(l.state === "called" && l.callDeadline ? `Loan ${tag(l.id)} was called: cure it by ${date(l.callDeadline)}` : `Loan ${tag(l.id)} can be liquidated`, "loan", l.id)),
+    ...(!state.hasStable && !state.hasCollateral ? [card("Get test USDrf", "faucet"), card("Get verified", "verify")] : []),
+    ...(state.hasStable ? [card("Lend", "lend")] : []),
+    ...(state.hasCollateral && state.holder ? [card("Borrow", "quote")] : []),
+    ...calm.flatMap((l) => [card(`Pay loan ${tag(l.id)}`, "loan", l.id, "pay"), card(`Add collateral to loan ${tag(l.id)}`, "loan", l.id, "add")]),
   ];
 }
 
-const FOR_VIEW: Record<View, (state: SessionState) => Suggestion[]> = {
-  user: forUser,
-  provider: (state) => [
-    card("How is the pool doing?", "pool"),
-    ...(state.connected ? [card(state.hasShares ? "What is my position worth?" : "What would I earn by lending?", "position")] : []),
-  ],
-  issuer: () => [card("Show the current and the pending price", "price"), card("Who can hold STKY-APT?", "holders")],
-  admin: () => [
-    card("Which loans can be called or liquidated?", "risk"),
-    card("Show every loan", "loans"),
-    card("Show the market settings", "settings"),
-    card("Show the latest activity", "activity"),
-  ],
+const FOR_VIEW: Record<View, Suggestion[]> = {
+  user: [card("Show what my wallet holds", "assets")],
+  provider: [card("Show every pool", "pools")],
+  issuer: [card("Show the current and the pending price", "price"), card("Who can hold STKY-APT?", "holders")],
+  admin: [card("Which loans can be called or liquidated?", "risk"), card("Show every loan", "loans"), card("Show the market settings", "settings"), card("Show the latest activity", "activity")],
 };
 
 export function suggestions(state: SessionState): Suggestion[] {
@@ -71,6 +64,6 @@ export function suggestions(state: SessionState): Suggestion[] {
   const wallet: Suggestion[] = state.connected ? []
     : state.installed ? [{ id: "connect", label: "Connect Lace", kind: "connect" }]
     : [{ id: "install", label: "Install Lace", kind: "link", href: LACE_URL }];
-  if (!state.market) return [{ id: "demo", label: "See this screen with example data", kind: "link", href: "?demo=1" }, ...wallet];
-  return [...FOR_VIEW[state.view](state), ...wallet];
+  if (!state.market) return wallet;
+  return [...(state.connected ? forWallet(state) : []), ...FOR_VIEW[state.view], ...wallet];
 }

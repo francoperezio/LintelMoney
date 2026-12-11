@@ -1,0 +1,16 @@
+# Vercel CLI upload: the frontend plus what it builds from (off-chain sources,
+# the blueprint and the deployment record). Secrets and build output stay local.
+.env.local
+**/.env.local
+off-chain/.env
+node_modules
+**/node_modules
+.next
+**/.next
+off-chain/dist
+target
+on-chain
+devnet
+spike
+pitch
+.git

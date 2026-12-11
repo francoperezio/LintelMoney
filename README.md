@@ -1,6 +1,6 @@
 # stocky
 
-A dollar lending market on Cardano where tokenized real-world assets are the collateral. The holder of a tokenized asset (a fraction of an apartment) locks it and borrows a dollar stablecoin without selling. Lenders post dollar offers and earn a fixed interest. If the loan is not repaid, or the collateral stops covering the debt, an allow-listed liquidator buys the collateral at a discount and the lender is paid.
+A dollar lending market on Cardano where tokenized real-world assets are the collateral. The holder of a tokenized asset (a fraction of an apartment) locks it and borrows a dollar stablecoin without selling. Each lender opens their own pool of dollars, sets its rate and term, and is paid directly by the borrowers who draw from it. If the loan is not repaid, or the collateral stops covering the debt, an allow-listed liquidator buys the collateral at a discount and the lender is paid.
 
 Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026. Generated with [cardano-init](https://github.com/input-output-hk/cardano-init) and built with [ContractsLibrary](https://github.com/input-output-hk/contracts-library).
 
@@ -12,10 +12,10 @@ This section is the running log of the design. It is updated in the same commit 
 
 ### How it works
 
-- **A market** is one instance of the ContractsLibrary Settings contract. Its UTxO holds the accepted collateral, the stablecoin, the collateral price, the loan-to-value limit (70%), the liquidation threshold and discount, the interest, the term and the list of liquidators. A change to any of them is proposed on-chain and can be applied only after a delay, so lenders and borrowers see it coming.
-- **An offer** is a lender's stablecoin locked at the `offer` script. The lender can cancel it at any time.
-- **A loan** is created when a borrower takes an offer: the collateral is locked at the `loan` script and the borrower receives the stablecoin. The debt and the due date are fixed in the loan at that moment.
-- **Repay**: anyone pays the debt to the lender and the collateral goes back to the borrower. It works whatever the state of the market settings.
+- **A market** is one `market` script and two instances of the ContractsLibrary Settings contract. The operator's holds the loan-to-value limit (70%), our fee on interest, the liquidation discount, the grace period after a margin call, the longest term and the list of liquidators. The issuer's holds the collateral price and the list of wallets and scripts allowed to hold the token (KYC). A change to either is proposed on-chain and can be applied only after a delay, so lenders and borrowers see it coming.
+- **A pool** is one lender's USDrf locked at the `market` script with a pool NFT. The lender sets its rate, its longest term and the address that receives the payments, and can add, take, change or close it at any time. The shape is FluidTokens' lending v4 (one pool per lender); the code is our own, on ContractsLibrary.
+- **A loan** is created when a borrower draws from a pool: the collateral, a CIP-113 token, is locked in a loan UTxO owned by the `market` script and the borrower receives USDrf. The debt, the rate and the due date are fixed in the loan at that moment.
+- **Repay**: anyone pays the debt, in parts or at once, straight to the lender's address, and on the last payment the collateral goes back to the borrower. It works whatever the state of the market settings.
 - **Liquidate**: when the loan is overdue, or the collateral no longer covers the debt, an allow-listed liquidator pays the discounted value of the collateral. The lender is paid first and the borrower gets what is left.
 
 With the demo values: 100,000 collateral tokens borrow up to 70,000 dollars and repay 73,500. In a liquidation at the same price the liquidator pays 90,000: 73,500 to the lender and 16,500 to the borrower.
@@ -26,25 +26,26 @@ A user is a wallet. Signing in is connecting Lace; there are no accounts. Roles 
 
 ### Audit trail
 
-Every action of the protocol is a transaction, and the protocol needs nothing stored anywhere else. Market parameters, price changes, offers, loans, repayments and liquidations can be read from the chain by anyone. Off-chain: the appraisal document (its hash is on-chain), the identity of the people behind the keys, and the legal agreement.
+Every action of the protocol is a transaction, and the protocol needs nothing stored anywhere else. Market parameters, price changes, pools, loans, repayments and liquidations can be read from the chain by anyone. Off-chain: the appraisal document (its hash is on-chain), the identity of the people behind the keys, and the legal agreement.
 
 ### How ContractsLibrary is used
 
 | Piece | Used for |
 |---|---|
-| Settings contract (`launchParts`, `proposeParts`, `applyParts`) | One instance per market: parameters and price, changed through propose, wait, apply |
+| Settings contract (`launchParts`, `proposeParts`, `applyParts`) | Two instances per market: the operator's risk limits and the issuer's price and holders, changed through propose, wait, apply |
 | `get_settings_datum` | The validators read the market settings from a reference input |
-| `is_authorized` | Lender authorization, so a lender can be a key, a multisig or a smart wallet |
+| `is_authorized` | Pool owner authorization, so a lender can be a key, a multisig or a smart wallet |
+| `accept_registration` | The `publish` handler of `market` and of the three `rwa` scripts |
 | Composability rules | Validators check only their own UTxOs and the outputs they name by index |
 
 ### Design decisions
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-12-10 | Offers, one UTxO per lender deposit, instead of a shared pool | No shared state: fewer rules, no contention between users |
-| 2026-12-10 | One `loan` and `offer` script per market, parameterized by the settings policy | ContractsLibrary warns against reading that policy from a datum |
-| 2026-12-10 | Single repayment at maturity, flat interest for the term | The smallest complete loan |
-| 2026-12-10 | Price set by the market operator through the Settings flow | No oracle exists for an asset that does not trade daily |
+| 2026-12-10 | One pool per lender, in the shape of FluidTokens' lending v4, instead of a shared pool with shares | No share accounting and no contention between lenders; each lender sets their own rate. Liqwid's shared pool was the alternative; its contracts are closed |
+| 2026-12-10 | One `market` script per market, parameterized by both settings policies | ContractsLibrary warns against reading that policy from a datum; one hash for pools, loans and the collateral owner |
+| 2026-12-10 | Any payment at any time, interest first; simple interest for the whole term, fixed at origination | The diagram asks for paying in parts or at the end; no schedule is enforced on-chain |
+| 2026-12-10 | Price and KYC published by the token issuer through its own Settings instance | No oracle exists for an asset that does not trade daily; the issuer already decides who may hold the token |
 | 2026-12-10 | Test tokens for the collateral and the stablecoin | They stand in for a real RWA token and a real stablecoin on preprod |
 | 2026-12-10 | The app is a chat with the recommended actions under it; the actions follow the wallet state, never the model | The same state always offers the same actions, and the app works with the chat off |
 | 2026-12-10 | MeshJS for transactions, Blockfrost as provider, Next.js for the frontend | The frontend runs with one command and one provider key |
@@ -59,9 +60,9 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 
 | Part | State |
 |---|---|
-| Protocol spec (`spec/lending.md`) | planned |
-| Validators and tests (`on-chain/`) | planned |
-| Transaction library and CLI (`off-chain/`) | planned |
+| Protocol spec (`spec/lending.md`) | done |
+| Validators and tests (`on-chain/`) | done: `market`, `rwa`, `test_token`, 121 tests |
+| Transaction library and CLI (`off-chain/`) | planned: still the generated gift-card code, which no longer finds its validators |
 | End-to-end tests on the devnet | planned |
 | Frontend with Lace (`frontend/`) | in progress: landing, agent screen at `/app`, wallet assets from Lace. Protocol actions are shown and disabled until the market is deployed |
 | Chat inside the frontend | in progress: shows and queries the wallet's assets, proposes actions |

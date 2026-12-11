@@ -8,13 +8,14 @@ const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
 const MAX_MESSAGES = 20;
 const MAX_CHARS = 2000;
 const MAX_HOLDINGS = 200;
+const MAX_MARKET = 8000;
 
 const SYSTEM = `You are the assistant inside LintelMoney, a dollar lending market on Cardano where tokenized real-world assets are the collateral.
 The user's wallet is described in the snapshot at the end of this prompt. It is the only source of balances.
 - To show what the wallet holds, call show_assets. To show one asset, call show_asset with its unit.
-- When the user wants to lend, borrow, repay or get test tokens, call propose_action. The app shows a card the user confirms; you never execute anything.
+- The snapshot's "market" lists the pools (pool_ref, cash, rate, max_days), the user's loans (loan_ref) and whether the user is enabled to borrow.
+- When the user wants to open or change a pool, borrow, pay, add collateral or liquidate, call propose_action with the action and the inputs the user stated (whole tokens, digits only; empty string for what does not apply). Use a pool_ref or loan_ref from the snapshot. The app opens a form the user reviews and signs; you never execute anything.
 - Never state a balance, an amount or a rate unless it appears in the snapshot. Do not estimate.
-- The market is not deployed on preprod yet, so protocol actions cannot run. Say so in one short sentence when you propose one.
 - Reply in the user's language, in one or two short sentences. No markdown.`;
 
 const tools: Anthropic.Tool[] = [
@@ -37,22 +38,28 @@ const tools: Anthropic.Tool[] = [
   },
   {
     name: "propose_action",
-    description: "Open a card that proposes a protocol action for the user to confirm.",
+    description: "Open a form, prefilled, for a protocol action the user then reviews and signs. Fill only the fields the action uses; use an empty string for the rest. open_pool: amount, rate_bps, max_days. manage_pool: pool_ref, amount. borrow: pool_ref, collateral_qty, amount, days. pay: loan_ref, amount. add_collateral: loan_ref, qty. liquidate: loan_ref.",
     strict: true,
     input_schema: {
       type: "object",
       properties: {
-        kind: { type: "string", enum: ["lend", "borrow", "repay", "faucet"] },
-        unit: { type: "string", description: "Unit of the asset involved, or an empty string." },
-        amount: { type: "string", description: "Amount the user stated, digits only, or an empty string." },
+        action: { type: "string", enum: ["open_pool", "manage_pool", "borrow", "pay", "add_collateral", "liquidate"] },
+        pool_ref: { type: "string", description: "A pool_ref from the snapshot, or empty." },
+        loan_ref: { type: "string", description: "A loan_ref from the snapshot, or empty." },
+        amount: { type: "string", description: "USDrf in whole tokens, digits only, or empty." },
+        rate_bps: { type: "string", description: "Yearly rate in basis points (12% is 1200), or empty." },
+        max_days: { type: "string", description: "Longest loan of a pool in days, or empty." },
+        days: { type: "string", description: "Term of a loan in days, or empty." },
+        collateral_qty: { type: "string", description: "STKY-APT in whole tokens, or empty." },
+        qty: { type: "string", description: "STKY-APT to add, in whole tokens, or empty." },
       },
-      required: ["kind", "unit", "amount"],
+      required: ["action", "pool_ref", "loan_ref", "amount", "rate_bps", "max_days", "days", "collateral_qty", "qty"],
       additionalProperties: false,
     },
   },
 ];
 
-type Snapshot = { address: string; networkId: number | null; holdings: { unit: string; name: string; display: string }[] };
+type Snapshot = { address: string; networkId: number | null; holdings: { unit: string; name: string; display: string }[]; market: unknown };
 type Turn = { role: "user" | "assistant"; content: string };
 
 function parseBody(body: unknown): { messages: Turn[]; snapshot: Snapshot } | null {
@@ -72,13 +79,15 @@ function parseBody(body: unknown): { messages: Turn[]; snapshot: Snapshot } | nu
       address: String(b.snapshot.address ?? "").slice(0, 120),
       networkId: typeof b.snapshot.networkId === "number" ? b.snapshot.networkId : null,
       holdings,
+      // The browser's view of the market, capped; the model reads it, nothing trusts it.
+      market: JSON.stringify(b.snapshot.market ?? null).length <= MAX_MARKET ? (b.snapshot.market ?? null) : null,
     },
   };
 }
 
 /** True when every figure in `text` is one the snapshot shows. */
 function onlyKnownFigures(text: string, snapshot: Snapshot): boolean {
-  const known = new Set(snapshot.holdings.map((h) => h.display.replace(/,/g, "")));
+  const known = new Set((JSON.stringify(snapshot).match(/\d[\d,]*(\.\d+)?/g) ?? []).map((f) => f.replace(/,/g, "")));
   const figures = text.match(/\d[\d,]*(\.\d+)?/g) ?? [];
   return figures.every((f) => known.has(f.replace(/,/g, "")));
 }
@@ -113,7 +122,7 @@ export async function POST(request: Request) {
     }
     text = text.trim();
     if (text && !onlyKnownFigures(text, parsed.snapshot)) {
-      text = tool ? "" : "I can only quote figures from your wallet. Try “Show my assets”.";
+      text = tool ? "" : "I can only quote figures from your wallet and the market. Try the suggestions below.";
     }
     return Response.json({ text, tool });
   } catch (error) {

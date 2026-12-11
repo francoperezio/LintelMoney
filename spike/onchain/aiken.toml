@@ -1,0 +1,17 @@
+name = "stocky/spike"
+version = "0.0.0"
+compiler = "v1.1.24"
+plutus = "v3"
+description = "Throwaway validators for the Stocky spike. Not the product."
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v4.0.0"
+source = "github"
+
+[[dependencies]]
+name = "input-output-hk/contracts-library-aiken"
+version = "v0.2.0"
+source = "github"
+
+[config]

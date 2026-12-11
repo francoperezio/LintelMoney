@@ -1,0 +1,13 @@
+{
+  "name": "stocky-spike",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway spike: Koios with Mesh, loan marker inside a PLB UTxO, execution budget. Not part of the product.",
+  "dependencies": {
+    "@contracts-library/meshjs": "next",
+    "@meshsdk/core": "2.0.1",
+    "@meshsdk/core-cst": "2.0.1",
+    "dotenv": "^16.4.0",
+    "tsx": "^4.0.0"
+  }
+}

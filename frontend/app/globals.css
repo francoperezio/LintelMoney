@@ -40,9 +40,9 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .bar-in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: var(--s5); min-height: 60px; }
 .brand { font-size: 1.1rem; font-weight: 600; letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
 .tabs { display: flex; gap: var(--s5); overflow-x: auto; padding: 0 2px; flex: 1; }
-.tabs a { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); text-decoration: none; min-height: 60px; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; white-space: nowrap; outline-offset: -2px; }
-.tabs a:hover { color: var(--ink); }
-.tabs a[aria-current] { color: var(--ink); border-color: var(--ink); }
+.tabs a, .account .tab { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); text-decoration: none; min-height: 60px; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; white-space: nowrap; outline-offset: -2px; }
+.tabs a:hover, .account .tab:hover { color: var(--ink); }
+.tabs a[aria-current], .account .tab[aria-current] { color: var(--ink); border-color: var(--ink); }
 .account { display: flex; align-items: center; gap: var(--s3); font-size: .9rem; }
 .account button:not(.link), .account .button { min-height: 36px; padding: 0 var(--s4); }
 .bar-note, .demo { max-width: 1080px; margin: 0 auto var(--s3); }
@@ -159,6 +159,31 @@ th.num { text-align: right; }
 .thinking i:nth-child(3) { animation-delay: .3s; margin-right: var(--s2); }
 .shimmer { background: linear-gradient(90deg, var(--muted), var(--ink), var(--muted)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.6s linear infinite; }
 
+/* The judges page: a plain reading column in the same cards as the chat. */
+.judges { padding-bottom: var(--s8); }
+.judges .card.note { color: var(--ink); }
+.judges td { vertical-align: top; padding-right: var(--s4); }
+.judges td:first-child { width: 42%; }
+
+/* Account menu: one pill the size of "Connect Lace" that drops the address and the way out. */
+.menu { position: relative; }
+.menu summary { list-style: none; cursor: pointer; user-select: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.menu-list { position: absolute; right: 0; top: calc(100% + var(--s2)); z-index: 5; min-width: 220px; display: grid; gap: 2px; padding: var(--s2); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--lift); }
+.menu-list .mono { color: var(--muted); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); margin-bottom: var(--s1); }
+.menu .menu-list button.item { width: 100%; justify-content: flex-start; border-color: transparent; border-radius: 10px; padding: 0 var(--s3); font-weight: 400; }
+.menu .menu-list button.item:hover:not(:disabled) { background: var(--raised); transform: none; box-shadow: none; }
+
+/* Market loader: phrases roll through a one-line window like a wheel. */
+.loader { flex: 1; display: grid; place-items: center; min-height: 50vh; }
+.wheel { position: relative; display: block; width: min(100%, 24rem); height: 2.4rem; overflow: hidden; perspective: 400px; text-align: center; font-size: 1.25rem; font-weight: 300; letter-spacing: -.02em; line-height: 2.4rem; mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent); }
+.wheel span { position: absolute; inset: 0; white-space: nowrap; }
+.wheel .in { animation: wheel-in 320ms var(--ease-out) both; }
+.wheel .out { color: var(--muted); animation: wheel-out 320ms var(--ease-out) both; }
+@keyframes wheel-in { from { opacity: 0; transform: translateY(100%) rotateX(-70deg); } }
+@keyframes wheel-out { to { opacity: 0; transform: translateY(-100%) rotateX(70deg); } }
+
 @keyframes grow { from { transform: scaleX(0); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes pulse { 50% { opacity: .3; } }
@@ -187,3 +212,40 @@ button, .button, .card { transition: transform .25s var(--ease-out), box-shadow 
   button:hover:not(:disabled):not(.link):not(.asset), .button:hover { transform: translateY(-2px); box-shadow: var(--lift-sm); }
   .card:not(.note):hover { transform: translateY(-4px); box-shadow: var(--lift); border-color: var(--line-strong); }
 }
+
+/* Judges pictures: lines draw in, bars grow from the left, thresholds in ok/bad (after veredicto's rule pictures). */
+.viz { margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: 12px; background: var(--side); display: grid; gap: var(--s2); }
+.viz { overflow-x: auto; }
+.viz svg { display: block; width: 100%; min-width: 540px; height: auto; overflow: visible; font-family: var(--sans); }
+.viz figcaption { font-size: .82rem; color: var(--muted); }
+.viz text { fill: var(--muted); font-size: 12px; animation: fade 400ms ease-out both; }
+.viz text .strong, .viz text.strong { fill: var(--ink); font-weight: 500; }
+.viz text .accent, .viz text.mark { fill: var(--accent); }
+.viz .ok-text { fill: var(--ok); } .viz .bad-text { fill: var(--bad); }
+.viz path { fill: none; stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 1; animation: draw 700ms var(--ease-out) both; }
+.viz .box { fill: var(--panel); stroke: var(--line-strong); }
+.viz .lit .box, .viz .lit-box { stroke: var(--accent); }
+.viz .tank { fill: var(--panel); stroke: var(--line); }
+.viz .level { fill: var(--line-strong); }
+.viz .lit .level { fill: var(--accent); fill-opacity: .25; }
+.viz g { animation: fade 400ms ease-out both; }
+.viz .flow { stroke: var(--accent); stroke-width: 2; animation-delay: 400ms; }
+.viz .flow.back { stroke-dasharray: .02 .015; animation: fade 500ms 900ms both; }
+.viz .bar { transform-box: fill-box; transform-origin: left; animation: grow 700ms var(--ease-out) both; }
+.viz .bar.ink, .viz .bar.principal { fill: var(--dark); }
+.viz .bar.accent, .viz .bar.interest { fill: var(--accent); }
+.viz .bar.fee { fill: var(--muted); }
+.viz .bar.borrower, .viz .bar.ok { fill: var(--ok); }
+.viz .bar.loss { fill: var(--bad); fill-opacity: .12; stroke: var(--bad); stroke-dasharray: 4 3; }
+.viz .bar.stale { fill: var(--warn); fill-opacity: .35; }
+.viz .limit path { stroke: var(--bad); stroke-width: 2; }
+.viz .zone.bad { fill: var(--bad); fill-opacity: .06; }
+.viz .zone.grace { fill: var(--accent); fill-opacity: .07; }
+.viz .threshold.ok path { stroke: var(--ok); stroke-dasharray: .015 .01; animation: fade 400ms 200ms both; }
+.viz .threshold.ok text { fill: var(--ok); }
+.viz .price { stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; animation: draw 1400ms 300ms ease-in-out both; }
+.viz .price.alt { stroke: var(--bad); stroke-dasharray: .03 .02; animation: fade 500ms 1500ms both; }
+.viz .dot { fill: var(--accent); } .viz .dot.ok { fill: var(--ok); } .viz .dot.bad { fill: var(--bad); }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .viz *, .viz g { animation: none !important; } }

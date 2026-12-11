@@ -39,8 +39,7 @@ export function toHolding(asset: Asset): Holding {
   if (asset.unit === "lovelace") {
     return { unit: "lovelace", policyId: "", name: "ADA", quantity, display: formatUnits(quantity, 6) };
   }
-  // ponytail: tokens are shown in base units; read decimals from the market
-  // settings once a market is deployed.
+  // Tokens show in base units here; the assets card reformats the market's two with their decimals.
   return {
     unit: asset.unit,
     policyId: asset.unit.slice(0, POLICY_HEX),
@@ -59,4 +58,11 @@ export function toHoldings(assets: Asset[]): Holding[] {
 
 export function short(value: string, head = 10, tail = 6): string {
   return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
+}
+
+/** "20,000.5" as base units with `decimals` places; null when it is not an amount. */
+export function parseUnits(text: string, decimals: number): bigint | null {
+  const [whole, fraction = ""] = text.replace(/[,\s]/g, "").split(".");
+  if (!/^\d+$/.test(whole) || !/^\d*$/.test(fraction) || fraction.length > decimals) return null;
+  return BigInt(whole) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0");
 }

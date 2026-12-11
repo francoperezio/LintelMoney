@@ -1,4 +1,4 @@
-# Off-chain component (MeshJS) — GiftCard
+# Off-chain component (MeshJS): the Stocky transaction library and CLI
 # Part of stocky
 #
 # @meshsdk/core is pinned exactly in package.json. Since 1.9.2, MeshWallet
@@ -23,20 +23,58 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Status: show the loaded blueprint and whether the env is ready for txs.
+# Show the network, the deployment, the pools and the loans.
 dev: _install
-    npm run start
+    npx tsx src/cli.ts status
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
-
-# Redeem the gift card produced by the create transaction <txhash>.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+# Every command of the CLI, one recipe each. Amounts are whole tokens, days are days.
+# They read ../.env (network) and ../.env.local (MNEMONIC, ISSUER_MNEMONIC, provider key).
+status: _install
+    npx tsx src/cli.ts status
+core-deploy: _install
+    npx tsx src/cli.ts core-deploy
+core-adopt file: _install
+    npx tsx src/cli.ts core-adopt {{file}}
+issuer-launch delay="60000": _install
+    npx tsx src/cli.ts issuer-launch {{delay}}
+token-register: _install
+    npx tsx src/cli.ts token-register
+token-mint owner qty: _install
+    npx tsx src/cli.ts token-mint {{owner}} {{qty}}
+token-transfer credential qty: _install
+    npx tsx src/cli.ts token-transfer {{credential}} {{qty}}
+faucet-usdrf amount="1000000": _install
+    npx tsx src/cli.ts faucet-usdrf {{amount}}
+send-ada address ada n="5": _install
+    npx tsx src/cli.ts send-ada {{address}} {{ada}} {{n}}
+issuer-allow credential: _install
+    npx tsx src/cli.ts issuer-allow {{credential}}
+issuer-price num den valuationRef="": _install
+    npx tsx src/cli.ts issuer-price {{num}} {{den}} {{valuationRef}}
+issuer-apply: _install
+    npx tsx src/cli.ts issuer-apply
+market-deploy delay="60000": _install
+    npx tsx src/cli.ts market-deploy {{delay}}
+market-propose field value: _install
+    npx tsx src/cli.ts market-propose {{field}} {{value}}
+market-apply: _install
+    npx tsx src/cli.ts market-apply
+pool-open amount rateBps maxDays: _install
+    npx tsx src/cli.ts pool-open {{amount}} {{rateBps}} {{maxDays}}
+pool-set poolRef amount: _install
+    npx tsx src/cli.ts pool-set {{poolRef}} {{amount}}
+pool-close poolRef: _install
+    npx tsx src/cli.ts pool-close {{poolRef}}
+borrow poolRef collateralQty amount days: _install
+    npx tsx src/cli.ts borrow {{poolRef}} {{collateralQty}} {{amount}} {{days}}
+pay loanRef amount: _install
+    npx tsx src/cli.ts pay {{loanRef}} {{amount}}
+add-collateral loanRef qty: _install
+    npx tsx src/cli.ts add-collateral {{loanRef}} {{qty}}
+call loanRef: _install
+    npx tsx src/cli.ts call {{loanRef}}
+liquidate loanRef: _install
+    npx tsx src/cli.ts liquidate {{loanRef}}
 
 clean:
     @rm -rf node_modules dist

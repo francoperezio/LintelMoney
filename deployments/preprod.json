@@ -1,0 +1,107 @@
+{
+  "network": "preprod",
+  "networkId": 0,
+  "core": {
+    "networkId": 0,
+    "maxInlineDatumBytes": 1024,
+    "alwaysFailNonce": "abababababababababababababababababababababababababababababababab",
+    "protocolParamsRef": {
+      "txHash": "a39336c7cb6c12752235f6fc3e8e424d66a94bb8644b4a645af3bc6b285631eb",
+      "outputIndex": 1
+    },
+    "registryRef": {
+      "txHash": "b94d84768aeefdc1a7c7a1b89c634e4ed81685e3caa27f26d328f935058d401a",
+      "outputIndex": 1
+    },
+    "cborHexRef": {
+      "txHash": "2515ee7a4a0aa767a4a49c877c62df490af0e8d582958af0ca799dcbba7433af",
+      "outputIndex": 1
+    },
+    "upgradeConfigRef": {
+      "txHash": "5f06408c38d46fb5111bd5e6f7dc345ef44dd6b43274471d18884876fdac646b",
+      "outputIndex": 1
+    }
+  },
+  "operator": "ed7dd1fe0a2d8fd93ebf04a62e7399b51e80a4c1f8446c4030ff2571",
+  "usdrf": {
+    "tag": "usdrf",
+    "name": "USDrf",
+    "decimals": 6
+  },
+  "collateral": {
+    "name": "STKY-APT",
+    "decimals": 6
+  },
+  "txs": {
+    "core-0-register-stakes": "d92c485a2aab308c5bd4f39bfb36cf8d9d737c36c8b0bae64e08c0a9e4b42fe3",
+    "core-1-registry-origin": "9b01fe14c75febbbb713e531e04a5b6aab87722f386bf6ce7699154a249fbee3",
+    "core-2-cbor-hex": "a6785eb686df3a40ed06fe29cf395ab24fb7a85c6fb6e6434be95d902e18b88f",
+    "core-3-upgrade-config": "787fd9d828c6a0a907b7f2dfd7b290e786261c4b9d18a224d44d867473e95677",
+    "core-4-protocol-params": "d1d824c3766dc3f91543ad7c5f5caedfe91875b19e43db7ad1154022dc1ec1f5",
+    "issuer-launch": "a38b31505315a36b6cc70d3d15d40971c7648e351c93962a1751485f73507199",
+    "token-stakes": "69b5100224de9b70869addfb9973ea3a78947f368cd78af24ea52c870f9301f5",
+    "token-register": "6ce36095faba9985616fd16a5ef67fbcb2c848c43a246ad49a617655326024a4",
+    "token-mint": "b724e11eb6961afd2ac2bb93bfe8c7253011ec354e0a170982ae7ec4cd513c69",
+    "faucet-usdrf": "d4d5cfd7b0f9de01a445813f4decdc020b7f032090016bfa70f61d90e43c5ab0",
+    "market-launch": "ff5a4c3b557764c0bac010e7797f3ec0621033d08837ffc72fba963eca295f89",
+    "issuer-allow": "efa59a613c9ba97954d1644a7b6471453f90ff31af9c110cfe70ff64d0cea55c",
+    "issuer-apply": "0d0d630edbd7dd4fd758717c9ec17909846300499f0a3f24bf56e6a58175a8a3",
+    "market-ref-script": "13493435465cdbdaeb61cc81bbcf57bbaa00bc74d877ae762976e54dca6b6481",
+    "pool-open": "4bdd73ff2a1ec80728381e38f456071698c9efa428ae6ff3f9fcc1b3d25335f6",
+    "borrow": "75d669ad65f7b73a0745668a07ca543db1c0dfc30ed504dc0df92fdba8c55f92",
+    "pay": "e4374aa7afcad2457baa1a7c5e3a1646d6e8b959b57d1a14fc205d4a6c2ad319",
+    "token-transfer": "8124e87b0432bcf75b6ff6a4771b7aa9ce26f7d7b88127ed63fda08005fa750a",
+    "market-propose": "cc8d4419594023b3240bfe95c0a482a1ddbd49e702ea8490f9b2a5de089fcd8a",
+    "market-apply": "16d2eb4fccd7112b0aeb95c335f89fab5728a08a086f244929cfc2700a51e965",
+    "issuer-price": "059d0fd56f1cff3a4859ec08fe2bcad79aa26feda77828d15012fb663b462c23",
+    "call": "11ef9bc7da8a7bb1eb4c1aaa9cd310afa121bb1a76f8b3333d65eedabf13d7b3",
+    "liquidate": "490871c270a22f792b0176b95435c216fa743dc5f1bd1132f3ad92136c3f996a"
+  },
+  "summary": {
+    "plb": "f38d61b1ffd052d7b6aa74a441fc6e5f5135f9b8866e02f12bc8e3ff",
+    "usdrfPolicy": "e27d779a2bcb008d2bd61eaf2b1de8aa6b9b3b4dac988c520ebfb544",
+    "usdrfUnit": "e27d779a2bcb008d2bd61eaf2b1de8aa6b9b3b4dac988c520ebfb5445553447266",
+    "registryNodePolicy": "76ade0e027a51bfdd42643e764b31c34c3b1a5e0d328b4deb05f5d1e",
+    "protocolParamsPolicy": "f4bf8250221fea1420d05487d7c4743fbd88c5bb05b2235acf755634",
+    "programmableLogicGlobal": "66c23a4c52bccdc2802ba02b64c7ae065feef9faa8bb458c09b1a3c0",
+    "coreTransfer": "b0aa5d8c1875477992684bcf7f318d6d48eb3e77121e984d76303c9b",
+    "issuerSettingsPolicy": "5e8b39226c4bd12ea8fd342baedbdd502e59e2415e2aace94eb1fbbe",
+    "issuerSettingsAddress": "addr_test1wp0gkwfzd39azt4gl56zhtkmm4gzuk0zg90z4t8ff6clh0ssm2n3s",
+    "collateralPolicy": "c77dd0c30899c4a2be0ad64b4f4c935c1e23936aeeb22ede712b3ec3",
+    "collateralUnit": "c77dd0c30899c4a2be0ad64b4f4c935c1e23936aeeb22ede712b3ec353544b592d415054",
+    "rwaIssuance": "c7a7981cf124dfa2c32d66f96f50d0c861177c315c73ff6dd8ecdce9",
+    "rwaTransfer": "a05826ed09a55a55e6ffefb508320f3978acfe351f3ad80264fe38ca",
+    "rwaThirdParty": "f4c94353e295dde8ab9910418004d16deeb6a2aab0c394e0d7a531cf",
+    "marketSettingsPolicy": "65e27e653fdd7bb7f51b3068246c54118ad1caa98ff783737d9b59ef",
+    "marketSettingsAddress": "addr_test1wpj7yln98lwhhdl4rvcxsfrv2sgc45w24x8l0qmn0kd4nmcc97nwd",
+    "market": "c211866292a3e0b3f923eddd717c3fe772a7efcf4972079afe1c4532",
+    "poolAddress": "addr_test1wrpprpnzj237pvley0ka6utu8lnh9fl0eayhypu6lcwy2vs4dashv",
+    "loanAddress": "addr_test1xrec6cd3llg994ak4f62gs0ude04zd0ehzrxuqh390yw8l7zzxrx9y4ruzeljgldm4chc0l8w2n7ln6fwgre4lsug5eqg4xzer"
+  },
+  "issuer": {
+    "key": "edd836d609a95c5f218310a0cadfc2bf8240a13c1015a5ad77eae156",
+    "settings": {
+      "seed": {
+        "txHash": "9e665048cfd7470b827e9a922919f7ce40dd5205a7480756ba5c1773da8c2f53",
+        "outputIndex": 0
+      },
+      "key": "edd836d609a95c5f218310a0cadfc2bf8240a13c1015a5ad77eae156",
+      "applyDelay": 60000
+    }
+  },
+  "market": {
+    "settings": {
+      "seed": {
+        "txHash": "8d696dd8d562f452a38aa0b4c0bc179c60ad3f2c12424a05ea78f90f2a13f205",
+        "outputIndex": 0
+      },
+      "key": "ed7dd1fe0a2d8fd93ebf04a62e7399b51e80a4c1f8446c4030ff2571",
+      "applyDelay": 60000
+    },
+    "treasury": "addr_test1qrkhm507pgkclkf7huz2vtnnnx63aq9yc8uygmzqxrlj2uwswd8hdxw7lrzygsqqn0rn95rytg2r5t2zrpwf792xlzkshwgvkd",
+    "refScript": {
+      "txHash": "13493435465cdbdaeb61cc81bbcf57bbaa00bc74d877ae762976e54dca6b6481",
+      "outputIndex": 0
+    }
+  }
+}

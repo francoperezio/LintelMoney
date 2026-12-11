@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collateralFor, DAY_MS, maxDebt, quoteForNeed, quoteLoan, quoteProblem, type QuoteTerms } from "./quote.js";
+import { collateralFor, DAY_MS, fee, interest, isHealthy, maxDebt, maxPrincipal, saleAmount, splitLiquidation, splitPayment, quoteForNeed, quoteLoan, quoteProblem, type QuoteTerms } from "./quote.js";
 
 // The demo values of the spec ("Formulas", checked on 2026-12-10).
 const terms: QuoteTerms = { priceNum: 1n, priceDen: 1n, maxLtvBps: 7000n, rateBpsYear: 1200n, maxTermMs: 365n * DAY_MS, collateralUnit: 1_000000n };
@@ -39,5 +39,30 @@ describe("quote", () => {
     expect(quoteProblem(over, terms)).toBe("The debt is above the limit for this collateral");
     expect(quoteProblem(quoteLoan({ amount: 1n, termDays: 400, collateralQty: 10n }, terms, NOW), terms)).toBe("The term must be between 1 and 365 days");
     expect(quoteProblem(quoteLoan({ amount: 0n, termDays: 30, collateralQty: 10n }, terms, NOW), terms)).toBe("The amount must be above zero");
+  });
+  it("matches the rest of the demo table", () => {
+    const owed = interest(66_000_000000n, 1200n, 180n * DAY_MS);
+    const debt = 66_000_000000n + owed;
+    expect(isHealthy(debt, 100_000_000000n, 1n, 1n, 7000n)).toBe(true);
+    expect(isHealthy(debt, 100_000_000000n, 9n, 10n, 7000n)).toBe(false);
+    // Paid in full: fee 390.575342, lender 69,515.178083.
+    const [ip] = splitPayment(debt, owed);
+    expect(fee(ip, 1000n)).toBe(390_575342n);
+    expect(debt - fee(ip, 1000n)).toBe(69_515_178083n);
+    // Liquidation at 0.9 and at 0.6.
+    const at09 = splitLiquidation(saleAmount(100_000_000000n, 9n, 10n, 1000n), 66_000_000000n, owed);
+    expect(saleAmount(100_000_000000n, 9n, 10n, 1000n)).toBe(81_000_000000n);
+    expect(at09.toLender - fee(at09.interestPart, 1000n)).toBe(69_515_178083n);
+    expect(at09.surplus).toBe(11_094_246575n);
+    const at06 = splitLiquidation(saleAmount(100_000_000000n, 6n, 10n, 1000n), 66_000_000000n, owed);
+    expect(at06).toEqual({ toLender: 54_000_000000n, interestPart: 0n, surplus: 0n });
+    // Rounding: an amount of 1 still owes 1 of interest; a payment of 1 against interest pays no fee.
+    expect(interest(1n, 1200n, DAY_MS)).toBe(1n);
+    expect(fee(1n, 1000n)).toBe(0n);
+  });
+  it("finds the largest healthy principal", () => {
+    const a = maxPrincipal(100_000_000000n, terms, 180n * DAY_MS);
+    expect(a + interest(a, 1200n, 180n * DAY_MS)).toBeLessThanOrEqual(70_000_000000n);
+    expect(a + 1n + interest(a + 1n, 1200n, 180n * DAY_MS)).toBeGreaterThan(70_000_000000n);
   });
 });

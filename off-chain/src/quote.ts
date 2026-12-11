@@ -6,13 +6,15 @@ export const YEAR_MS = 31_536_000_000n;
 export const DAY_MS = 86_400_000n;
 const BPS = 10_000n;
 
-/** What a quote depends on: the issuer's price and the market settings. */
+/** What a quote depends on: the issuer's price, the market settings and the pool. */
 export type QuoteTerms = {
   /** USDrf base units per collateral base unit, as a fraction. */
   priceNum: bigint;
   priceDen: bigint;
   maxLtvBps: bigint;
+  /** The pool's rate. */
   rateBpsYear: bigint;
+  /** The shorter of the pool's and the market's longest term. */
   maxTermMs: bigint;
   /** Base units in one whole collateral token (10^decimals). */
   collateralUnit: bigint;
@@ -82,4 +84,40 @@ export function quoteProblem(q: Quote, t: QuoteTerms): string | null {
   if (q.termDays <= 0 || BigInt(q.termDays) * DAY_MS > t.maxTermMs) return `The term must be between 1 and ${t.maxTermMs / DAY_MS} days`;
   if (q.debt > q.maxBorrow) return "The debt is above the limit for this collateral";
   return null;
+}
+
+// ------------------------------------------------- the rest of "Formulas"
+
+/** debt * den * 10000 <= qty * num * max_ltv_bps */
+export const isHealthy = (debt: bigint, qty: bigint, priceNum: bigint, priceDen: bigint, maxLtvBps: bigint) =>
+  debt * priceDen * BPS <= qty * priceNum * maxLtvBps;
+
+/** Most principal `qty` backs for a term: the largest amount whose debt is healthy. */
+export function maxPrincipal(qty: bigint, t: QuoteTerms, termMs: bigint): bigint {
+  const limit = maxDebt(qty, t);
+  // debt(a) = a + interest(a) is increasing; start from the closed form and step down past rounding.
+  let a = (limit * BPS * YEAR_MS) / (BPS * YEAR_MS + t.rateBpsYear * termMs);
+  while (a > 0n && a + interest(a, t.rateBpsYear, termMs) > limit) a -= 1n;
+  return a;
+}
+
+/** Interest first: [interestPart, principalPart]. */
+export function splitPayment(amount: bigint, interestLeft: bigint): [bigint, bigint] {
+  const i = amount < interestLeft ? amount : interestLeft;
+  return [i, amount - i];
+}
+
+/** Our share of the interest part, rounded down. */
+export const fee = (interestPart: bigint, feeBps: bigint) => (interestPart * feeBps) / BPS;
+
+/** What a liquidator pays for the whole collateral, rounded down. */
+export const saleAmount = (qty: bigint, priceNum: bigint, priceDen: bigint, discountBps: bigint) =>
+  (qty * priceNum * (BPS - discountBps)) / (priceDen * BPS);
+
+/** Principal first: what goes to the lender, the interest part of it, and the borrower's surplus. */
+export function splitLiquidation(sale: bigint, principalLeft: bigint, interestLeft: bigint) {
+  const debt = principalLeft + interestLeft;
+  const toLender = sale < debt ? sale : debt;
+  const principalPart = toLender < principalLeft ? toLender : principalLeft;
+  return { toLender, interestPart: toLender - principalPart, surplus: sale - toLender };
 }

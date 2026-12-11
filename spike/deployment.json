@@ -1,0 +1,394 @@
+{
+  "network": "preprod",
+  "txs": {
+    "d1-probe-mint": {
+      "hash": "e20a624f37a63d7aacadf28964bacd9de12402a5750c1d8713e7e879e82614dd",
+      "fee": "182269",
+      "deposit": "0",
+      "size": 488,
+      "mem": 9651,
+      "steps": 2696384,
+      "slot": "141256816"
+    },
+    "core-0-register-stakes": {
+      "hash": "d92c485a2aab308c5bd4f39bfb36cf8d9d737c36c8b0bae64e08c0a9e4b42fe3",
+      "fee": "183629",
+      "deposit": "20000000",
+      "size": 536,
+      "mem": 0,
+      "steps": 0,
+      "slot": "141256912"
+    },
+    "core-1-registry-origin": {
+      "hash": "9b01fe14c75febbbb713e531e04a5b6aab87722f386bf6ce7699154a249fbee3",
+      "fee": "308677",
+      "deposit": "0",
+      "size": 3156,
+      "mem": 117382,
+      "steps": 41531021,
+      "slot": "141256935"
+    },
+    "core-2-cbor-hex": {
+      "hash": "a6785eb686df3a40ed06fe29cf395ab24fb7a85c6fb6e6434be95d902e18b88f",
+      "fee": "259818",
+      "deposit": "0",
+      "size": 2138,
+      "mem": 66435,
+      "steps": 25899164,
+      "slot": "141256942"
+    },
+    "core-3-upgrade-config": {
+      "hash": "787fd9d828c6a0a907b7f2dfd7b290e786261c4b9d18a224d44d867473e95677",
+      "fee": "315084",
+      "deposit": "0",
+      "size": 3346,
+      "mem": 92241,
+      "steps": 34559316,
+      "slot": "141256969"
+    },
+    "core-4-protocol-params": {
+      "hash": "d1d824c3766dc3f91543ad7c5f5caedfe91875b19e43db7ad1154022dc1ec1f5",
+      "fee": "428117",
+      "deposit": "0",
+      "size": 5682,
+      "mem": 216863,
+      "steps": 76984603,
+      "slot": "141256982"
+    },
+    "token-0-register": {
+      "hash": "347b2a22d6aec4eaa5dbcb843eebc94ce84267cd21ad19b8fa1d1b61c5859f75",
+      "fee": "367272",
+      "deposit": "0",
+      "size": 3937,
+      "mem": 411050,
+      "steps": 142591228,
+      "slot": "141257033"
+    },
+    "token-1-mint": {
+      "hash": "2044239e7692df9c6322f4307dbcbc2bb215ebfe7f6ef4dbb02671a989eec08f",
+      "fee": "365685",
+      "deposit": "0",
+      "size": 3968,
+      "mem": 368389,
+      "steps": 135799807,
+      "slot": "141257064"
+    },
+    "d2-ida": {
+      "hash": "e830e0118b3106d1703f8f8c57df2f21986a965e5005b0ba0d5b417b3d0246f6",
+      "fee": "492854",
+      "deposit": "0",
+      "size": 6837,
+      "mem": 357819,
+      "steps": 157209966,
+      "slot": "141257223",
+      "rows": [
+        {
+          "tag": "SPEND",
+          "index": 0,
+          "label": "PLB spend",
+          "mem": 57983,
+          "steps": 19602537
+        },
+        {
+          "tag": "MINT",
+          "index": 0,
+          "label": "market mint",
+          "mem": 21835,
+          "steps": 7215194
+        },
+        {
+          "tag": "REWARD",
+          "index": 0,
+          "label": "market withdraw",
+          "mem": 41406,
+          "steps": 17436613
+        },
+        {
+          "tag": "REWARD",
+          "index": 1,
+          "label": "PLG",
+          "mem": 30687,
+          "steps": 14027206
+        },
+        {
+          "tag": "REWARD",
+          "index": 2,
+          "label": "module transfer",
+          "mem": 9719,
+          "steps": 2692242
+        },
+        {
+          "tag": "REWARD",
+          "index": 3,
+          "label": "core transfer",
+          "mem": 196189,
+          "steps": 96236174
+        }
+      ],
+      "limits": {
+        "mem": 17500000,
+        "steps": 10000000000,
+        "size": 16384
+      }
+    },
+    "d2-vuelta": {
+      "hash": "2017880ea28d5ff08de3742a1795528b0b039a3306490d6c466446b59a08b369",
+      "fee": "476973",
+      "deposit": "0",
+      "size": 6441,
+      "mem": 399216,
+      "steps": 145468211,
+      "slot": "141257258",
+      "rows": [
+        {
+          "tag": "SPEND",
+          "index": 0,
+          "label": "PLB spend",
+          "mem": 57113,
+          "steps": 19420314
+        },
+        {
+          "tag": "MINT",
+          "index": 0,
+          "label": "market mint (burn)",
+          "mem": 21835,
+          "steps": 7215194
+        },
+        {
+          "tag": "REWARD",
+          "index": 0,
+          "label": "market withdraw",
+          "mem": 38273,
+          "steps": 11490821
+        },
+        {
+          "tag": "REWARD",
+          "index": 1,
+          "label": "PLG",
+          "mem": 30687,
+          "steps": 14027206
+        },
+        {
+          "tag": "REWARD",
+          "index": 2,
+          "label": "module transfer",
+          "mem": 9719,
+          "steps": 2692242
+        },
+        {
+          "tag": "REWARD",
+          "index": 3,
+          "label": "core transfer",
+          "mem": 241589,
+          "steps": 90622434
+        }
+      ],
+      "limits": {
+        "mem": 17500000,
+        "steps": 10000000000,
+        "size": 16384
+      }
+    },
+    "d3-setup": {
+      "hash": "eb5577e4fb500eaca4e077da403ae9cbe80bab8c8043aa683fd7c8b75be0efa7",
+      "fee": "233133",
+      "deposit": "0",
+      "size": 1644,
+      "mem": 9651,
+      "steps": 2696384,
+      "slot": "141257335",
+      "rows": [
+        {
+          "tag": "MINT",
+          "index": 0,
+          "label": "",
+          "mem": 9651,
+          "steps": 2696384
+        }
+      ],
+      "limits": {
+        "mem": 17500000,
+        "steps": 10000000000,
+        "size": 16384
+      }
+    },
+    "d3-ida": {
+      "hash": "29bf16a81ae4df93f33ae4ec2dc3de306b501e38e17184afb9dac9b87ed33099",
+      "fee": "557513",
+      "deposit": "0",
+      "size": 7061,
+      "mem": 996958,
+      "steps": 405814584,
+      "slot": "141257378",
+      "rows": [
+        {
+          "tag": "SPEND",
+          "index": 0,
+          "label": "PLB spend",
+          "mem": 57983,
+          "steps": 19602537
+        },
+        {
+          "tag": "SPEND",
+          "index": 1,
+          "label": "market spend (pool)",
+          "mem": 38867,
+          "steps": 15608791
+        },
+        {
+          "tag": "MINT",
+          "index": 0,
+          "label": "market mint",
+          "mem": 21835,
+          "steps": 7215194
+        },
+        {
+          "tag": "REWARD",
+          "index": 0,
+          "label": "market withdraw",
+          "mem": 620970,
+          "steps": 241680629
+        },
+        {
+          "tag": "REWARD",
+          "index": 1,
+          "label": "PLG",
+          "mem": 30687,
+          "steps": 14027206
+        },
+        {
+          "tag": "REWARD",
+          "index": 2,
+          "label": "module transfer",
+          "mem": 9719,
+          "steps": 2692242
+        },
+        {
+          "tag": "REWARD",
+          "index": 3,
+          "label": "core transfer",
+          "mem": 216897,
+          "steps": 104987985
+        }
+      ],
+      "limits": {
+        "mem": 17500000,
+        "steps": 10000000000,
+        "size": 16384
+      }
+    },
+    "d3-vuelta": {
+      "hash": "45e3bc7695438ea6253fad6250c2698f3ad25fc1f242c1865e97ebbdbffac2f0",
+      "fee": "478909",
+      "deposit": "0",
+      "size": 6485,
+      "mem": 399216,
+      "steps": 145468211,
+      "slot": "141257426",
+      "rows": [
+        {
+          "tag": "SPEND",
+          "index": 0,
+          "label": "PLB spend",
+          "mem": 57113,
+          "steps": 19420314
+        },
+        {
+          "tag": "MINT",
+          "index": 0,
+          "label": "market mint (burn)",
+          "mem": 21835,
+          "steps": 7215194
+        },
+        {
+          "tag": "REWARD",
+          "index": 0,
+          "label": "market withdraw",
+          "mem": 38273,
+          "steps": 11490821
+        },
+        {
+          "tag": "REWARD",
+          "index": 1,
+          "label": "PLG",
+          "mem": 30687,
+          "steps": 14027206
+        },
+        {
+          "tag": "REWARD",
+          "index": 2,
+          "label": "module transfer",
+          "mem": 9719,
+          "steps": 2692242
+        },
+        {
+          "tag": "REWARD",
+          "index": 3,
+          "label": "core transfer",
+          "mem": 241589,
+          "steps": 90622434
+        }
+      ],
+      "limits": {
+        "mem": 17500000,
+        "steps": 10000000000,
+        "size": 16384
+      }
+    }
+  },
+  "startBalance": "9872283191",
+  "wallet": "addr_test1qrkhm507pgkclkf7huz2vtnnnx63aq9yc8uygmzqxrlj2uwswd8hdxw7lrzygsqqn0rn95rytg2r5t2zrpwf792xlzkshwgvkd",
+  "probePolicy": "bfa624c5bd57f240cfc9fd3544ee204aa9e6512d2701f85238c45c96",
+  "config": {
+    "networkId": 0,
+    "maxInlineDatumBytes": 1024,
+    "alwaysFailNonce": "abababababababababababababababababababababababababababababababab",
+    "protocolParamsRef": {
+      "txHash": "a39336c7cb6c12752235f6fc3e8e424d66a94bb8644b4a645af3bc6b285631eb",
+      "outputIndex": 1
+    },
+    "registryRef": {
+      "txHash": "b94d84768aeefdc1a7c7a1b89c634e4ed81685e3caa27f26d328f935058d401a",
+      "outputIndex": 1
+    },
+    "cborHexRef": {
+      "txHash": "2515ee7a4a0aa767a4a49c877c62df490af0e8d582958af0ca799dcbba7433af",
+      "outputIndex": 1
+    },
+    "upgradeConfigRef": {
+      "txHash": "5f06408c38d46fb5111bd5e6f7dc345ef44dd6b43274471d18884876fdac646b",
+      "outputIndex": 1
+    }
+  },
+  "core": {
+    "alwaysFailHash": "c5faa6fe1be309ca3dff2b8e46c2dde51a9f9d7baf1bda3cc9662374",
+    "cborHexCs": "6e3a44d6ce6b6d9c258e7183eabcac0ec206ac34a303d980b4a4423b",
+    "registryNodeCs": "76ade0e027a51bfdd42643e764b31c34c3b1a5e0d328b4deb05f5d1e",
+    "paramsPolicy": "f4bf8250221fea1420d05487d7c4743fbd88c5bb05b2235acf755634",
+    "transferHash": "b0aa5d8c1875477992684bcf7f318d6d48eb3e77121e984d76303c9b",
+    "thirdPartyHash": "c292c886edc501e4f38964b0bcb3a7782ada3fbe194b74b691fbed31",
+    "unfrackingHash": "64c62a6e9b6a4cc88b2652a718ae4f4afba30ea6869b207760170d97",
+    "issuanceLogicHash": "18e8b6cb378073425c3f00a95087ff6eedb37708cf997874c7b9b72f",
+    "programmableLogicGlobalHash": "66c23a4c52bccdc2802ba02b64c7ae065feef9faa8bb458c09b1a3c0",
+    "upgradeMultisigHash": "1fff963f64750c26fc6526c0d45c49c706f59b8580cbc581d1a3c5e2"
+  },
+  "plb": "f38d61b1ffd052d7b6aa74a441fc6e5f5135f9b8866e02f12bc8e3ff",
+  "module": {
+    "issuance": "a1f4a50a3676c394e26dcb0d6b9ee0e8c07affeb74eadd77e46ab532",
+    "transfer": "76396e9bb14ac7131e988613b1131c5e51823680e8af988fe3a5381c",
+    "thirdParty": "3c2f708b3aa64e032e65f7d656e3e454079fe19a3a63ce10f6cfd36a"
+  },
+  "market": "545ae212182043d125c4b90e2ad39ed0420d86ea6ecfcec2cc66368b",
+  "tokenPolicy": "91069eab3ddbb93aa299c63c1dc642e65ebec56ba12ca57bff43df26",
+  "tokenName": "53544b592d5350494b45",
+  "ownerPlb": "addr_test1zrec6cd3llg994ak4f62gs0ude04zd0ehzrxuqh390yw8lld0hgluz3d3lvna0cy5ch88xd4r6q2fs0cg3kyqv8ly4csf3fwdm",
+  "loanAddr": "addr_test1xrec6cd3llg994ak4f62gs0ude04zd0ehzrxuqh390yw8l65tt3pyxpqg0gjt39epc4d88ksggxcd6nwel8v9nrxx69ss8kv2p",
+  "poolAddr": "addr_test1wp294csjrqsy85f9cjusu2knnmgyyrvxafhvlnkze3nrdzcnkfvxn",
+  "summary": {
+    "start": "9872283191",
+    "end": "9809633258",
+    "fees": "4649933",
+    "stakeDeposits": "20000000",
+    "lockedInOutputs": "38000000"
+  }
+}

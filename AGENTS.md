@@ -35,6 +35,7 @@ stocky/
 ├── frontend/                   # Next.js — landing ("/") and the agent screen ("/app")
 ├── pitch/                      # Product brief and pitch
 ├── blueprint/                  # CIP-57 Plutus blueprint (plutus.json lands here after on-chain build)
+├── deployments/                # One JSON per network: what is deployed where
 ├── spec/                       # Protocol specification (plain Markdown, not executed)
 └── README.md
 ```
@@ -81,9 +82,11 @@ The landing at `/` and the agent screen at `/app`: a chat, the connected Lace wa
 
 `spec/` holds the protocol's specification as plain Markdown: actors, assets, validators, transactions and invariants. It is the statement of intent the code is reviewed against. **Read the relevant spec before changing a validator or transaction, and update it in the same change.** If the code and the spec disagree, flag it rather than silently picking one.
 
-## The worked example
+## The protocol
 
-Every generated project ships the **same** worked example — a **gift card**: a one-shot minting policy that mints a unique token gated by a specific UTxO, plus a `redeem` validator that releases a locked gift when the token is burned. On- and off-chain sides share the same parameter ABI through the blueprint, which is why the project builds and its tests pass out of the box. Use it as the template for real logic; replace it, don't accrete around it. Its human-readable specification, when present, is under [`spec/`](spec/).
+Stocky is a lending market: lenders open their own USDrf pools (one UTxO per lender, the shape of FluidTokens v4) and borrowers take loans against `STKY-APT`, a CIP-113 token for a tokenized real-world asset. The issuer publishes holders (KYC) and the price in one ContractsLibrary Settings instance; the operator publishes the risk parameters in another. On-chain: `market.ak` (one script for pools, loans and both NFTs), `rwa.ak` (the CIP-113 module), `test_token.ak` (test USDrf). Off-chain: `lending.ts` (readers and builders), `setup.ts` (core, issuer and market setup), `quote.ts` (every formula), `cli.ts`. The specification is [`spec/lending.md`](spec/lending.md).
+
+`deployments/<network>.json` records each deployment: the seeds and keys everything is derived from, the transaction hashes, and a `summary` of hashes and addresses. The CLI writes it; the frontend reads it.
 
 ## Cardano knowledge: use cardano-dev-skills
 

@@ -1,24 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { formatUnits, short } from "../../lib/assets";
-import { actionBlock, DEMO_ROLES, loadMarket, type Block, type DemoRole, type LoanState, type MarketState, type Need, type Token } from "../../lib/market";
+import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LoanState, type MarketState, type Need, type Stocky, type Token } from "../../lib/market";
 import { useWallet, WalletProvider } from "../../lib/wallet";
 
 const EXPLORER = "https://preprod.cardanoscan.io/";
-const TABS = [["user", "User"], ["provider", "Provider"], ["issuer", "Issuer"], ["admin", "Admin"]] as const;
+const TABS = [["user", "Get money"], ["provider", "Provide USDrf"], ["issuer", "Issue assets"], ["admin", "Manage risk"]] as const;
 
-// What every screen shares: the market snapshot, whether a wallet is acting, and why an action is off.
+// What every screen shares: the market snapshot, whether a wallet is acting, why an action is off, and how to sign.
+
+type Setup = typeof import("stocky-off-chain")["setup"];
+type Built = Awaited<ReturnType<Stocky["build"]>>;
+export type Build = (s: Stocky, setup: Setup) => Promise<Built>;
 
 type App = {
   market: MarketState;
-  /** A wallet is acting: Lace, or the role the example data stands in for. */
   connected: boolean;
   networkId: number | null;
   block: (need?: Need) => Block;
+  reload: () => void;
+  /** Builds with the wallet, signs in Lace and submits; `step` reports progress. Returns the hash. */
+  sign: (build: Build, step: (text: string) => void) => Promise<string>;
 };
 const AppContext = createContext<App | null>(null);
 
@@ -29,54 +35,92 @@ export function useApp(): App {
 }
 
 export const amount = (quantity: bigint, token: Token) => `${formatUnits(quantity, token.decimals)} ${token.ticker}`;
-export const percent = (bps: number) => `${formatUnits(BigInt(bps), 2)}%`;
+export const percent = (bps: number | bigint) => `${formatUnits(BigInt(bps), 2)}%`;
 export const day = (ms: number) => new Date(ms).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" });
 export const txUrl = (hash: string) => `${EXPLORER}transaction/${hash}`;
-export const tokenUrl = (unit: string) => `${EXPLORER}token/${unit}`;
+export const TxLink = ({ hash }: { hash: string }) => <a className="mono" href={txUrl(hash)} target="_blank" rel="noreferrer">{short(hash, 8, 6)}</a>;
 
 const LOAN_STATE: Record<LoanState, [string, string]> = {
-  healthy: ["Healthy", "ok"], callable: ["Can be called", "warn"], called: ["Called", "bad"], liquidatable: ["Can be liquidated", "bad"],
+  healthy: ["Healthy", "ok"], unhealthy: ["Above the limit", "warn"], callable: ["Can be called", "warn"], called: ["Called", "bad"], liquidatable: ["Can be liquidated", "bad"],
 };
 export function Health({ state }: { state: LoanState }) {
   const [label, tone] = LOAN_STATE[state];
   return <span className={`tag ${tone}`}>{label}</span>;
 }
 
-/** Action buttons, off with the reason beside them; hidden behind the reason when the wallet may not act. */
-export function Actions({ need = "wallet", labels }: { need?: Need; labels: string[] }) {
-  const { reason, hide } = useApp().block(need);
-  if (hide) return <p className="hint">{reason}</p>;
+type Phase = { phase: "idle" } | { phase: "busy"; text: string } | { phase: "sent" | "done"; hash: string } | { phase: "error"; text: string };
+
+/**
+ * One action: what will be signed, the button, then the hash and its state.
+ * Hidden behind the reason when the wallet may not act; the form above it keeps its values on failure.
+ */
+export function Sign({ need = "wallet", label, summary, problem, build }: { need?: Need; label: string; summary?: ReactNode; problem?: string | null; build: Build }) {
+  const app = useApp();
+  const [state, setState] = useState<Phase>({ phase: "idle" });
+  const blocked = app.block(need);
+  if (blocked?.hide) return <p className="hint">{blocked.reason}</p>;
+  async function go() {
+    setState({ phase: "busy", text: "Building the transaction…" });
+    try {
+      const hash = await app.sign(build, (text) => setState({ phase: "busy", text }));
+      setState({ phase: "sent", hash });
+      await waitFor(hash);
+      setState({ phase: "done", hash });
+      app.reload();
+    } catch (cause) {
+      console.error(cause);
+      setState({ phase: "error", text: errorText(cause) });
+    }
+  }
   return (
-    <div className="actions">
-      {labels.map((label) => <button key={label} className="primary" disabled>{label}</button>)}
-      <span className="hint">{reason}</span>
-    </div>
+    <>
+      {summary && <p>{summary}</p>}
+      <div className="actions">
+        <button className="primary" onClick={() => void go()} disabled={Boolean(blocked || problem) || state.phase === "busy" || state.phase === "sent"}>{label}</button>
+        {blocked ? <span className="hint">{blocked.reason}</span> : problem ? <span className="error">{problem}</span> : null}
+        {state.phase === "busy" && <span className="hint" role="status">{state.text}</span>}
+        {(state.phase === "sent" || state.phase === "done") && <span className="hint" role="status">{state.phase === "sent" ? "Submitted, waiting for the chain:" : "On-chain:"} <TxLink hash={state.hash} /></span>}
+      </div>
+      {state.phase === "error" && <p className="error" role="alert">{state.text}</p>}
+    </>
   );
+}
+
+/** Polls until the chain shows the transaction's outputs, up to five minutes. */
+async function waitFor(hash: string) {
+  const s = await stockyFor(null);
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    if ((await s.provider.fetchUTxOs(hash).catch(() => [])).length) return;
+  }
 }
 
 function Frame({ children }: { children: ReactNode }) {
   const wallet = useWallet();
   const pathname = usePathname();
-  const params = useSearchParams();
   const [market, setMarket] = useState<MarketState | null>(null);
-
-  // The example data shows only with ?demo=1; &as=<role> stands in for a connected wallet of that role.
-  const demo = params.get("demo") === "1";
-  const as = demo ? DEMO_ROLES.find((role) => role === params.get("as")) ?? null : null;
-  const query = params.size ? `?${params}` : "";
-  const connected = as !== null || wallet.status === "connected";
-  const networkId = as ? 0 : wallet.networkId;
+  const [tick, setTick] = useState(0);
+  const connected = wallet.status === "connected";
+  const preprod = connected && wallet.networkId === 0 ? wallet.api : null;
 
   useEffect(() => {
     let current = true;
-    void loadMarket({ demo, as, address: wallet.address }).then((state) => { if (current) setMarket(state); });
+    void loadMarket(preprod).then((state) => { if (current) setMarket(state); });
     return () => { current = false; };
-  }, [demo, as, wallet.address]);
+  }, [preprod, tick]);
 
+  const reload = useCallback(() => { setTick((t) => t + 1); void wallet.refresh(); }, [wallet]);
   const app = useMemo<App | null>(() => market && {
-    market, connected, networkId,
-    block: (need = "wallet") => actionBlock(market, { connected, networkId }, need),
-  }, [market, connected, networkId]);
+    market, connected, networkId: wallet.networkId, reload,
+    block: (need = "wallet") => actionBlock(market, { connected, networkId: wallet.networkId }, need),
+    sign: async (build, step) => {
+      const s = await stockyFor(preprod);
+      const built = await build(s, (await import("stocky-off-chain")).setup);
+      step("Sign in Lace…");
+      const hash = await s.send(built);
+      return hash;
+    },
+  }, [market, connected, wallet.networkId, preprod, reload]);
 
   return (
     <div className="app">
@@ -85,15 +129,13 @@ function Frame({ children }: { children: ReactNode }) {
           <Link href="/" className="brand" aria-label="LintelMoney, back to the landing">LintelMoney</Link>
           <nav className="tabs" aria-label="Screens">
             {TABS.map(([slug, label]) => (
-              <Link key={slug} href={`/app/${slug}${query}`} aria-current={pathname === `/app/${slug}` ? "page" : undefined}>{label}</Link>
+              <Link key={slug} href={`/app/${slug}`} aria-current={pathname === `/app/${slug}` ? "page" : undefined}>{label}</Link>
             ))}
           </nav>
           <div className="account">
-            {wallet.status === "connected" && wallet.address ? (
-              <>
-                <span className="mono" title={wallet.address}>{short(wallet.address, 9, 4)}</span>
-                <button className="link" onClick={wallet.disconnect}>Disconnect</button>
-              </>
+            <Link href="/app/judges" className="tab" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
+            {connected && wallet.address ? (
+              <AccountMenu address={wallet.address} disconnect={wallet.disconnect} />
             ) : wallet.installed ? (
               <button onClick={() => void wallet.connect()} disabled={wallet.status === "connecting"}>{wallet.status === "connecting" ? "Connecting…" : "Connect Lace"}</button>
             ) : (
@@ -102,18 +144,57 @@ function Frame({ children }: { children: ReactNode }) {
           </div>
         </div>
         {wallet.error && <p className="error bar-note" role="alert">{wallet.error}</p>}
-        {demo && (
-          <p className="demo" role="status">
-            <strong>Example data.</strong> Nothing here is on-chain. View as:{" "}
-            {([null, ...DEMO_ROLES] as (DemoRole | null)[]).map((role) => (
-              <Link key={role ?? "none"} href={`${pathname}?demo=1${role ? `&as=${role}` : ""}`} aria-current={role === as ? "true" : undefined}>{role ?? "no wallet"}</Link>
-            ))}
-          </p>
-        )}
+        {connected && wallet.networkId !== 0 && <p className="error bar-note" role="alert">Switch Lace to Preprod: LintelMoney runs on the Cardano test network.</p>}
       </header>
       <main>
-        {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <p className="hint thread" role="status">Reading the market…</p>}
+        {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <Loader />}
       </main>
+    </div>
+  );
+}
+
+/** The connected wallet as one button the size of "Connect Lace": it opens the address and the way out. */
+function AccountMenu({ address, disconnect }: { address: string; disconnect: () => void }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node)) menu.current?.removeAttribute("open");
+    };
+    document.addEventListener("click", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
+  }, []);
+  const copy = () => void navigator.clipboard.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+  return (
+    <details className="menu" ref={menu}>
+      <summary className="button"><i className="dot" aria-hidden="true" />Settings</summary>
+      <div className="menu-list">
+        <span className="mono" title={address}>{short(address, 12, 6)}</span>
+        <button className="item" onClick={copy}>{copied ? "Copied" : "Copy my address"}</button>
+        <button className="item" onClick={disconnect}>Disconnect</button>
+      </div>
+    </details>
+  );
+}
+
+const LOADING = ["Reading the market", "Finding the pools", "Checking open loans", "Pricing the collateral", "Reading the risk settings", "Matching your wallet"];
+
+/** Centered wheel of phrases while the market loads: a new one rolls in every half second. */
+function Loader() {
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTurn((n) => n + 1), 500);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="loader" role="status">
+      <span className="sr">Reading the market</span>
+      <span className="wheel" aria-hidden="true">
+        {/* The key remounts both lines each turn, which restarts their animations. */}
+        {turn > 0 && <span key={`out-${turn}`} className="out">{LOADING[(turn - 1) % LOADING.length]}</span>}
+        <span key={`in-${turn}`} className="in">{LOADING[turn % LOADING.length]}</span>
+      </span>
     </div>
   );
 }
