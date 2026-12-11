@@ -45,9 +45,9 @@ validator market(cfg: MarketConfig) {
     let pools = pool_inputs(self, own)
     let loans = loan_inputs(self, cfg, own)
     let minted = self.mint |> assets.tokens(own) |> dict.to_pairs
-    let (lower, upper) = bounds(self)
     when action is {
       Create { pool_out_ix } -> {
+        let (lower, _) = bounds(self)
         expect [] = pools
         expect [] = loans
         let s = read_market(self, cfg)
@@ -76,6 +76,7 @@ validator market(cfg: MarketConfig) {
       }
 
       Deposit { amount, pool_out_ix } -> {
+        let (lower, _) = bounds(self)
         expect [pool_in] = pools
         expect [] = loans
         let (p, cash) = accrued(pool_in, own, cfg, lower)
@@ -96,6 +97,7 @@ validator market(cfg: MarketConfig) {
       }
 
       Withdraw { shares, pool_out_ix } -> {
+        let (lower, _) = bounds(self)
         expect [pool_in] = pools
         expect [] = loans
         let (p, cash) = accrued(pool_in, own, cfg, lower)
@@ -117,6 +119,7 @@ validator market(cfg: MarketConfig) {
       }
 
       Borrow { amount, pool_out_ix, loan_out_ix } -> {
+        let (lower, upper) = bounds(self)
         expect [pool_in] = pools
         expect [] = loans
         let s = read_market(self, cfg)
@@ -155,6 +158,7 @@ validator market(cfg: MarketConfig) {
       }
 
       Repay { amount, pool_out_ix, loan_out_ix } -> {
+        let (lower, _) = bounds(self)
         expect [pool_in] = pools
         expect [loan_in] = loans
         let (id, loan) = loan_of(loan_in, own)
@@ -213,6 +217,7 @@ validator market(cfg: MarketConfig) {
       }
 
       WithdrawCollateral { qty, loan_out_ix } -> {
+        let (lower, upper) = bounds(self)
         expect [] = pools
         expect [loan_in] = loans
         let (id, loan) = loan_of(loan_in, own)
@@ -244,6 +249,7 @@ validator market(cfg: MarketConfig) {
       }
 
       Liquidate { pool_out_ix, borrower_out_ix } -> {
+        let (lower, upper) = bounds(self)
         expect [pool_in] = pools
         expect [loan_in] = loans
         let (id, loan) = loan_of(loan_in, own)
@@ -281,6 +287,7 @@ validator market(cfg: MarketConfig) {
       }
 
       Sync { pool_out_ix } -> {
+        let (lower, _) = bounds(self)
         expect [pool_in] = pools
         expect [] = loans
         let s = read_market(self, cfg)
@@ -292,6 +299,7 @@ validator market(cfg: MarketConfig) {
       }
 
       Collect { amount, pool_out_ix, treasury_out_ix } -> {
+        let (lower, _) = bounds(self)
         expect [pool_in] = pools
         expect [] = loans
         let (p, cash) = accrued(pool_in, own, cfg, lower)
@@ -1455,6 +1463,17 @@ test add_collateral() {
   run(
     AddCollateral { loan_out_ix: 0 },
     add_tx(LoanDatum { ..h.loan_datum(), collateral_qty: usd(60) }),
+  )
+}
+
+/// Adding collateral reads no time: it needs no validity range.
+test add_collateral_without_a_range() {
+  run(
+    AddCollateral { loan_out_ix: 0 },
+    Transaction {
+      ..add_tx(LoanDatum { ..h.loan_datum(), collateral_qty: usd(60) }),
+      validity_range: interval.everything,
+    },
   )
 }
 

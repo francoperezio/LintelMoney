@@ -25,6 +25,7 @@ import {
 } from "@contracts-library/meshjs";
 import {
   type BuiltTx,
+  CachedFetcher,
   type Data,
   deserializeAddress,
   deserializeDatum,
@@ -439,7 +440,10 @@ export class Stocky {
   /** Sign with the wallet and submit. Returns the transaction hash. */
   async send(built: BuiltTx): Promise<string> {
     const signed = await this.wallet.signTx(built.tx, true);
-    return this.provider.submitTx(signed);
+    const hash = await this.provider.submitTx(signed);
+    // A wallet on this provider caches its UTxOs: forget them, they are spent now.
+    CachedFetcher.wrap(this.provider).clearVolatile();
+    return hash;
   }
 
   /** The withdrawals, PLB spends and proofs every collateral move needs. */
