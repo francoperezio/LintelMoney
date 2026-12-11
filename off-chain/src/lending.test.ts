@@ -37,3 +37,13 @@ describe("datums", () => {
     expect(nftNameFromRef({ txHash: "00".repeat(32), outputIndex: 0 })).toHaveLength(64);
   });
 });
+
+describe("alreadyRegistered", () => {
+  it("reads the script hashes out of a StakeKeyRegisteredDELEG rejection", async () => {
+    const { alreadyRegistered } = await import("./setup.js");
+    const a = "f4c94353e295dde8ab9910418004d16deeb6a2aab0c394e0d7a531cf", b = "c7a7981cf124dfa2c32d66f96f50d0c861177c315c73ff6dd8ecdce9";
+    const inner = JSON.stringify({ error: [a, b].map((h) => `ConwayCertsFailure (CertFailure (DelegFailure (StakeKeyRegisteredDELEG (ScriptHashObj (ScriptHash "${h}")))))`) });
+    expect(alreadyRegistered({ data: { status_code: 400, message: inner } })).toEqual([a, b]);
+    expect(alreadyRegistered(new Error("ConwayWithdrawalsMissingAccounts"))).toEqual([]);
+  });
+});

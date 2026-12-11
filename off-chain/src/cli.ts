@@ -110,7 +110,16 @@ async function main() {
     }
     case "token-register": {
       const d = need(), s = iss();
-      if (!d.txs["token-stakes"]) await runParts(s, "token-stakes", setup.registerRwaParts(s), d);
+      if (!d.txs["token-stakes"]) {
+        try {
+          await runParts(s, "token-stakes", setup.registerRwaParts(s), d);
+        } catch (e) {
+          const done = setup.alreadyRegistered(e);
+          if (!done.length) throw e;
+          const rest = setup.registerRwaParts(s, done);
+          if ((rest as unknown[]).length) await runParts(s, "token-stakes", rest, d);
+        }
+      }
       if (!d.txs["token-register"]) await runParts(s, "token-register", setup.insertNodeParts(s), d);
       return;
     }

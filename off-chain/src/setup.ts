@@ -189,16 +189,20 @@ export async function fetchUsd(id: string, apiKey?: string): Promise<number> {
   return usd;
 }
 
-/** Registers the `rwa` stake credentials (runs their `publish`), skipping those a previous token already registered. */
-export async function registerRwaParts(s: Stocky): Promise<PartsInput> {
+/**
+ * Registers the `rwa` stake credentials (runs their `publish`), leaving out `registered` hashes.
+ * `rwa_third_party` has no parameters, so a chain that already has a token has it registered.
+ * ponytail: callers learn `registered` from the ledger's StakeKeyRegisteredDELEG error (see
+ * `alreadyRegistered`); providers' fetchAccountInfo reports unregistered script accounts as active.
+ */
+export function registerRwaParts(s: Stocky, registered: string[] = []): PartsInput {
   const i = s.issuer;
-  const fresh = [];
-  for (const sc of [i.issuance, i.transfer, i.thirdParty]) {
-    const info = await s.provider.fetchAccountInfo(s.w.reward(sc.hash)).catch(() => null);
-    if (!info?.active) fresh.push(sc);
-  }
-  return fresh.map((sc) => registerWithdrawalScript(sc)) as never;
+  return [i.issuance, i.transfer, i.thirdParty].filter((sc) => !registered.includes(sc.hash)).map((sc) => registerWithdrawalScript(sc)) as never;
 }
+
+/** Script hashes a failed submit says are already registered. */
+export const alreadyRegistered = (e: unknown) =>
+  [...String((e as { message?: string })?.message ?? JSON.stringify(e)).matchAll(/StakeKeyRegisteredDELEG \(ScriptHashObj \(ScriptHash \\*"([0-9a-f]{56})/g)].map((m) => m[1]!);
 
 /** Inserts the collateral's registry node after the node that covers its policy. */
 export async function insertNodeParts(s: Stocky): Promise<PartsInput> {
