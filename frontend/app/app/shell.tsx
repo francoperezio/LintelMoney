@@ -190,11 +190,11 @@ function AccountMenu({ address, disconnect }: { address: string; disconnect: () 
 
 const LOADING = ["Reading the market", "Finding the pools", "Checking open loans", "Pricing the collateral", "Reading the risk settings", "Matching your wallet"];
 
-/** Centered wheel of phrases while the market loads: a new one rolls in every half second. */
+/** Centered wheel of phrases while the market loads: a new one rolls in every 800 ms. */
 function Loader() {
   const [turn, setTurn] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setTurn((n) => n + 1), 500);
+    const timer = setInterval(() => setTurn((n) => n + 1), 800);
     return () => clearInterval(timer);
   }, []);
   return (
