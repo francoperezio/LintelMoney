@@ -1,4 +1,4 @@
-//// `rwa`: our CIP-113 module for the collateral token (`STKY-APT`).
+//// `rwa`: our CIP-113 module for the collateral token (`tXAU`, a test synthetic).
 //// Three withdraw-zero scripts that the CIP-113 core calls: who may issue,
 //// who may hold, and who may act on someone else's tokens (nobody).
 
@@ -15,7 +15,7 @@ use cardano/transaction.{
 use contracts_library/settings/types.{SettingsDatum} as settings_types
 use contracts_library/settings/utils.{get_settings_datum}
 use contracts_library/withdraw_zero.{accept_registration}
-use stocky/types.{IssuerAttestation}
+use stocky/types.{IssuerKyc}
 
 /// Name of the NFT of every ContractsLibrary Settings instance we launch.
 pub const settings_token_name = "settings"
@@ -45,16 +45,14 @@ validator rwa_transfer(
   token_policy: PolicyId,
 ) {
   withdraw(_redeemer: Data, _account: Credential, self: Transaction) {
-    expect attestation: IssuerAttestation = get_settings_datum(
+    expect kyc: IssuerKyc = get_settings_datum(
       self,
       issuer_settings,
       settings_token_name,
     ).current
     list.all(
       self.outputs,
-      fn(output) {
-        output_allowed(output, plb, token_policy, attestation.holders)
-      },
+      fn(output) { output_allowed(output, plb, token_policy, kyc.holders) },
     )
   }
 
@@ -135,12 +133,8 @@ fn settings_ref() -> Input {
         |> assets.add(issuer_policy, settings_token_name, 1),
       datum: InlineDatum(
         SettingsDatum {
-          current: IssuerAttestation {
+          current: IssuerKyc {
             holders: [VerificationKey(enabled_key), Script(enabled_script)],
-            price_num: 1,
-            price_den: 1,
-            valuation_ref: "",
-            price_valid_until: 0,
           },
           next: None,
           next_apply: None,
@@ -154,7 +148,7 @@ fn settings_ref() -> Input {
 fn to_plb(owner: Credential, policy: PolicyId) -> Output {
   Output {
     address: Address(Script(plb_hash), Some(Inline(owner))),
-    value: assets.from_lovelace(2_000_000) |> assets.add(policy, "STKY-APT", 10),
+    value: assets.from_lovelace(2_000_000) |> assets.add(policy, "tXAU", 10),
     datum: NoDatum,
     reference_script: None,
   }

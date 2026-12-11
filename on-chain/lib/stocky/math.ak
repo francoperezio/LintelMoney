@@ -1,346 +1,451 @@
-//// The protocol's formulas: pure functions of integers. `off-chain/src/quote.ts`
-//// implements the same ones with `bigint` and is tested on the same cases.
+//// The protocol's formulas: pure functions of integers and of `PoolDatum`.
+//// Each pool action is a transition of the datum built from these, so a later
+//// batch action can fold the same functions over many requests.
+//// `off-chain/src/quote.ts` implements the same ones with `bigint` and is
+//// tested on the same cases. Rounding always favors the pool.
 
 use aiken/fuzz
 use aiken/math
-use stocky/types.{IssuerAttestation, MarketSettings, PoolDatum}
+use stocky/types.{MarketSettings, PoolDatum}
 
 pub const year_ms = 31_536_000_000
 
 pub const bps = 10_000
 
+/// The index unit: an index of `ray` is 1.
+pub const ray = 1_000_000_000_000_000_000
+
+/// Highest rate the settings may hold: 1000% a year.
+pub const max_rate_bps = 100_000
+
+fn ceil_div(a: Int, b: Int) -> Int {
+  ( a + b - 1 ) / b
+}
+
 pub fn settings_usable(s: MarketSettings) -> Bool {
   and {
-    s.max_ltv_bps > 0,
-    s.max_ltv_bps <= bps,
+    s.rate_bps_year >= 0,
+    s.rate_bps_year <= max_rate_bps,
     s.fee_bps >= 0,
     s.fee_bps <= bps,
+    s.max_ltv_bps > 0,
+    s.max_ltv_bps < s.liquidation_threshold_bps,
+    s.liquidation_threshold_bps <= bps,
     s.liquidation_discount_bps >= 0,
     s.liquidation_discount_bps < bps,
-    s.grace_ms > 0,
-    s.max_term_ms > 0,
+    s.oracle_scale > 0,
+    s.oracle_max_age_ms > 0,
   }
 }
 
-pub fn attestation_usable(a: IssuerAttestation) -> Bool {
-  a.price_num > 0 && a.price_den > 0
+// ------------------------------------------------------------------ index
+
+/// `norm * index`, in USDrf, rounded down.
+pub fn borrowed_down(norm: Int, index: Int) -> Int {
+  norm * index / ray
 }
 
-pub fn pool_usable(p: PoolDatum) -> Bool {
-  p.rate_bps_year >= 0 && p.max_term_ms > 0
+/// A debt now: `norm * index`, rounded up.
+pub fn debt_of(norm: Int, index: Int) -> Int {
+  ceil_div(norm * index, ray)
 }
 
-/// Simple interest for the whole term, rounded up.
-pub fn interest(amount: Int, rate_bps_year: Int, term_ms: Int) -> Int {
-  let den = bps * year_ms
-  ( amount * rate_bps_year * term_ms + den - 1 ) / den
+/// The normalized debt a new loan of `amount` records, rounded up.
+pub fn norm_of_borrow(amount: Int, index: Int) -> Int {
+  ceil_div(amount * ray, index)
 }
 
-pub fn is_healthy(
+/// The normalized debt a partial payment of `amount` clears, rounded down.
+pub fn norm_of_repay(amount: Int, index: Int) -> Int {
+  amount * ray / index
+}
+
+/// Moves the index to `t` at the pool's rate; `fee_bps` of the interest goes
+/// to the reserve. A `t` at or before the last accrual changes nothing.
+pub fn accrue(p: PoolDatum, t: Int) -> PoolDatum {
+  if t <= p.last_accrual {
+    p
+  } else {
+    let growth = ceil_div(
+      p.index * p.rate_bps_year * ( t - p.last_accrual ),
+      bps * year_ms,
+    )
+    let index = p.index + growth
+    let interest = borrowed_down(p.borrowed_norm, index) - borrowed_down(
+      p.borrowed_norm,
+      p.index,
+    )
+    PoolDatum {
+      ..p,
+      index,
+      last_accrual: t,
+      reserve: p.reserve + interest * p.fee_bps / bps,
+    }
+  }
+}
+
+/// The settings' rate and fee, from now on.
+pub fn sync(p: PoolDatum, s: MarketSettings) -> PoolDatum {
+  PoolDatum { ..p, rate_bps_year: s.rate_bps_year, fee_bps: s.fee_bps }
+}
+
+// ----------------------------------------------------------------- shares
+
+/// What the providers own, with the borrowed part rounded up.
+pub fn assets_up(p: PoolDatum, cash: Int) -> Int {
+  cash + debt_of(p.borrowed_norm, p.index) - p.reserve
+}
+
+/// What the providers own, with the borrowed part rounded down.
+pub fn assets_down(p: PoolDatum, cash: Int) -> Int {
+  cash + borrowed_down(p.borrowed_norm, p.index) - p.reserve
+}
+
+/// Shares a deposit of `amount` mints, rounded down.
+pub fn shares_for(amount: Int, p: PoolDatum, cash: Int) -> Int {
+  amount * p.total_shares / assets_up(p, cash)
+}
+
+/// USDrf that burning `shares` pays, rounded down.
+pub fn withdrawal_for(shares: Int, p: PoolDatum, cash: Int) -> Int {
+  shares * assets_down(p, cash) / p.total_shares
+}
+
+// ------------------------------------------------------------------- risk
+
+/// `debt <= value * limit_bps`, with value = qty * price / scale.
+pub fn within(
   debt: Int,
-  collateral_qty: Int,
-  a: IssuerAttestation,
-  max_ltv_bps: Int,
+  qty: Int,
+  price: Int,
+  scale: Int,
+  limit_bps: Int,
 ) -> Bool {
-  debt * a.price_den * bps <= collateral_qty * a.price_num * max_ltv_bps
+  debt * bps * scale <= qty * price * limit_bps
 }
 
-/// `(interest_part, principal_part)`: interest first.
-pub fn split_payment(amount: Int, interest_left: Int) -> (Int, Int) {
-  let interest_part = math.min(amount, interest_left)
-  (interest_part, amount - interest_part)
+pub fn borrowable(debt: Int, qty: Int, price: Int, s: MarketSettings) -> Bool {
+  within(debt, qty, price, s.oracle_scale, s.max_ltv_bps)
 }
 
-/// Our share of an interest payment, rounded down.
-pub fn fee(interest_part: Int, fee_bps: Int) -> Int {
-  interest_part * fee_bps / bps
+pub fn liquidatable(debt: Int, qty: Int, price: Int, s: MarketSettings) -> Bool {
+  !within(debt, qty, price, s.oracle_scale, s.liquidation_threshold_bps)
 }
 
-/// What the liquidator pays for the whole collateral, rounded down.
-pub fn sale_amount(
-  collateral_qty: Int,
-  a: IssuerAttestation,
-  discount_bps: Int,
-) -> Int {
-  collateral_qty * a.price_num * ( bps - discount_bps ) / ( a.price_den * bps )
+/// What a liquidator pays for the whole collateral, rounded down.
+pub fn sale(qty: Int, price: Int, s: MarketSettings) -> Int {
+  qty * price * ( bps - s.liquidation_discount_bps ) / ( s.oracle_scale * bps )
 }
 
-/// `(to_lender, interest_part, surplus)`: principal first.
-pub fn split_liquidation(
-  sale: Int,
-  principal_left: Int,
-  interest_left: Int,
-) -> (Int, Int, Int) {
-  let to_lender = math.min(sale, principal_left + interest_left)
-  let principal_part = math.min(to_lender, principal_left)
-  (to_lender, to_lender - principal_part, sale - to_lender)
+/// `(to_pool, surplus, shortfall)` of a liquidation.
+pub fn split_liquidation(sale: Int, debt: Int) -> (Int, Int, Int) {
+  let to_pool = math.min(sale, debt)
+  (to_pool, sale - to_pool, debt - to_pool)
+}
+
+/// The reserve absorbs bad debt first, down to zero.
+pub fn absorb(reserve: Int, shortfall: Int) -> Int {
+  math.max(0, reserve - shortfall)
 }
 
 // ------------------------------------------------------------------ tests
-// The demo table of the spec, in base units (6 decimals).
+// The demo table of the spec, in base units (6 decimals). tXAU at 2,000.
 
-const day_ms = 86_400_000
+pub const usd = 1_000_000
 
-fn price(num: Int, den: Int) -> IssuerAttestation {
-  IssuerAttestation {
-    holders: [],
-    price_num: num,
-    price_den: den,
-    valuation_ref: "",
-    price_valid_until: 0,
+pub const day_ms = 86_400_000
+
+pub fn demo_settings() -> MarketSettings {
+  MarketSettings {
+    rate_bps_year: 800,
+    fee_bps: 1000,
+    max_ltv_bps: 7000,
+    liquidation_threshold_bps: 8000,
+    liquidation_discount_bps: 500,
+    oracle_policy: #"",
+    oracle_name: "OracleFeed",
+    oracle_scale: 1_000_000,
+    oracle_max_age_ms: 3_600_000,
   }
 }
 
-test demo_interest() {
-  interest(66_000_000_000, 1200, 180 * day_ms) == 3_905_753_425
+/// 2,000 USDrf per tXAU, times the scale.
+pub const demo_price = 2_000_000_000
+
+/// After the seed (100), a deposit of 100,000 and a loan of 60,000.
+fn demo_pool() -> PoolDatum {
+  PoolDatum {
+    total_shares: 100_100 * usd,
+    borrowed_norm: 60_000 * usd,
+    index: ray,
+    last_accrual: 0,
+    reserve: 0,
+    rate_bps_year: 800,
+    fee_bps: 1000,
+  }
+}
+
+const demo_cash = 40_100 * usd
+
+test demo_deposit_mints_at_par() {
+  let seeded = PoolDatum {
+    total_shares: 100 * usd,
+    borrowed_norm: 0,
+    index: ray,
+    last_accrual: 0,
+    reserve: 0,
+    rate_bps_year: 800,
+    fee_bps: 1000,
+  }
+  shares_for(100_000 * usd, seeded, 100 * usd) == 100_000 * usd
 }
 
 test demo_loan_is_under_the_limit() {
-  is_healthy(69_905_753_425, 100_000_000_000, price(1, 1), 7000)
-}
-
-test the_limit_is_inclusive() {
-  is_healthy(70_000_000_000, 100_000_000_000, price(1, 1), 7000) && !is_healthy(
-    70_000_000_001,
-    100_000_000_000,
-    price(1, 1),
-    7000,
-  )
-}
-
-test demo_full_payment() {
-  let (i, p) = split_payment(69_905_753_425, 3_905_753_425)
-  let f = fee(i, 1000)
+  let norm = norm_of_borrow(60_000 * usd, ray)
   and {
-    i == 3_905_753_425,
-    p == 66_000_000_000,
-    f == 390_575_342,
-    69_905_753_425 - f == 69_515_178_083,
+    norm == 60_000 * usd,
+    borrowable(debt_of(norm, ray), 50 * usd, demo_price, demo_settings()),
+    borrowable(70_000 * usd, 50 * usd, demo_price, demo_settings()),
+    !borrowable(70_000 * usd + 1, 50 * usd, demo_price, demo_settings()),
   }
 }
 
-test partial_payment_is_interest_first() {
-  split_payment(1_000_000_000, 3_905_753_425) == (1_000_000_000, 0)
-}
-
-test demo_price_drop_makes_the_loan_callable() {
-  !is_healthy(69_905_753_425, 100_000_000_000, price(9, 10), 7000)
-}
-
-test demo_liquidation_at_0_9() {
-  let sale = sale_amount(100_000_000_000, price(9, 10), 1000)
-  let (to_lender, i, surplus) = split_liquidation(
-    sale,
-    66_000_000_000,
-    3_905_753_425,
-  )
+test demo_one_year_at_8_percent() {
+  let p = accrue(demo_pool(), year_ms)
   and {
-    sale == 81_000_000_000,
-    to_lender == 69_905_753_425,
-    fee(i, 1000) == 390_575_342,
-    surplus == 11_094_246_575,
+    p.index == 1_080_000_000_000_000_000,
+    debt_of(60_000 * usd, p.index) == 64_800 * usd,
+    p.reserve == 480 * usd,
+    assets_down(p, demo_cash) == 104_420 * usd,
+    // Share value 1.043156 USDrf, rounded down.
+    withdrawal_for(usd, p, demo_cash) == 1_043_156,
   }
 }
 
-test demo_liquidation_at_0_6() {
-  let sale = sale_amount(100_000_000_000, price(6, 10), 1000)
-  let (to_lender, i, surplus) = split_liquidation(
-    sale,
-    66_000_000_000,
-    3_905_753_425,
+test demo_rate_change_keeps_the_interest_already_accrued() {
+  let a = accrue(demo_pool(), year_ms)
+  let b = accrue(
+    sync(a, MarketSettings { ..demo_settings(), rate_bps_year: 1200 }),
+    2 * year_ms,
+  )
+  // 1.08 then 1.08 * 1.12
+  b.index == 1_209_600_000_000_000_000
+}
+
+test demo_liquidation_at_1600() {
+  let s = demo_settings()
+  let debt = 64_800 * usd
+  let price = 1_600_000_000
+  let (to_pool, surplus, shortfall) = split_liquidation(
+    sale(50 * usd, price, s),
+    debt,
   )
   and {
-    sale == 54_000_000_000,
-    to_lender == 54_000_000_000,
-    i == 0,
+    !liquidatable(debt, 50 * usd, demo_price, s),
+    liquidatable(debt, 50 * usd, price, s),
+    sale(50 * usd, price, s) == 76_000 * usd,
+    to_pool == 64_800 * usd,
+    surplus == 11_200 * usd,
+    shortfall == 0,
+  }
+}
+
+test demo_liquidation_at_1200_hits_the_reserve_then_the_providers() {
+  let (to_pool, surplus, shortfall) = split_liquidation(
+    sale(50 * usd, 1_200_000_000, demo_settings()),
+    64_800 * usd,
+  )
+  and {
+    to_pool == 57_000 * usd,
     surplus == 0,
+    shortfall == 7_800 * usd,
+    absorb(480 * usd, shortfall) == 0,
+    absorb(480 * usd, 100 * usd) == 380 * usd,
   }
 }
 
-test interest_of_one_unit_rounds_up() {
-  interest(1, 1200, day_ms) == 1
+test the_liquidation_threshold_is_exclusive() {
+  // value 100,000 at 2,000; threshold 80,000
+  let s = demo_settings()
+  !liquidatable(80_000 * usd, 50 * usd, demo_price, s) && liquidatable(
+    80_000 * usd + 1,
+    50 * usd,
+    demo_price,
+    s,
+  )
 }
 
-test zero_rate_is_zero_interest() {
-  interest(66_000_000_000, 0, 180 * day_ms) == 0
+test accrue_does_nothing_at_or_before_the_last_accrual() {
+  let p = PoolDatum { ..demo_pool(), last_accrual: 1000 }
+  accrue(p, 1000) == p && accrue(p, 999) == p
 }
 
-test fee_rounds_down() {
-  fee(9, 1000) == 0 && fee(10, 1000) == 1
+test accrue_one_ms_moves_the_index() {
+  // ray * 800 / (10_000 * year_ms), rounded up
+  accrue(demo_pool(), 1).index == ray + 2_536_784
+}
+
+test zero_rate_never_moves_the_index() {
+  accrue(PoolDatum { ..demo_pool(), rate_bps_year: 0 }, 10 * year_ms).index == ray
+}
+
+/// Rounding costs the borrower at most one base unit each way.
+test a_one_unit_loan_owes_two_and_a_one_unit_payment_clears_nothing() {
+  let index = 1_080_000_000_000_000_000
+  and {
+    debt_of(norm_of_borrow(1, index), index) == 2,
+    norm_of_repay(1, index) == 0,
+    norm_of_repay(2, index) == 1,
+  }
 }
 
 test sale_rounds_down_on_an_uneven_price() {
-  sale_amount(10, price(1, 3), 1000) == 3
+  sale(
+    10,
+    1,
+    MarketSettings {
+      ..demo_settings(),
+      oracle_scale: 3,
+      liquidation_discount_bps: 0,
+    },
+  ) == 3
 }
 
 test settings_usable_bounds() {
-  let s = MarketSettings {
-    max_ltv_bps: 7000,
-    fee_bps: 1000,
-    liquidation_discount_bps: 1000,
-    grace_ms: 1,
-    max_term_ms: 1,
-    liquidators: [],
-  }
+  let s = demo_settings()
   and {
     settings_usable(s),
-    !settings_usable(MarketSettings { ..s, max_ltv_bps: 0 }),
-    !settings_usable(MarketSettings { ..s, max_ltv_bps: 10_001 }),
+    settings_usable(MarketSettings { ..s, rate_bps_year: 0, fee_bps: 0 }),
+    settings_usable(MarketSettings { ..s, liquidation_threshold_bps: bps }),
+    !settings_usable(MarketSettings { ..s, rate_bps_year: -1 }),
+    !settings_usable(MarketSettings { ..s, rate_bps_year: max_rate_bps + 1 }),
     !settings_usable(MarketSettings { ..s, fee_bps: -1 }),
-    !settings_usable(MarketSettings { ..s, liquidation_discount_bps: 10_000 }),
-    !settings_usable(MarketSettings { ..s, grace_ms: 0 }),
-    !settings_usable(MarketSettings { ..s, max_term_ms: 0 }),
+    !settings_usable(MarketSettings { ..s, fee_bps: bps + 1 }),
+    !settings_usable(MarketSettings { ..s, max_ltv_bps: 0 }),
+    !settings_usable(MarketSettings { ..s, max_ltv_bps: 8000 }),
+    !settings_usable(MarketSettings { ..s, liquidation_threshold_bps: bps + 1 }),
+    !settings_usable(MarketSettings { ..s, liquidation_discount_bps: -1 }),
+    !settings_usable(MarketSettings { ..s, liquidation_discount_bps: bps }),
+    !settings_usable(MarketSettings { ..s, oracle_scale: 0 }),
+    !settings_usable(MarketSettings { ..s, oracle_max_age_ms: 0 }),
   }
-}
-
-test attestation_needs_a_positive_price() {
-  attestation_usable(price(1, 1)) && !attestation_usable(price(0, 1)) && !attestation_usable(
-    price(1, 0),
-  )
 }
 
 // ------------------------------------------------------------- properties
-// The same formulas over random inputs: each property is an invariant the
-// validator leans on, checked on many cases instead of the demo ones.
 
 fn amount() -> Fuzzer<Int> {
   fuzz.int_between(0, 1_000_000_000_000_000)
 }
 
-fn qty() -> Fuzzer<Int> {
+fn positive() -> Fuzzer<Int> {
   fuzz.int_between(1, 1_000_000_000_000_000)
 }
 
-fn rate() -> Fuzzer<Int> {
-  fuzz.int_between(0, 100_000)
+fn index() -> Fuzzer<Int> {
+  fuzz.int_between(ray, 100 * ray)
 }
 
-fn term() -> Fuzzer<Int> {
+fn elapsed() -> Fuzzer<Int> {
   fuzz.int_between(0, 10 * year_ms)
 }
 
-fn ratio() -> Fuzzer<(Int, Int)> {
-  fuzz.both(fuzz.int_between(1, 1_000_000), fuzz.int_between(1, 1_000_000))
-}
-
-fn bps_value() -> Fuzzer<Int> {
-  fuzz.int_between(0, bps)
-}
-
-/// Rounded up: never under the exact interest, and less than one unit over.
-test prop_interest_rounds_up_by_less_than_one_unit(
-  (a, r, t) via fuzz.tuple3(amount(), rate(), term()),
-) {
-  let exact = a * r * t
-  let den = bps * year_ms
-  let i = interest(a, r, t)
-  i * den >= exact && ( i - 1 ) * den < exact
-}
-
-test prop_interest_grows_with_amount_rate_and_term(
-  (a, r, t) via fuzz.tuple3(amount(), rate(), term()),
-) {
-  let i = interest(a, r, t)
-  and {
-    interest(a + 1, r, t) >= i,
-    interest(a, r + 1, t) >= i,
-    interest(a, r, t + 1) >= i,
-  }
-}
-
-test prop_zero_amount_rate_or_term_is_zero_interest(
-  (a, r, t) via fuzz.tuple3(amount(), rate(), term()),
-) {
-  interest(0, r, t) == 0 && interest(a, 0, t) == 0 && interest(a, r, 0) == 0
-}
-
-/// A payment splits into two non-negative parts that add up, interest first.
-test prop_payment_split_adds_up(
-  (paid, interest_left) via fuzz.both(amount(), amount()),
-) {
-  let (i, p) = split_payment(paid, interest_left)
-  and {
-    i + p == paid,
-    i >= 0,
-    p >= 0,
-    i <= interest_left,
-    p == 0 || i == interest_left,
-  }
-}
-
-/// The fee is rounded down and never more than the interest it comes from.
-test prop_fee_is_rounded_down_and_bounded(
-  (i, f) via fuzz.both(amount(), bps_value()),
-) {
-  let x = fee(i, f)
-  and {
-    x >= 0,
-    x <= i,
-    x * bps <= i * f,
-    ( x + 1 ) * bps > i * f,
-  }
-}
-
-/// The lender gets at most the debt, the borrower the rest; nothing is lost.
-test prop_liquidation_split_adds_up(
-  (sale, principal, interest_left) via fuzz.tuple3(amount(), amount(), amount()),
-) {
-  let (to_lender, i, surplus) = split_liquidation(
-    sale,
-    principal,
-    interest_left,
+fn pool() -> Fuzzer<PoolDatum> {
+  fuzz.map4(
+    positive(),
+    amount(),
+    index(),
+    fuzz.both(fuzz.int_between(0, max_rate_bps), fuzz.int_between(0, bps)),
+    fn(shares, norm, i, (rate, fee)) {
+      PoolDatum {
+        total_shares: shares,
+        borrowed_norm: norm,
+        index: i,
+        last_accrual: 0,
+        reserve: 0,
+        rate_bps_year: rate,
+        fee_bps: fee,
+      }
+    },
   )
-  let debt = principal + interest_left
+}
+
+/// The index and the reserve never fall, and the fee is at most the interest.
+test prop_accrual_is_monotonic((p, t) via fuzz.both(pool(), elapsed())) {
+  let q = accrue(p, t)
+  let interest = borrowed_down(q.borrowed_norm, q.index) - borrowed_down(
+    p.borrowed_norm,
+    p.index,
+  )
   and {
-    to_lender + surplus == sale,
-    to_lender <= debt,
-    to_lender <= sale,
-    surplus >= 0,
-    i >= 0,
-    i <= interest_left,
-    to_lender - i <= principal,
-    surplus == 0 || to_lender == debt,
+    q.index >= p.index,
+    q.reserve >= p.reserve,
+    q.reserve - p.reserve <= interest,
+    q.last_accrual >= p.last_accrual,
+    q.borrowed_norm == p.borrowed_norm,
+    q.total_shares == p.total_shares,
   }
 }
 
-/// The liquidator never pays more than the collateral is worth, and a bigger
-/// discount never makes them pay more.
-test prop_sale_is_under_the_value_and_falls_with_the_discount(
-  (q, (num, den), d) via fuzz.tuple3(qty(), ratio(), fuzz.int_between(0, 9_998)),
+/// Accruing in two steps never gives less than in one: compounding.
+test prop_accrual_compounds(
+  (p, (a, b)) via fuzz.both(pool(), fuzz.both(elapsed(), elapsed())),
 ) {
-  let a = price(num, den)
-  let s = sale_amount(q, a, d)
+  accrue(accrue(p, a), a + b).index >= accrue(p, a + b).index
+}
+
+/// A loan never records less debt than it lent, and repaying the whole debt
+/// clears at least the whole normalized debt.
+test prop_borrow_and_repay_round_against_the_borrower(
+  (a, i) via fuzz.both(positive(), index()),
+) {
+  let norm = norm_of_borrow(a, i)
+  let debt = debt_of(norm, i)
   and {
-    s >= 0,
-    s * den <= q * num,
-    sale_amount(q, a, d + 1) <= s,
+    debt >= a,
+    norm_of_repay(debt, i) >= norm,
+    norm_of_repay(a, i) <= norm,
   }
 }
 
-/// Health only improves with less debt, more collateral or a higher price.
-test prop_health_is_monotonic(
-  (debt, q, (num, den)) via fuzz.tuple3(amount(), qty(), ratio()),
+/// A deposit followed by a withdrawal of the shares it minted never returns
+/// more than was deposited.
+test prop_deposit_then_withdraw_never_gains(
+  (p, (cash, a)) via fuzz.both(pool(), fuzz.both(amount(), positive())),
 ) {
-  let a = price(num, den)
-  if is_healthy(debt, q, a, 7000) {
-    and {
-      is_healthy(debt - 1, q, a, 7000),
-      is_healthy(debt, q + 1, a, 7000),
-      is_healthy(debt, q, price(num + 1, den), 7000),
-      is_healthy(debt, q, a, 7001),
-    }
+  let up = assets_up(p, cash)
+  if up <= 0 {
+    True
   } else {
-    !is_healthy(debt + 1, q, a, 7000) && !is_healthy(debt, q - 1, a, 7000)
+    let minted = shares_for(a, p, cash)
+    let after = PoolDatum { ..p, total_shares: p.total_shares + minted }
+    withdrawal_for(minted, after, cash + a) <= a
   }
 }
 
-/// Zero debt is always healthy; with a 100% LTV the limit is the full value.
-test prop_health_bounds((q, (num, den)) via fuzz.both(qty(), ratio())) {
-  let a = price(num, den)
-  let value_floor = q * num / den
+/// The liquidation split adds up and never sends the pool more than the debt.
+test prop_liquidation_split_adds_up((s, d) via fuzz.both(amount(), amount())) {
+  let (to_pool, surplus, shortfall) = split_liquidation(s, d)
   and {
-    is_healthy(0, q, a, 1),
-    is_healthy(value_floor, q, a, bps),
-    !is_healthy(value_floor + 1, q, a, bps),
+    to_pool + surplus == s,
+    to_pool + shortfall == d,
+    surplus >= 0,
+    shortfall >= 0,
+    surplus == 0 || shortfall == 0,
   }
+}
+
+/// Borrowable implies not liquidatable: the threshold is above the limit.
+test prop_borrowable_is_never_liquidatable(
+  (debt, q, price) via fuzz.tuple3(amount(), positive(), positive()),
+) {
+  let s = demo_settings()
+  !borrowable(debt, q, price, s) || !liquidatable(debt, q, price, s)
+}
+
+/// The liquidator never pays more than the collateral is worth.
+test prop_sale_is_under_the_value(
+  (q, price) via fuzz.both(positive(), fuzz.int_between(1, 1_000_000_000_000)),
+) {
+  let s = demo_settings()
+  sale(q, price, s) * s.oracle_scale <= q * price
 }

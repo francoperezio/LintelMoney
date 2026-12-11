@@ -1,5 +1,5 @@
 //// Test fixtures for the `market` validator: the demo market of the spec
-//// (`spec/lending.md`, "Formulas"), in base units with 6 decimals.
+//// (`spec/lending.md`, "Demo values"), in base units with 6 decimals.
 
 use aiken/cbor
 use aiken/crypto.{blake2b_256}
@@ -10,8 +10,10 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
 }
 use contracts_library/settings/types.{SettingsDatum} as settings_types
+use stocky/math
 use stocky/types.{
-  IssuerAttestation, LoanDatum, MarketConfig, MarketSettings, PoolDatum,
+  GenericData, LoanDatum, MarketConfig, MarketSettings, OracleDatum, PoolDatum,
+  SharedData,
 }
 
 pub const market_hash =
@@ -22,13 +24,13 @@ pub const plb = #"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
 pub const market_settings_policy =
   #"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
 
-pub const issuer_settings_policy =
+pub const oracle_policy =
   #"c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4"
 
 pub const collateral_policy =
   #"d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5"
 
-pub const collateral_name = "STKY-APT"
+pub const collateral_name = "tXAU"
 
 pub const stable_policy =
   #"e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6"
@@ -38,7 +40,7 @@ pub const stable_name = "USDrf"
 pub const other_policy =
   #"f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7"
 
-pub const lender_key =
+pub const provider_key =
   #"10101010101010101010101010101010101010101010101010101010"
 
 pub const borrower_key =
@@ -53,7 +55,9 @@ pub const treasury_key =
 pub const stranger_key =
   #"50505050505050505050505050505050505050505050505050505050"
 
-pub const day = 86_400_000
+pub const usd = 1_000_000
+
+pub const hour = 3_600_000
 
 /// Lower bound of every validity range in the tests.
 pub const now = 1_000_000_000_000
@@ -61,21 +65,12 @@ pub const now = 1_000_000_000_000
 /// Upper bound: five minutes after `now`.
 pub const later = 1_000_000_300_000
 
-pub const usd = 1_000_000
+pub const pool_name = "pool"
+
+pub const share_name = "share"
 
 pub fn wallet(key: ByteArray) -> Address {
   Address(VerificationKey(key), None)
-}
-
-pub fn cfg() -> MarketConfig {
-  MarketConfig {
-    market_settings: market_settings_policy,
-    issuer_settings: issuer_settings_policy,
-    plb,
-    collateral: (collateral_policy, collateral_name),
-    stable: (stable_policy, stable_name),
-    treasury: wallet(treasury_key),
-  }
 }
 
 pub fn ref(byte: ByteArray, ix: Int) -> OutputReference {
@@ -86,7 +81,18 @@ pub fn id_of(r: OutputReference) -> ByteArray {
   blake2b_256(cbor.serialise(r))
 }
 
-pub fn market_address() -> Address {
+pub fn cfg() -> MarketConfig {
+  MarketConfig {
+    seed: ref("seed", 0),
+    market_settings: market_settings_policy,
+    plb,
+    collateral: (collateral_policy, collateral_name),
+    stable: (stable_policy, stable_name),
+    treasury: wallet(treasury_key),
+  }
+}
+
+pub fn pool_address() -> Address {
   Address(Script(market_hash), None)
 }
 
@@ -98,120 +104,127 @@ pub fn plb_of(owner: Credential) -> Address {
   Address(Script(plb), Some(Inline(owner)))
 }
 
-// ---------------------------------------------------------------- settings
+// ------------------------------------------------------ settings and price
 
-pub fn market_settings() -> MarketSettings {
-  MarketSettings {
-    max_ltv_bps: 7000,
-    fee_bps: 1000,
-    liquidation_discount_bps: 1000,
-    grace_ms: 3 * day,
-    max_term_ms: 365 * day,
-    liquidators: [liquidator_key],
-  }
+pub fn settings() -> MarketSettings {
+  MarketSettings { ..math.demo_settings(), oracle_policy }
 }
 
-pub fn attestation(num: Int, den: Int) -> IssuerAttestation {
-  IssuerAttestation {
-    holders: [Script(market_hash), VerificationKey(borrower_key)],
-    price_num: num,
-    price_den: den,
-    valuation_ref: #"abcd",
-    price_valid_until: now + 35 * day,
-  }
-}
-
-fn settings_input(policy: ByteArray, current: Data) -> Input {
+pub fn market_ref(s: MarketSettings) -> Input {
   Input {
-    output_reference: ref(policy, 0),
+    output_reference: ref("market settings", 0),
     output: Output {
-      address: Address(Script(policy), None),
+      address: Address(Script(market_settings_policy), None),
       value: assets.from_lovelace(2_000_000)
-        |> assets.add(policy, "settings", 1),
+        |> assets.add(market_settings_policy, "settings", 1),
       datum: InlineDatum(
-        SettingsDatum { current, next: None, next_apply: None },
+        SettingsDatum { current: s, next: None, next_apply: None },
       ),
       reference_script: None,
     },
   }
 }
 
-pub fn market_ref(s: MarketSettings) -> Input {
-  settings_input(market_settings_policy, s)
+/// A Charli3-format feed: `price` per collateral base unit, times 10^6.
+pub fn oracle_ref(price: Int, created: Int, expiry: Int) -> Input {
+  oracle_with(
+    OracleDatum {
+      price_data: GenericData {
+        price_map: [Pair(0, price), Pair(1, created), Pair(2, expiry)],
+      },
+    },
+  )
 }
 
-pub fn issuer_ref(a: IssuerAttestation) -> Input {
-  settings_input(issuer_settings_policy, a)
+pub fn oracle_with(datum: OracleDatum) -> Input {
+  Input {
+    output_reference: ref("oracle", 0),
+    output: Output {
+      address: Address(Script(oracle_policy), None),
+      value: assets.from_lovelace(2_000_000)
+        |> assets.add(oracle_policy, "OracleFeed", 1),
+      datum: InlineDatum(datum),
+      reference_script: None,
+    },
+  }
 }
 
-/// Both settings with the demo values, the price at 1.
+pub fn shared_data_feed() -> Input {
+  oracle_with(OracleDatum { price_data: SharedData })
+}
+
+/// A fresh price: published at `now`, expiring in an hour.
+pub fn price_ref(price: Int) -> Input {
+  oracle_ref(price, now, now + hour)
+}
+
+/// The market settings and a fresh price of 2,000.
 pub fn refs() -> List<Input> {
-  [market_ref(market_settings()), issuer_ref(attestation(1, 1))]
+  [market_ref(settings()), price_ref(math.demo_price)]
 }
 
 // -------------------------------------------------------------------- pool
 
+/// After the 100 USDrf seed and a 100,000 deposit, accrued to `now`.
 pub fn pool_datum() -> PoolDatum {
   PoolDatum {
-    owner: VerificationKey(lender_key),
-    repay_to: wallet(lender_key),
-    rate_bps_year: 1200,
-    max_term_ms: 365 * day,
+    total_shares: 100_100 * usd,
+    borrowed_norm: 0,
+    index: math.ray,
+    last_accrual: now,
+    reserve: 0,
+    rate_bps_year: 800,
+    fee_bps: 1000,
   }
 }
 
-/// The reference of the demo pool UTxO, and the pool and loan ids it gives.
-pub fn pool_ref() -> OutputReference {
-  ref("pool", 0)
-}
-
-/// The demo pool was opened from this wallet input.
-pub fn pool_id() -> ByteArray {
-  id_of(ref("lender wallet", 0))
-}
-
-pub fn loan_id() -> ByteArray {
-  id_of(pool_ref())
+/// The demo pool with the demo loan in it, a year before `now`.
+pub fn lent_pool() -> PoolDatum {
+  PoolDatum {
+    ..pool_datum(),
+    borrowed_norm: 60_000 * usd,
+    last_accrual: now - math.year_ms,
+  }
 }
 
 pub fn pool_value(cash: Int) -> Assets {
   assets.from_lovelace(2_000_000)
-    |> assets.add(market_hash, pool_id(), 1)
+    |> assets.add(market_hash, pool_name, 1)
     |> assets.add(stable_policy, stable_name, cash)
 }
 
 pub fn pool_output(cash: Int, datum: PoolDatum) -> Output {
   Output {
-    address: market_address(),
+    address: pool_address(),
     value: pool_value(cash),
     datum: InlineDatum(datum),
     reference_script: None,
   }
 }
 
-pub fn pool_input(cash: Int) -> Input {
-  Input {
-    output_reference: pool_ref(),
-    output: pool_output(cash, pool_datum()),
-  }
+pub fn pool_ref() -> OutputReference {
+  ref("pool", 0)
+}
+
+pub fn pool_input(cash: Int, datum: PoolDatum) -> Input {
+  Input { output_reference: pool_ref(), output: pool_output(cash, datum) }
 }
 
 // -------------------------------------------------------------------- loan
 
-/// The demo loan: 66,000 USDrf for 180 days against 100,000 STKY-APT.
+pub fn loan_id() -> ByteArray {
+  id_of(pool_ref())
+}
+
+/// The demo loan: 60,000 USDrf against 50 tXAU.
 pub fn loan_datum() -> LoanDatum {
   LoanDatum {
     id: loan_id(),
     borrower: wallet(borrower_key),
-    borrower_owner: VerificationKey(borrower_key),
-    lender: wallet(lender_key),
-    principal_left: 66_000 * usd,
-    interest_left: 3_905_753_425,
-    due: later + 180 * day,
-    collateral_qty: 100_000 * usd,
-    fee_bps: 1000,
+    owner: VerificationKey(borrower_key),
+    debt_norm: 60_000 * usd,
+    collateral_qty: 50 * usd,
     lovelace: 2_000_000,
-    call_deadline: None,
   }
 }
 
@@ -234,12 +247,12 @@ pub fn loan_input(datum: LoanDatum) -> Input {
   Input { output_reference: ref("loan", 0), output: loan_output(datum) }
 }
 
-/// The borrower's collateral, about to move into a loan.
-pub fn collateral_input(qty: Int) -> Input {
+/// Collateral at the PLB owned by `key`.
+pub fn collateral_input(key: ByteArray, qty: Int) -> Input {
   Input {
-    output_reference: ref("borrower wallet", 0),
+    output_reference: ref(key, 0),
     output: Output {
-      address: plb_of(VerificationKey(borrower_key)),
+      address: plb_of(VerificationKey(key)),
       value: assets.from_lovelace(2_000_000)
         |> assets.add(collateral_policy, collateral_name, qty),
       datum: NoDatum,
@@ -248,13 +261,13 @@ pub fn collateral_input(qty: Int) -> Input {
   }
 }
 
-/// An output of USDrf to `to`, tagged with the loan id.
-pub fn payout(to: Address, qty: Int) -> Output {
+/// An output of USDrf to `to`, with `datum`.
+pub fn payout(to: Address, qty: Int, datum: Data) -> Output {
   Output {
     address: to,
     value: assets.from_lovelace(2_000_000)
       |> assets.add(stable_policy, stable_name, qty),
-    datum: InlineDatum(loan_id()),
+    datum: InlineDatum(datum),
     reference_script: None,
   }
 }
