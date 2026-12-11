@@ -1,6 +1,7 @@
 //// The protocol's formulas: pure functions of integers. `off-chain/src/quote.ts`
 //// implements the same ones with `bigint` and is tested on the same cases.
 
+use aiken/fuzz
 use aiken/math
 use stocky/types.{IssuerAttestation, MarketSettings, PoolDatum}
 
@@ -196,4 +197,150 @@ test attestation_needs_a_positive_price() {
   attestation_usable(price(1, 1)) && !attestation_usable(price(0, 1)) && !attestation_usable(
     price(1, 0),
   )
+}
+
+// ------------------------------------------------------------- properties
+// The same formulas over random inputs: each property is an invariant the
+// validator leans on, checked on many cases instead of the demo ones.
+
+fn amount() -> Fuzzer<Int> {
+  fuzz.int_between(0, 1_000_000_000_000_000)
+}
+
+fn qty() -> Fuzzer<Int> {
+  fuzz.int_between(1, 1_000_000_000_000_000)
+}
+
+fn rate() -> Fuzzer<Int> {
+  fuzz.int_between(0, 100_000)
+}
+
+fn term() -> Fuzzer<Int> {
+  fuzz.int_between(0, 10 * year_ms)
+}
+
+fn ratio() -> Fuzzer<(Int, Int)> {
+  fuzz.both(fuzz.int_between(1, 1_000_000), fuzz.int_between(1, 1_000_000))
+}
+
+fn bps_value() -> Fuzzer<Int> {
+  fuzz.int_between(0, bps)
+}
+
+/// Rounded up: never under the exact interest, and less than one unit over.
+test prop_interest_rounds_up_by_less_than_one_unit(
+  (a, r, t) via fuzz.tuple3(amount(), rate(), term()),
+) {
+  let exact = a * r * t
+  let den = bps * year_ms
+  let i = interest(a, r, t)
+  i * den >= exact && ( i - 1 ) * den < exact
+}
+
+test prop_interest_grows_with_amount_rate_and_term(
+  (a, r, t) via fuzz.tuple3(amount(), rate(), term()),
+) {
+  let i = interest(a, r, t)
+  and {
+    interest(a + 1, r, t) >= i,
+    interest(a, r + 1, t) >= i,
+    interest(a, r, t + 1) >= i,
+  }
+}
+
+test prop_zero_amount_rate_or_term_is_zero_interest(
+  (a, r, t) via fuzz.tuple3(amount(), rate(), term()),
+) {
+  interest(0, r, t) == 0 && interest(a, 0, t) == 0 && interest(a, r, 0) == 0
+}
+
+/// A payment splits into two non-negative parts that add up, interest first.
+test prop_payment_split_adds_up(
+  (paid, interest_left) via fuzz.both(amount(), amount()),
+) {
+  let (i, p) = split_payment(paid, interest_left)
+  and {
+    i + p == paid,
+    i >= 0,
+    p >= 0,
+    i <= interest_left,
+    p == 0 || i == interest_left,
+  }
+}
+
+/// The fee is rounded down and never more than the interest it comes from.
+test prop_fee_is_rounded_down_and_bounded(
+  (i, f) via fuzz.both(amount(), bps_value()),
+) {
+  let x = fee(i, f)
+  and {
+    x >= 0,
+    x <= i,
+    x * bps <= i * f,
+    ( x + 1 ) * bps > i * f,
+  }
+}
+
+/// The lender gets at most the debt, the borrower the rest; nothing is lost.
+test prop_liquidation_split_adds_up(
+  (sale, principal, interest_left) via fuzz.tuple3(amount(), amount(), amount()),
+) {
+  let (to_lender, i, surplus) = split_liquidation(
+    sale,
+    principal,
+    interest_left,
+  )
+  let debt = principal + interest_left
+  and {
+    to_lender + surplus == sale,
+    to_lender <= debt,
+    to_lender <= sale,
+    surplus >= 0,
+    i >= 0,
+    i <= interest_left,
+    to_lender - i <= principal,
+    surplus == 0 || to_lender == debt,
+  }
+}
+
+/// The liquidator never pays more than the collateral is worth, and a bigger
+/// discount never makes them pay more.
+test prop_sale_is_under_the_value_and_falls_with_the_discount(
+  (q, (num, den), d) via fuzz.tuple3(qty(), ratio(), fuzz.int_between(0, 9_998)),
+) {
+  let a = price(num, den)
+  let s = sale_amount(q, a, d)
+  and {
+    s >= 0,
+    s * den <= q * num,
+    sale_amount(q, a, d + 1) <= s,
+  }
+}
+
+/// Health only improves with less debt, more collateral or a higher price.
+test prop_health_is_monotonic(
+  (debt, q, (num, den)) via fuzz.tuple3(amount(), qty(), ratio()),
+) {
+  let a = price(num, den)
+  if is_healthy(debt, q, a, 7000) {
+    and {
+      is_healthy(debt - 1, q, a, 7000),
+      is_healthy(debt, q + 1, a, 7000),
+      is_healthy(debt, q, price(num + 1, den), 7000),
+      is_healthy(debt, q, a, 7001),
+    }
+  } else {
+    !is_healthy(debt + 1, q, a, 7000) && !is_healthy(debt, q - 1, a, 7000)
+  }
+}
+
+/// Zero debt is always healthy; with a 100% LTV the limit is the full value.
+test prop_health_bounds((q, (num, den)) via fuzz.both(qty(), ratio())) {
+  let a = price(num, den)
+  let value_floor = q * num / den
+  and {
+    is_healthy(0, q, a, 1),
+    is_healthy(value_floor, q, a, bps),
+    !is_healthy(value_floor + 1, q, a, bps),
+  }
 }

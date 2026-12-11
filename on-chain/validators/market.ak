@@ -1831,3 +1831,488 @@ test open_mints_another_name_than_the_pool_nft() fail {
     Transaction { ..open_ok(), mint: h.mint_one("other", 1) },
   )
 }
+
+// ------------------------------------------------------ edge cases at bounds
+// Each boundary of the spec, tried on both sides where it has two: exactly
+// at the limit, and one unit past it.
+
+// Open and Manage: the pool datum's own bounds.
+
+test open_a_zero_rate_pool() {
+  run(
+    Open { pool_out_ix: 0 },
+    open_tx(
+      h.pool_output(
+        usd(100_000),
+        PoolDatum { ..h.pool_datum(), rate_bps_year: 0 },
+      ),
+      h.mint_one(h.pool_id(), 1),
+    ),
+  )
+}
+
+test open_a_negative_rate_pool() fail {
+  run(
+    Open { pool_out_ix: 0 },
+    open_tx(
+      h.pool_output(
+        usd(100_000),
+        PoolDatum { ..h.pool_datum(), rate_bps_year: -1 },
+      ),
+      h.mint_one(h.pool_id(), 1),
+    ),
+  )
+}
+
+test manage_take_every_usdrf_and_keep_the_pool() {
+  run(
+    Manage { pool_out_ix: Some(0) },
+    manage_tx(h.pool_output(0, h.pool_datum())),
+  )
+}
+
+test manage_change_to_a_zero_max_term() fail {
+  run(
+    Manage { pool_out_ix: Some(0) },
+    manage_tx(
+      h.pool_output(
+        usd(100_000),
+        PoolDatum { ..h.pool_datum(), max_term_ms: 0 },
+      ),
+    ),
+  )
+}
+
+// Borrow.
+
+/// A demo borrow from a pool with other terms, in and out.
+fn borrow_from(pool: PoolDatum, cash: Int, loan: LoanDatum) -> Transaction {
+  let pool_in = h.pool_input(cash)
+  Transaction {
+    ..borrow_tx(h.pool_output(cash - loan.principal_left, pool), loan),
+    inputs: [
+      Input { ..pool_in, output: h.pool_output(cash, pool) },
+      h.collateral_input(usd(100_000)),
+    ],
+  }
+}
+
+test borrow_zero() fail {
+  run(
+    borrow(0, demo_term),
+    borrow_tx(
+      h.pool_output(usd(100_000), h.pool_datum()),
+      LoanDatum { ..h.loan_datum(), principal_left: 0, interest_left: 0 },
+    ),
+  )
+}
+
+test borrow_for_a_zero_term() fail {
+  run(
+    borrow(demo_amount, 0),
+    borrow_tx(
+      h.pool_output(usd(34_000), h.pool_datum()),
+      LoanDatum { ..h.loan_datum(), interest_left: 0, due: h.later },
+    ),
+  )
+}
+
+test borrow_for_exactly_the_pool_max_term() {
+  run(
+    borrow(demo_amount, demo_term),
+    borrow_from(
+      PoolDatum { ..h.pool_datum(), max_term_ms: demo_term },
+      usd(100_000),
+      h.loan_datum(),
+    ),
+  )
+}
+
+test borrow_one_ms_over_the_pool_max_term() fail {
+  run(
+    borrow(demo_amount, demo_term),
+    borrow_from(
+      PoolDatum { ..h.pool_datum(), max_term_ms: demo_term - 1 },
+      usd(100_000),
+      h.loan_datum(),
+    ),
+  )
+}
+
+test borrow_every_usdrf_in_the_pool() {
+  run(
+    borrow(demo_amount, demo_term),
+    borrow_from(h.pool_datum(), demo_amount, h.loan_datum()),
+  )
+}
+
+test borrow_from_a_zero_rate_pool() {
+  run(
+    borrow(demo_amount, demo_term),
+    borrow_from(
+      PoolDatum { ..h.pool_datum(), rate_bps_year: 0 },
+      usd(100_000),
+      LoanDatum { ..h.loan_datum(), interest_left: 0 },
+    ),
+  )
+}
+
+test borrow_with_a_range_of_exactly_ten_minutes() {
+  let loan = h.loan_datum()
+  run(
+    borrow(demo_amount, demo_term),
+    Transaction {
+      ..borrow_tx(
+        h.pool_output(usd(34_000), h.pool_datum()),
+        LoanDatum { ..loan, due: h.now + 600_000 + demo_term },
+      ),
+      validity_range: interval.between(h.now, h.now + 600_000),
+    },
+  )
+}
+
+test borrow_with_no_upper_bound() fail {
+  run(
+    borrow(demo_amount, demo_term),
+    Transaction { ..borrow_ok(), validity_range: interval.after(h.now) },
+  )
+}
+
+test borrow_at_the_last_ms_of_the_price() {
+  run(
+    borrow(demo_amount, demo_term),
+    with_refs(
+      borrow_ok(),
+      [
+        h.market_ref(h.market_settings()),
+        h.issuer_ref(
+          IssuerAttestation {
+            ..h.attestation(1, 1),
+            price_valid_until: h.later,
+          },
+        ),
+      ],
+    ),
+  )
+}
+
+test borrow_one_ms_after_the_price_expires() fail {
+  run(
+    borrow(demo_amount, demo_term),
+    with_refs(
+      borrow_ok(),
+      [
+        h.market_ref(h.market_settings()),
+        h.issuer_ref(
+          IssuerAttestation {
+            ..h.attestation(1, 1),
+            price_valid_until: h.later - 1,
+          },
+        ),
+      ],
+    ),
+  )
+}
+
+test borrow_at_a_zero_price() fail {
+  run(
+    borrow(demo_amount, demo_term),
+    with_refs(
+      borrow_ok(),
+      [h.market_ref(h.market_settings()), h.issuer_ref(h.attestation(0, 1))],
+    ),
+  )
+}
+
+test borrow_without_the_issuer_settings() fail {
+  run(
+    borrow(demo_amount, demo_term),
+    with_refs(borrow_ok(), [h.market_ref(h.market_settings())]),
+  )
+}
+
+test borrow_a_loan_born_called() fail {
+  run(
+    borrow(demo_amount, demo_term),
+    borrow_tx(
+      h.pool_output(usd(34_000), h.pool_datum()),
+      LoanDatum { ..h.loan_datum(), call_deadline: Some(h.later) },
+    ),
+  )
+}
+
+test borrow_with_no_collateral() fail {
+  run(
+    borrow(1, demo_term),
+    borrow_tx(
+      h.pool_output(usd(100_000) - 1, h.pool_datum()),
+      LoanDatum {
+        ..h.loan_datum(),
+        principal_left: 1,
+        interest_left: 1,
+        collateral_qty: 0,
+      },
+    ),
+  )
+}
+
+test borrow_from_two_pools() fail {
+  let tx = borrow_ok()
+  let second = h.pool_input(usd(100_000))
+  run(
+    borrow(demo_amount, demo_term),
+    Transaction {
+      ..tx,
+      inputs: [
+        Input { ..second, output_reference: h.ref("pool", 1) },
+        ..tx.inputs
+      ],
+    },
+  )
+}
+
+// Pay.
+
+test pay_exactly_the_interest() {
+  run(
+    pay(3_905_753_425),
+    pay_tx(
+      h.loan_datum(),
+      [
+        h.loan_output(LoanDatum { ..h.loan_datum(), interest_left: 0 }),
+        h.payout(h.wallet(h.lender_key), 3_905_753_425 - partial_fee),
+        h.payout(h.wallet(h.treasury_key), partial_fee),
+      ],
+    ),
+  )
+}
+
+/// The fee of one unit of interest rounds to zero: no treasury output.
+test pay_one_unit_with_no_treasury_output() {
+  run(
+    pay(1),
+    pay_tx(
+      h.loan_datum(),
+      [
+        h.loan_output(
+          LoanDatum { ..h.loan_datum(), interest_left: 3_905_753_424 },
+        ),
+        h.payout(h.wallet(h.lender_key), 1),
+      ],
+    ),
+  )
+}
+
+test pay_after_the_due_date() {
+  let late = LoanDatum { ..h.loan_datum(), due: h.now - 1 }
+  run(
+    pay(partial),
+    pay_tx(
+      late,
+      [
+        h.loan_output(LoanDatum { ..after_partial(), due: h.now - 1 }),
+        h.payout(h.wallet(h.lender_key), partial - partial_fee),
+        h.payout(h.wallet(h.treasury_key), partial_fee),
+      ],
+    ),
+  )
+}
+
+test pay_the_whole_debt_of_a_called_loan() {
+  let tx = full_ok()
+  run(pay(full), Transaction { ..tx, inputs: [h.loan_input(called())] })
+}
+
+test pay_a_zero_fee_loan_in_full_with_no_treasury_output() {
+  let free = LoanDatum { ..h.loan_datum(), fee_bps: 0 }
+  run(
+    pay(full),
+    Transaction {
+      ..pay_tx(
+        free,
+        [
+          returned(VerificationKey(h.borrower_key), usd(100_000)),
+          h.payout(h.wallet(h.lender_key), full),
+        ],
+      ),
+      mint: h.mint_one(h.loan_id(), -1),
+    },
+  )
+}
+
+test pay_the_treasury_one_unit_short() fail {
+  run(
+    pay(partial),
+    pay_tx(
+      h.loan_datum(),
+      [
+        h.loan_output(after_partial()),
+        h.payout(h.wallet(h.lender_key), partial - partial_fee),
+        h.payout(h.wallet(h.treasury_key), partial_fee - 1),
+      ],
+    ),
+  )
+}
+
+// AddCollateral.
+
+test add_collateral_to_a_called_loan_keeps_the_call() {
+  run(
+    AddCollateral { loan_out_ix: 0 },
+    add_tx(called(), LoanDatum { ..called(), collateral_qty: usd(100_001) }),
+  )
+}
+
+test add_collateral_clears_a_call_while_still_unhealthy() fail {
+  run(
+    AddCollateral { loan_out_ix: 0 },
+    with_refs(
+      add_tx(
+        called(),
+        LoanDatum { ..h.loan_datum(), collateral_qty: usd(101_000) },
+      ),
+      [h.market_ref(h.market_settings()), h.issuer_ref(h.attestation(8, 10))],
+    ),
+  )
+}
+
+test add_one_unit_of_collateral() {
+  run(
+    AddCollateral { loan_out_ix: 0 },
+    add_tx(
+      h.loan_datum(),
+      LoanDatum { ..h.loan_datum(), collateral_qty: usd(100_000) + 1 },
+    ),
+  )
+}
+
+// Call: at 0.9 the limit is exactly 63,000.
+
+fn at_debt(debt: Int) -> LoanDatum {
+  LoanDatum { ..h.loan_datum(), principal_left: debt, interest_left: 0 }
+}
+
+test call_a_loan_exactly_at_the_limit() fail {
+  run(
+    Call { loan_out_ix: 0 },
+    call_tx(
+      at_debt(usd(63_000)),
+      LoanDatum { ..at_debt(usd(63_000)), call_deadline: deadline() },
+      9,
+    ),
+  )
+}
+
+test call_a_loan_one_unit_over_the_limit() {
+  run(
+    Call { loan_out_ix: 0 },
+    call_tx(
+      at_debt(usd(63_000) + 1),
+      LoanDatum { ..at_debt(usd(63_000) + 1), call_deadline: deadline() },
+      9,
+    ),
+  )
+}
+
+test call_with_a_longer_deadline() fail {
+  run(
+    Call { loan_out_ix: 0 },
+    call_tx(
+      h.loan_datum(),
+      LoanDatum {
+        ..h.loan_datum(),
+        call_deadline: Some(h.later + 3 * h.day + 1),
+      },
+      9,
+    ),
+  )
+}
+
+test call_without_a_liquidator_or_any_signer() {
+  let tx = call_tx(
+    h.loan_datum(),
+    LoanDatum { ..h.loan_datum(), call_deadline: deadline() },
+    9,
+  )
+  run(Call { loan_out_ix: 0 }, Transaction { ..tx, extra_signatories: [] })
+}
+
+// Liquidate: `lower` must be strictly past the due date or the deadline.
+
+test liquidate_exactly_at_the_due_date() fail {
+  run(
+    liquidate(),
+    liquidate_tx(
+      LoanDatum { ..h.loan_datum(), due: h.now },
+      10,
+      69_515_178_083,
+      partial_fee,
+      20_094_246_575,
+    ),
+  )
+}
+
+test liquidate_exactly_at_the_call_deadline() fail {
+  run(
+    liquidate(),
+    liquidate_tx(
+      LoanDatum { ..h.loan_datum(), call_deadline: Some(h.now) },
+      9,
+      69_515_178_083,
+      partial_fee,
+      11_094_246_575,
+    ),
+  )
+}
+
+test liquidate_at_a_stale_price() {
+  run(
+    liquidate(),
+    with_refs(
+      liquidate_tx(overdue(), 10, 69_515_178_083, partial_fee, 20_094_246_575),
+      [
+        h.market_ref(h.market_settings()),
+        h.issuer_ref(
+          IssuerAttestation { ..h.attestation(10, 10), price_valid_until: 0 },
+        ),
+      ],
+    ),
+  )
+}
+
+test liquidate_with_a_second_signer_in_the_list() {
+  let tx = liquidate_tx(
+    overdue(),
+    10,
+    69_515_178_083,
+    partial_fee,
+    20_094_246_575,
+  )
+  run(
+    liquidate(),
+    Transaction { ..tx, extra_signatories: [h.stranger_key, h.liquidator_key] },
+  )
+}
+
+test liquidate_with_an_empty_liquidators_list() fail {
+  run(
+    liquidate(),
+    with_refs(
+      liquidate_tx(overdue(), 10, 69_515_178_083, partial_fee, 20_094_246_575),
+      [
+        h.market_ref(MarketSettings { ..h.market_settings(), liquidators: [] }),
+        h.issuer_ref(h.attestation(10, 10)),
+      ],
+    ),
+  )
+}
+
+/// At 0.6 the sale does not cover the principal: no interest, no fee, no surplus.
+test liquidate_under_water_with_no_treasury_output() {
+  let tx = liquidate_tx(overdue(), 6, usd(54_000), 0, 0)
+  expect [lender, _, borrower] = tx.outputs
+  run(
+    Liquidate { lender_out_ix: 0, treasury_out_ix: 0, borrower_out_ix: 1 },
+    Transaction { ..tx, outputs: [lender, borrower] },
+  )
+}
