@@ -29,7 +29,10 @@ Not legal advice. Every reference below is to be confirmed by counsel before it 
 | The debtor stays the owner | The UTxO's stake credential, which CIP-113 reads as the owner, is the borrower's. |
 | Out-of-court enforcement agreed in the contract | `Liquidate`: sale to a buyer the issuer enabled, surplus to the owner. |
 | Court orders (seizure, freeze) | `rwa_third_party`, restricted to the issuer's enforcer and to orders identified by the hash of the order document. |
-| Successive pledges over the same asset (in the *Ley de Competitividad Financiera* bill, not law) | Out of scope here. See open questions. |
+| Enforceable against third parties only with a dated instrument that states the amount and identifies the securities (CCyC art. 2222) | Off-chain: the loan agreement. The on-chain pledge gives the date; it does not replace the instrument. |
+| The creditor accounts for the sale (CCyC art. 2230) | `LiquidationAccount`, see *Liquidation duties*. |
+| In the debtor's insolvency, notice to the court before an out-of-court sale, and accounts within 20 days (Ley 24.522 art. 23) | Insolvency flag and `notice_ref`, see *Liquidation duties*. |
+| Successive pledges over the same asset (CCyC art. 2223, with the consent of the creditor who holds it) | Out of scope here. See open questions. |
 
 The asset behind the token must itself be a security the regulator recognises (under CNV RG 1069 and the resolutions after it: a certificate of a financial trust, a corporate bond, a share of a closed-end fund). The pledge makes the token able to carry that asset's register; it does not make an asset a security.
 
@@ -137,6 +140,47 @@ What makes the pledge more than a lock. Each is one transaction.
 | **Substitute collateral** | Release one pledged UTxO and pledge another, keeping the loan healthy | `Substitute` |
 | **Partial release on payment** | Each payment frees the share of collateral it repays | Optional rule on Pay |
 
+## Liquidation duties
+
+These apply to both modes. They come from the law of pledges, not from where the collateral sits. Articles read on 2026-12-11 from the consolidated texts on Infoleg.
+
+### The account of the sale (CCyC art. 2230)
+
+After selling the pledged asset the creditor must account for the sale. Today the borrower's output of a Liquidate carries only the loan id.
+
+```aiken
+pub type LiquidationAccount {
+  loan_id: ByteArray,
+  principal_left: Int,
+  interest_left: Int,
+  collateral_qty: Int,
+  price_num: Int,
+  price_den: Int,
+  valuation_ref: ByteArray,
+  sale: Int,
+  to_lender: Int,
+  fee: Int,
+  surplus: Int,
+  notice_ref: Option<ByteArray>,
+}
+```
+
+- LD1. The output at `borrower_out_ix` always exists and carries a `LiquidationAccount` as inline datum.
+- LD2. Every field equals what the validator read or computed: the debt and collateral of the loan input, the price and `valuation_ref` of the issuer settings, and the liquidation split of `lending.md`.
+
+The account is on-chain, in the borrower's hands, and cannot differ from what was paid.
+
+### Notice to the insolvency court (Ley 24.522 arts. 23 and 24)
+
+If the borrower is in insolvency proceedings, a creditor who sells out of court must tell the judge the date and the asset beforehand, or the sale is void, and must file the accounts within 20 days. The judge may suspend the sale for up to 90 days. The chain cannot know a borrower is insolvent, so the rule makes the omission impossible to do silently:
+
+- `LoanDatum` gains `insolvency: Option<ByteArray>`, the SHA-256 of the court filing.
+- Two market actions, `Flag { filing_hash }` and `Unflag`, authorized by the `enforcer` of the issuer settings. They change nothing else in the loan.
+- LD3. A Liquidate of a flagged loan has `notice_ref == Some(h)`, the SHA-256 of the notice filed with the court. For a loan that is not flagged, `notice_ref == None`.
+- A suspension ordered by the judge is a `Freeze` through `rwa_third_party`, lifted by `Unfreeze`.
+
+The validator does not verify that the notice reached the court. It guarantees that a liquidator who was told of the insolvency cannot sell without stating which notice they filed, and that the statement stays on-chain next to the account.
+
 ## Invariants
 
 - PL1. A pledged UTxO moves only with its pledgee's authorization, or by a court order through `rwa_third_party`.
@@ -144,7 +188,8 @@ What makes the pledge more than a lock. Each is one transaction.
 - PL3. A court order keeps the pledge attached to the tokens it moves.
 - PL4. During a pledged loan the owner of record is the borrower (or whoever a court order moved it to). The market never owns the collateral.
 - PL5. A full payment leaves the collateral at its owner's address, free, in the same transaction that burns the loan NFT.
-- PL6. Every invariant of `lending.md` on debt, health and liquidation holds unchanged.
+- PL6. Every liquidation leaves its account with the borrower, and one on a loan flagged as insolvent names the notice given to the court.
+- PL7. Every invariant of `lending.md` on debt, health and liquidation holds unchanged.
 
 ## Threat model
 
@@ -173,7 +218,7 @@ The pledge module proposed here is the missing piece: a lock whose release is go
 
 ## Open questions
 
-- **Successive pledges** over the same tokens, with an order of priority, as the bill would allow.
+- **Successive pledges** over the same tokens, with an order of priority (CCyC art. 2223).
 - **Escrow and pledge in one market**, if a market should accept several tokens.
 - **Upgrading a token's rules** through a notice period recorded in the issuer settings, as an alternative to P-I1's full immutability.
 - **Finality**: how many confirmations make a pledge or a release final for the register.
@@ -184,6 +229,7 @@ The pledge module proposed here is the missing piece: a lock whose release is go
 - `cardano-foundation/cip113-programmable-tokens-platform`, `src/modules/freeze-and-seize` and `kyc-extended`, read 2026-12-11.
 - `fallen-icarus/cardano-loans`: lender bonds and default-only enforcement, read 2026-12-11.
 - `CMTA/CMTAT` README; EIP-3643; EIP-7943.
+- Código Civil y Comercial (Ley 26.994) arts. 745, 1850, 2198, 2219, 2221 to 2223, 2229 to 2231, 2582; Ley 24.522 arts. 21, 23, 24, 126, 209, 241; consolidated texts on Infoleg, read 2026-12-11.
 - CNV RG 1069/2025 and later resolutions on tokenization; Ley 27.739.
 - Schmidt, "Caución de activos digitales: de la posesión a la teoría del control", Jornadas Nacionales de Derecho Civil, Cariló 2026.
 - UNIDROIT Principles on Digital Assets and Private Law (2023).
