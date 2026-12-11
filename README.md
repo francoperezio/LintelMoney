@@ -1,6 +1,6 @@
 # stocky
 
-A dollar lending market on Cardano where tokenized real-world assets are the collateral. The holder of a tokenized asset (a fraction of an apartment) locks it and borrows a dollar stablecoin without selling. Each lender opens their own pool of dollars, sets its rate and term, and is paid directly by the borrowers who draw from it. If the loan is not repaid, or the collateral stops covering the debt, an allow-listed liquidator buys the collateral at a discount and the lender is paid.
+A dollar lending market on Cardano with synthetic assets as collateral. We create one market per synthetic asset (the demo uses tXAU, a test stand-in for tokenized gold). Providers deposit a dollar stablecoin (USDrf) into the market's single pool and receive shares of it; holders of the asset lock it and borrow from the pool without selling. Loans have no due date: they stay open until they are repaid, or until the price falls far enough that an approved buyer liquidates the collateral at a discount.
 
 Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026. Generated with [cardano-init](https://github.com/input-output-hk/cardano-init) and built with [ContractsLibrary](https://github.com/input-output-hk/contracts-library).
 
@@ -8,33 +8,34 @@ Team: _to be completed_
 
 ## Solution
 
-This section is the running log of the design. It is updated in the same commit as the code it describes.
+This section is the running log of the design. It is updated in the same commit as the code it describes. The protocol is specified in [`spec/lending.md`](spec/lending.md).
 
 ### How it works
 
-- **A market** is one `market` script and two instances of the ContractsLibrary Settings contract. The operator's holds the loan-to-value limit (70%), our fee on interest, the liquidation discount, the grace period after a margin call, the longest term and the list of liquidators. The issuer's holds the collateral price and the list of wallets and scripts allowed to hold the token (KYC). A change to either is proposed on-chain and can be applied only after a delay, so lenders and borrowers see it coming.
-- **A pool** is one lender's USDrf locked at the `market` script with a pool NFT. The lender sets its rate, its longest term and the address that receives the payments, and can add, take, change or close it at any time. The shape is FluidTokens' lending v4 (one pool per lender); the code is our own, on ContractsLibrary.
-- **A loan** is created when a borrower draws from a pool: the collateral, a CIP-113 token, is locked in a loan UTxO owned by the `market` script and the borrower receives USDrf. The debt, the rate and the due date are fixed in the loan at that moment.
-- **Repay**: anyone pays the debt, in parts or at once, straight to the lender's address, and on the last payment the collateral goes back to the borrower. It works whatever the state of the market settings.
-- **Liquidate**: when the loan is overdue, or the collateral no longer covers the debt, an allow-listed liquidator pays the discounted value of the collateral. The lender is paid first and the borrower gets what is left.
+- **A market** is one `market` script, one pool and one ContractsLibrary Settings instance, created only by the operator. The settings hold the rate, our fee on interest, the borrow limit (`max_ltv_bps`, 70%), the liquidation line (`liquidation_threshold_bps`, 80%), the liquidation discount (5%), the oracle feed and its maximum age. A change is proposed on-chain and can be applied only after a delay.
+- **The pool** is the market's USDrf locked at the `market` script with a pool NFT. Its datum carries the total shares, the borrowed amount (normalized by the borrow index), the reserve and the index. Providers deposit and receive the market's share token; share value = (cash + borrowed) / shares. Every market is seeded at creation with a deposit that is never withdrawn.
+- **The rate** accrues through a borrow index (Aave and Compound style). When the operator changes it, every open loan pays the new rate from that moment; interest already accrued stays. `fee_bps` of the interest goes to the reserve, which the treasury collects and which absorbs bad debt first.
+- **A loan** locks the collateral, a CIP-113 token with KYC, in a loan UTxO at the PLB address owned by the `market` script, and the borrower receives USDrf up to the borrow limit. The borrower can repay in parts, add collateral, or take collateral back while under the limit.
+- **Liquidate**: above the liquidation line, any buyer the issuer approved pays the discounted value of all the collateral. The pool is paid the debt; the borrower gets what is left; a shortfall hits the reserve, then the share value.
+- **The price** comes from an oracle feed in Charli3's datum format, read as a reference input with a maximum age. On preprod the feed is ours (a mock published from CoinGecko); a real feed is a settings change.
 
-With the demo values: 100,000 collateral tokens borrow up to 70,000 dollars and repay 73,500. In a liquidation at the same price the liquidator pays 90,000: 73,500 to the lender and 16,500 to the borrower.
+With the demo values: 50 tXAU at 2,000 borrow up to 70,000. A 60,000 loan owes 64,800 a year later at 8%; the loan can be liquidated once the price falls below 1,620.
 
 ### Users
 
-A user is a wallet. Signing in is connecting Lace; there are no accounts. Roles (operator, liquidator) are read from the chain.
+A user is a wallet. Signing in is connecting Lace; there are no accounts. Roles (operator, issuer, approved holder) are read from the chain.
 
 ### Audit trail
 
-Every action of the protocol is a transaction, and the protocol needs nothing stored anywhere else. Market parameters, price changes, pools, loans, repayments and liquidations can be read from the chain by anyone. Off-chain: the appraisal document (its hash is on-chain), the identity of the people behind the keys, and the legal agreement.
+Every action of the protocol is a transaction, and the protocol needs nothing stored anywhere else. Rates, risk settings, prices, deposits, loans, repayments and liquidations can be read from the chain by anyone. Off-chain: the identity of the people behind the keys and the legal agreement.
 
 ### How ContractsLibrary is used
 
 | Piece | Used for |
 |---|---|
-| Settings contract (`launchParts`, `proposeParts`, `applyParts`) | Two instances per market: the operator's risk limits and the issuer's price and holders, changed through propose, wait, apply |
-| `get_settings_datum` | The validators read the market settings from a reference input |
-| `is_authorized` | Pool owner authorization, so a lender can be a key, a multisig or a smart wallet |
+| Settings contract (`launchParts`, `proposeParts`, `applyParts`) | Two instances: each market's rate and risk, and the issuer's KYC holders, changed through propose, wait, apply |
+| `get_settings_datum` | The validators read the settings from a reference input |
+| `is_authorized` | Loan owner authorization, so a borrower can be a key, a multisig or a smart wallet |
 | `accept_registration` | The `publish` handler of `market` and of the three `rwa` scripts |
 | Composability rules | Validators check only their own UTxOs and the outputs they name by index |
 
@@ -42,18 +43,21 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-12-10 | One pool per lender, in the shape of FluidTokens' lending v4, instead of a shared pool with shares | No share accounting and no contention between lenders; each lender sets their own rate. Liqwid's shared pool was the alternative; its contracts are closed |
-| 2026-12-10 | One `market` script per market, parameterized by both settings policies | ContractsLibrary warns against reading that policy from a datum; one hash for pools, loans and the collateral owner |
-| 2026-12-10 | Any payment at any time, interest first; simple interest for the whole term, fixed at origination | The diagram asks for paying in parts or at the end; no schedule is enforced on-chain |
-| 2026-12-10 | Price and KYC published by the token issuer through its own Settings instance | No oracle exists for an asset that does not trade daily; the issuer already decides who may hold the token |
-| 2026-12-10 | Test tokens for the collateral and the stablecoin | They stand in for a real RWA token and a real stablecoin on preprod |
-| 2026-12-10 | One screen per actor with a button for every task, no chat | Every task is in sight; a task the wallet cannot do yet stays visible, disabled, with the reason, so the same state always shows the same buttons |
+| 2026-12-11 | Operator-created markets, one per synthetic, each with one shared pool and a share token | Isolated risk per asset; providers do not pick lenders; the model the redesign asked for. Replaces the per-lender pools of 2026-12-10 |
+| 2026-12-11 | Borrow index with an operator-set rate, open-ended loans | A rate change reaches every open loan without touching each one; no due dates to chase |
+| 2026-12-11 | A borrow limit and a liquidation line, no margin call or grace period | Two numbers are easier to reason about; liquidation is open to every approved buyer |
+| 2026-12-11 | Mock oracle in Charli3's GenericData format | One reference input and a map lookup to verify on-chain; Orcfax needs a fact-statement pointer plus a policy check. Swapping to a real feed is configuration |
+| 2026-12-11 | `rwa_issuance` takes the asset name as a parameter | One issuer can issue one CIP-113 policy per synthetic |
+| 2026-12-10 | One `market` script per market, parameterized by its settings policy | ContractsLibrary warns against reading that policy from a datum; one hash for the pool, loans and the collateral owner |
+| 2026-12-10 | KYC published by the token issuer through its own Settings instance | The issuer already decides who may hold the token |
+| 2026-12-10 | Test tokens for the collateral and the stablecoin | They stand in for a real synthetic and a real stablecoin on preprod |
 | 2026-12-10 | MeshJS for transactions, Blockfrost as provider, Next.js for the frontend | The frontend runs with one command and one provider key |
 
 ### Trust assumptions
 
-- The operator is trusted for the price. Every change is public before it applies.
-- A market is identified by its settings policy id. The frontend lists only the deployed markets.
+- The price feed is trusted. On preprod it is published by us.
+- The operator sets rates and risk. Every change is public before it applies.
+- No batcher: users spend the pool UTxO directly, so two actions in the same block contend for it.
 - ContractsLibrary v0.2.0 is not audited.
 
 ### Status
@@ -61,16 +65,27 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 | Part | State |
 |---|---|
 | Protocol spec (`spec/lending.md`) | done |
-| Validators and tests (`on-chain/`) | done: `market`, `rwa`, `test_token`, 121 tests |
-| Transaction library and CLI (`off-chain/`) | planned: still the generated gift-card code, which no longer finds its validators |
-| End-to-end tests on the devnet | planned |
-| Frontend with Lace (`frontend/`) | in progress: landing, agent screen at `/app`, wallet assets from Lace. Protocol actions are shown and disabled until the market is deployed |
-| Chat inside the frontend | in progress: shows and queries the wallet's assets, proposes actions |
-| Preprod deployment | planned |
+| Validators and tests (`on-chain/`) | done: `market`, `mock_oracle`, `rwa`, `test_token` |
+| Transaction library and CLI (`off-chain/`) | done |
+| End-to-end tests on the devnet | done: `off-chain/src/lending.integration.test.ts` |
+| Frontend with Lace (`frontend/`) | done: provider, borrower, issuer and admin screens |
+| Preprod deployment | done: one tXAU market, a demo deposit and a demo loan |
 
 ### Deployed on preprod
 
-Not deployed yet. Script addresses and policy IDs go here.
+One market, tXAU against USDrf, created on 2026-12-11. The full record (seeds, keys, every hash) is [`deployments/preprod.json`](deployments/preprod.json).
+
+| What | Value |
+|---|---|
+| `market` script | `beb0ee0e92f7836edc4d8cf73b1e53d5e68fa40c1eb078522932698f` |
+| Pool address | `addr_test1wzltpmswjtmcxmkufkx0wwc72027drayps0tq7zj9yexnrc2maahp` |
+| Share token (`sUSDrf`) | `beb0ee0e92f7836edc4d8cf73b1e53d5e68fa40c1eb078522932698f7368617265` |
+| Market settings policy | `a468465b0b5accfe0bbae26026dfd54358381b8025bce81a0405f1be` |
+| Collateral (tXAU, CIP-113) | `93d535b9d34639a1c4231ceece4664918fcc574655ef9a30ef01c22374584155` |
+| Mock oracle feed (Charli3 format, from CoinGecko `pax-gold`) | `708ffa2fe35b2c8151fc5e639f69a6893f97409ce7de8206dbc559024f7261636c6546656564` |
+| Issuer KYC settings policy | `07b96c35347a5032ada72d7a45a8eb017719b6d0cc071767af238281` |
+| USDrf (test) | `e27d779a2bcb008d2bd61eaf2b1de8aa6b9b3b4dac988c520ebfb5445553447266` |
+| Market created (tx) | `a33e9e236ea7d0881a98c754b4619920eab2c0c0bf546b02a04de0c9f53078b3` |
 
 ## Architecture
 
