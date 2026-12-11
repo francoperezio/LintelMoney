@@ -1,0 +1,4 @@
+# Written by a devnet run
+.yaci-devnet.log
+logs/
+yaci-cli.history

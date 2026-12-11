@@ -25,10 +25,10 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-in">
-            <h1>Borrow dollars against your tokenized real estate. Keep the asset.</h1>
+            <h1>Borrow dollars against your tokenized assets. Keep the asset.</h1>
             <p className="lp-lead">
-              Lock a tokenized real-world asset as collateral and receive a dollar stablecoin on Cardano. Repay and it is
-              yours again. No sale, no buyer to find.
+              Lock a synthetic asset, such as tokenized gold, as collateral and receive a dollar stablecoin on Cardano. Repay
+              whenever you want and it is yours again. No sale, no buyer to find.
             </p>
             <div className="lp-row">
               <OpenApp look="big" />
@@ -38,9 +38,9 @@ export default function Landing() {
         </section>
 
         <dl className="lp-stats" aria-label="Example loan">
-          <div><dt>Collateral locked <small>in apartment tokens</small></dt><dd>100,000</dd></div>
-          <div><dt>You receive <small>dollars, 70% of the value</small></dt><dd>70,000</dd></div>
-          <div><dt>You repay <small>at the end of the term</small></dt><dd>73,500</dd></div>
+          <div><dt>Collateral locked <small>50 gold tokens at 2,000</small></dt><dd>100,000</dd></div>
+          <div><dt>You receive <small>dollars, 60% of the value</small></dt><dd>60,000</dd></div>
+          <div><dt>You repay <small>a year later, at 8%</small></dt><dd>64,800</dd></div>
           <div><dt>You get back</dt><dd>Every token</dd></div>
         </dl>
 
@@ -54,8 +54,8 @@ export default function Landing() {
             </div>
             <div className="lp-cards">
               <article><span className="lp-eyebrow">01</span><h3>Lock</h3><p>Connect Lace and lock your tokens in the market for that asset. They stay yours and cannot move while the loan is open.</p></article>
-              <article><span className="lp-eyebrow">02</span><h3>Borrow</h3><p>Take a lender&apos;s offer and receive dollars for up to 70% of the collateral value. The debt and the due date are fixed at that moment.</p></article>
-              <article><span className="lp-eyebrow">03</span><h3>Repay</h3><p>Pay the debt and the tokens return to your wallet. If the loan is not repaid, a verified buyer takes the collateral at a discount and the lender is paid.</p></article>
+              <article><span className="lp-eyebrow">02</span><h3>Borrow</h3><p>Receive dollars from the market&apos;s pool for up to 70% of the collateral value. Interest accrues at the market rate; there is no due date.</p></article>
+              <article><span className="lp-eyebrow">03</span><h3>Repay</h3><p>Pay the debt and the tokens return to your wallet. If the price falls too far, a verified buyer takes the collateral at a discount and the pool is paid.</p></article>
               <article><span className="lp-eyebrow">Agent</span><h3>Ask what your assets can do.</h3><p>See what you hold, ask about it, and act on it from one screen.</p><Link className="lp-more" href="/app">Open app →</Link></article>
             </div>
           </div>
@@ -65,11 +65,11 @@ export default function Landing() {
           <div className="lp-in">
             <span className="lp-eyebrow">Transparency</span>
             <h2>Every step is on-chain</h2>
-            <p className="lp-lead">Market parameters, price changes, offers, loans, repayments and liquidations are transactions anyone can read. A price change is announced on-chain and waits before it applies.</p>
+            <p className="lp-lead">Rates, risk settings, prices, deposits, loans, repayments and liquidations are transactions anyone can read. A rate or risk change is announced on-chain and waits before it applies.</p>
             <ul className="lp-facts">
               <li>Your wallet is your identity.</li>
               <li>The chain is the record.</li>
-              <li>The appraisal behind each price is tied to it by its hash.</li>
+              <li>The price comes from an oracle feed, read with its age.</li>
             </ul>
           </div>
         </section>
@@ -78,10 +78,10 @@ export default function Landing() {
           <div className="lp-in lp-sides">
             <div>
               <h2>Two sides of one market</h2>
-              <p className="lp-lead">Borrow against what you hold, or lend against what someone else holds.</p>
+              <p className="lp-lead">Borrow against what you hold, or provide the dollars others borrow.</p>
             </div>
-            <article className="dark"><span className="lp-eyebrow">Borrowers</span><h3>Keep the asset.</h3><p>People and companies with tokenized real assets who need dollars for a while and would rather keep the asset and its future income.</p><OpenApp look="light" /></article>
-            <article><span className="lp-eyebrow">Lenders</span><h3>Earn a fixed rate.</h3><p>Holders of dollar stablecoins who want a fixed rate backed by a real asset. Post an offer, cancel it whenever it is not taken.</p><OpenApp look="line" /></article>
+            <article className="dark"><span className="lp-eyebrow">Borrowers</span><h3>Keep the asset.</h3><p>People and companies with tokenized assets who need dollars for a while and would rather keep the asset.</p><OpenApp look="light" /></article>
+            <article><span className="lp-eyebrow">Providers</span><h3>Earn the interest.</h3><p>Holders of dollar stablecoins who deposit into a market&apos;s pool and earn what its borrowers pay. Withdraw whenever the pool has cash.</p><OpenApp look="line" /></article>
           </div>
         </section>
       </main>

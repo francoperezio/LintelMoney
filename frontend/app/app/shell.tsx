@@ -44,7 +44,7 @@ export const txUrl = (hash: string) => `${EXPLORER}transaction/${hash}`;
 export const TxLink = ({ hash }: { hash: string }) => <a className="mono" href={txUrl(hash)} target="_blank" rel="noreferrer">{short(hash, 8, 6)}</a>;
 
 const LOAN_STATE: Record<LoanState, [string, string]> = {
-  healthy: ["Healthy", "ok"], unhealthy: ["Above the limit", "warn"], callable: ["Can be called", "warn"], called: ["Called", "bad"], liquidatable: ["Can be liquidated", "bad"],
+  healthy: ["Healthy", "ok"], watch: ["Above the borrow limit", "warn"], liquidatable: ["Can be liquidated", "bad"],
 };
 export function Health({ state }: { state: LoanState }) {
   const [label, tone] = LOAN_STATE[state];
@@ -188,7 +188,7 @@ function AccountMenu({ address, disconnect }: { address: string; disconnect: () 
   );
 }
 
-const LOADING = ["Reading the market", "Finding the pools", "Checking open loans", "Pricing the collateral", "Reading the risk settings", "Matching your wallet"];
+const LOADING = ["Reading the market", "Reading the pool", "Checking open loans", "Reading the price feed", "Reading the risk settings", "Matching your wallet"];
 
 /** Centered wheel of phrases while the market loads: a new one rolls in every 800 ms. */
 function Loader() {

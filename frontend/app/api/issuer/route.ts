@@ -1,15 +1,15 @@
-import { type IssuerAttestation, setup, Stocky } from "stocky-off-chain";
+import { type IssuerKyc, setup, Stocky } from "stocky-off-chain";
 import { makeWallet, waitTx } from "stocky-off-chain/node";
 import { DEPLOYMENT, NO_PROVIDER } from "../../../lib/market";
 import { serverProvider } from "../../../lib/server";
 
 // The demo issuer's desk: enables the caller's key as a holder (propose, wait
-// the delay, apply) and mints 100,000 LTL to it, signed here with the issuer key.
+// the delay, apply) and mints 100 tXAU to it, signed here with the issuer key.
 // ponytail: no lock; two callers at once race for the issuer settings UTxO and one fails. Queue them if the demo gets busy.
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const MINT = 100_000n * 10n ** 6n;
+const MINT = 100n * 10n ** 6n;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const words = () => (process.env.ISSUER_MNEMONIC ?? "").trim().split(/\s+/).filter(Boolean);
 
@@ -35,16 +35,16 @@ export async function POST(request: Request) {
   };
   try {
     let issuer = await s.readIssuer();
-    const holder = (a: IssuerAttestation | null) => Boolean(a?.holders.some((h) => h.hash === keyHash));
-    if (holder(issuer.current) && (await s.collateralOf(owner)).qty > 0n) return Response.json({ reason: "This key is already enabled and holds LTL" }, { status: 409 });
+    const holder = (a: IssuerKyc | null) => Boolean(a?.holders.some((h) => h.hash === keyHash));
+    if (holder(issuer.current) && (await s.collateralOf(owner)).qty > 0n) return Response.json({ reason: "This key is already enabled and holds tXAU" }, { status: 409 });
     if (!holder(issuer.current)) {
       // A change already pending is folded in, as the CLI does: the new holder is added to it.
       const base = issuer.next ?? issuer.current;
-      if (!holder(base)) await step("issuer-allow", await setup.proposeAttestationParts(s, { ...base, holders: [...base.holders, owner] }));
+      if (!holder(base)) await step("issuer-allow", await setup.proposeKycParts(s, { holders: [...base.holders, owner] }));
       issuer = await s.readIssuer();
       // The CLI's margin: the node must be past nextApply before the apply's validity starts.
       if (issuer.nextApply !== null) await sleep(Math.max(0, issuer.nextApply - Date.now() + 65_000));
-      await step("issuer-apply", await setup.applyAttestationParts(s));
+      await step("issuer-apply", await setup.applyKycParts(s));
     }
     await step("token-mint", await setup.mintCollateralParts(s, owner, MINT));
     return Response.json({ txs });

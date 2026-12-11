@@ -6,9 +6,9 @@ import type { LoanState } from "./market";
 export type View = "user" | "provider" | "issuer" | "admin";
 
 export type CardKind =
-  | "assets" | "faucet" | "verify" | "lend" | "pools" | "pool" | "quote" | "collateral" | "review" | "loan"
-  | "price" | "holders" | "mint" | "settings" | "loans" | "risk" | "activity";
-/** A card in the thread; `id` names the pool or loan, `fill` prefills its form. */
+  | "assets" | "faucet" | "verify" | "market" | "deposit" | "withdraw" | "borrow" | "loan"
+  | "holders" | "mint" | "create" | "settings" | "price" | "risk" | "reserve" | "loans" | "activity";
+/** A card in the thread; `id` names the loan, `fill` prefills its form. */
 export type CardRef = { card: CardKind; id?: string; fill?: Record<string, string> };
 
 export type Suggestion =
@@ -25,52 +25,65 @@ export type SessionState = {
   networkId: number | null;
   /** True once deployments/preprod.json has a market. */
   market: boolean;
+  /** The operator created the market's pool. */
+  pool: boolean;
   /** The issuer enabled the wallet as holder. */
   holder: boolean;
   hasStable: boolean;
   hasCollateral: boolean;
-  /** Ids of the pools the wallet owns. */
-  myPools: string[];
+  /** The wallet holds the market's share token. */
+  hasShares: boolean;
   /** The wallet's own loans. */
-  loans: { id: string; state: LoanState; callDeadline: number | null }[];
+  loans: { id: string; state: LoanState }[];
 };
 
 export const LACE_URL = "https://www.lace.io";
 
 const card = (label: string, kind: CardKind, id?: string, key: string = kind): Suggestion => ({ id: id ? `${key}:${id}` : key, label, kind: "card", ref: id ? { card: kind, id } : { card: kind } });
 const tag = (id: string) => `${id.slice(0, 6)}…`;
-const date = (ms: number) => new Date(ms).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" });
-
 const off = (label: string, kind: CardKind, reason: string, key: string = kind): Suggestion => ({ id: key, label, kind: "card", ref: { card: kind }, disabled: reason });
+const when = (ok: boolean, label: string, kind: CardKind, reason: string) => (ok ? card(label, kind) : off(label, kind, reason));
 
 /** Every task of the screen; the ones that depend on the wallet carry its state. */
 function tasks(state: SessionState): Suggestion[] {
+  const noPool = "The operator has not created the market yet";
   switch (state.view) {
     case "user": {
-      const called = state.loans.filter((l) => l.state === "called" || l.state === "liquidatable");
       const none = "You have no open loan";
+      const each = (label: string, key: string, open: (l: SessionState["loans"][number]) => boolean = () => true) => {
+        const ls = state.loans.filter(open);
+        const reason = state.loans.length ? "No loan is under the borrow limit" : none;
+        return ls.length ? ls.map((l) => card(`${label} ${tag(l.id)}`, "loan", l.id, key)) : [off(label.replace(/ loan$/, " a loan"), "loan", reason, key)];
+      };
       return [
-        card("Get verified and receive LTL", "verify"),
-        state.holder && state.hasCollateral ? card("Borrow against my LTL", "quote") : off("Borrow against my LTL", "quote", "Get verified first"),
-        ...(state.loans.length ? state.loans.map((l) => card(`Pay loan ${tag(l.id)}`, "loan", l.id, "pay")) : [off("Pay a loan", "loan", none, "pay")]),
-        ...(state.loans.length ? state.loans.map((l) => card(`Add collateral to loan ${tag(l.id)}`, "loan", l.id, "add")) : [off("Add collateral", "loan", none, "add")]),
-        ...(called.length
-          ? called.map((l) => card(l.state === "called" && l.callDeadline ? `Cure loan ${tag(l.id)} by ${date(l.callDeadline)}` : `Loan ${tag(l.id)} can be liquidated`, "loan", l.id, "cure"))
-          : [off("Cure a called loan", "loan", "None of your loans was called", "cure")]),
+        card("Get verified and receive tXAU", "verify"),
+        !state.pool ? off("Borrow USDrf against tXAU", "borrow", noPool)
+          : when(state.holder && state.hasCollateral, "Borrow USDrf against tXAU", "borrow", "Get verified first"),
+        ...each("Repay loan", "repay"),
+        ...each("Add collateral to loan", "add"),
+        ...each("Take collateral from loan", "take", (l) => l.state === "healthy"),
         card("Show what my wallet holds", "assets"),
       ];
     }
     case "provider":
       return [
         card("Get test USDrf", "faucet"),
-        state.hasStable ? card("Open a pool", "lend") : off("Open a pool", "lend", "Get test USDrf first"),
-        ...(state.myPools.length ? state.myPools.map((id) => card(`Manage pool ${tag(id)}`, "pool", id)) : [off("Manage my pool", "pool", "Open a pool first")]),
-        card("Show every pool", "pools"),
+        !state.pool ? off("Deposit USDrf", "deposit", noPool) : when(state.hasStable, "Deposit USDrf", "deposit", "Get test USDrf first"),
+        when(state.hasShares, "Withdraw my USDrf", "withdraw", "You hold no shares of the market"),
+        when(state.pool, "Show the market: share value and APY", "market", noPool),
       ];
     case "issuer":
-      return [card("Propose or apply a new price", "price"), card("Enable a holder (KYC)", "holders"), card("Mint LTL to a holder", "mint")];
+      return [card("Enable a holder (KYC)", "holders"), card("Mint tXAU to a holder", "mint")];
     case "admin":
-      return [card("Call or liquidate a loan", "risk"), card("Show every loan", "loans"), card("Propose or apply market settings", "settings"), card("Show the latest activity", "activity")];
+      return [
+        when(!state.pool, "Create the market", "create", "The market is already created"),
+        card("Change the rate or the risk settings", "settings"),
+        card("Update the mock price", "price"),
+        card("Liquidate a loan", "risk"),
+        when(state.pool, "Sync the rate and collect the fee", "reserve", noPool),
+        card("Show every loan", "loans"),
+        card("Show the latest activity", "activity"),
+      ];
   }
 }
 
