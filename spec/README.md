@@ -23,3 +23,6 @@ against: if the code and the spec disagree, one of them is wrong.
 
 - [`lending.md`](lending.md): the Stocky lending protocol: lender pools, loans
   with CIP-113 collateral, the `market` validator and the `rwa` token module.
+- [`pledge.md`](pledge.md): proposal. Collateral that stays at its owner's
+  address, pledged to the loan through the token's transfer rule, plus court
+  orders through `rwa_third_party`.

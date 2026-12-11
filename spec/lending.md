@@ -2,6 +2,8 @@
 
 A USDrf lending market on Cardano with CIP-113 tokenized real-world assets as collateral. Each lender opens their own pool and sets its rate and term; a borrower locks collateral tokens in a loan and draws USDrf from one pool; payments go straight to the lender. The pool shape follows FluidTokens' lending v4; the code is written on ContractsLibrary.
 
+A proposal to keep the collateral at its owner's address as a pledge instead of moving it to the market is in [`pledge.md`](pledge.md).
+
 This is the statement of intent the validators in `on-chain/` are reviewed against. Validators: `on-chain/validators/market.ak`, `rwa.ak`, `test_token.ak`. Types and formulas: `on-chain/lib/stocky/`.
 
 ## The protocol
