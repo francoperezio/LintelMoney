@@ -1,68 +1,106 @@
 import { describe, expect, it } from "vitest";
 
-import { collateralFor, DAY_MS, fee, interest, isHealthy, maxDebt, maxPrincipal, saleAmount, splitLiquidation, splitPayment, quoteForNeed, quoteLoan, quoteProblem, type QuoteTerms } from "./quote.js";
+import * as q from "./quote.js";
 
-// The demo values of the spec ("Formulas", checked on 2026-12-10).
-const terms: QuoteTerms = { priceNum: 1n, priceDen: 1n, maxLtvBps: 7000n, rateBpsYear: 1200n, maxTermMs: 365n * DAY_MS, collateralUnit: 1_000000n };
-const NOW = Date.UTC(2026, 11, 10);
+// The demo values of the spec, the same cases as on-chain/lib/stocky/math.ak.
+const USD = 1_000_000n;
+const S: q.MarketSettings = {
+  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
+  oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
+};
+const PRICE = 2_000_000_000n; // 2,000 USDrf per tXAU
+const POOL: q.PoolDatum = { totalShares: 100_100n * USD, borrowedNorm: 60_000n * USD, index: q.RAY, lastAccrual: 0n, reserve: 0n, rateBpsYear: 800n, feeBps: 1000n };
+const CASH = 40_100n * USD;
 
-describe("quote", () => {
-  it("matches the spec: 66,000 for 180 days against 100,000 STKY-APT", () => {
-    const q = quoteLoan({ amount: 66_000_000000n, termDays: 180, collateralQty: 100_000_000000n }, terms, NOW);
-    expect(q.interest).toBe(3_905_753425n);
-    expect(q.debt).toBe(69_905_753425n);
-    expect(q.maxBorrow).toBe(70_000_000000n);
-    expect(q.due).toBe(Date.UTC(2027, 5, 8));
-    expect(quoteProblem(q, terms)).toBeNull();
+describe("demo table", () => {
+  it("a deposit into the seeded pool mints at par", () => {
+    const seeded = { ...POOL, totalShares: 100n * USD, borrowedNorm: 0n };
+    expect(q.sharesFor(100_000n * USD, seeded, 100n * USD)).toBe(100_000n * USD);
   });
-  it("matches the spec when the price drops to 0.9: the limit is 63,000", () => {
-    expect(maxDebt(100_000_000000n, { ...terms, priceNum: 9n, priceDen: 10n })).toBe(63_000_000000n);
+  it("the loan is under the limit, the limit is inclusive", () => {
+    expect(q.normOfBorrow(60_000n * USD, q.RAY)).toBe(60_000n * USD);
+    expect(q.borrowable(70_000n * USD, 50n * USD, PRICE, S)).toBe(true);
+    expect(q.borrowable(70_000n * USD + 1n, 50n * USD, PRICE, S)).toBe(false);
+    expect(q.maxBorrow(50n * USD, PRICE, S, q.RAY)).toBe(70_000n * USD);
   });
-  it("gives the price below which the loan can be called", () => {
-    const q = quoteLoan({ amount: 66_000_000000n, termDays: 180, collateralQty: 100_000_000000n }, terms, NOW);
-    expect(q.callPrice).toBe(998654n);
-    // at that price the loan is still healthy, one base unit lower it is not
-    const at = (price: bigint) => maxDebt(q.collateralQty, { ...terms, priceNum: price, priceDen: 1_000000n });
-    expect(at(q.callPrice) >= q.debt).toBe(true);
-    expect(at(q.callPrice - 1n) >= q.debt).toBe(false);
+  it("one year at 8%", () => {
+    const p = q.accrue(POOL, q.YEAR_MS);
+    expect(p.index).toBe(1_080_000_000_000_000_000n);
+    expect(q.debtOf(60_000n * USD, p.index)).toBe(64_800n * USD);
+    expect(p.reserve).toBe(480n * USD);
+    expect(q.assetsDown(p, CASH)).toBe(104_420n * USD);
+    expect(q.shareValue(p, CASH)).toBe(1_043_156n);
+    expect(q.withdrawalFor(1_000n * USD, p, CASH)).toBe(1_043_156_843n);
+    expect(q.sharesFor(1_000n * USD, p, CASH)).toBe(958_628_615n);
   });
-  it("starts from the need and leaves the margin asked for", () => {
-    const q = quoteForNeed({ amount: 20_000_000000n, termDays: 90, targetLtvBps: 5000n }, terms, NOW);
-    expect(q.interest).toBe(591_780822n);
-    expect(q.collateralQty).toBe(collateralFor(q.debt, terms, 5000n));
-    expect(q.ltvBps).toBe(5000);
-    expect(q.debt <= q.maxBorrow).toBe(true);
-    expect(maxDebt(q.collateralQty - 1n, terms, 5000n) < q.debt).toBe(true); // not one unit more than needed
+  it("a rate change keeps what was accrued", () => {
+    const a = q.accrue(POOL, q.YEAR_MS);
+    expect(q.accrue(q.sync(a, { ...S, rateBpsYear: 1200n }), 2n * q.YEAR_MS).index).toBe(1_209_600_000_000_000_000n);
   });
-  it("says why a quote cannot become a loan", () => {
-    const over = quoteLoan({ amount: 70_000_000000n, termDays: 180, collateralQty: 100_000_000000n }, terms, NOW);
-    expect(quoteProblem(over, terms)).toBe("The debt is above the limit for this collateral");
-    expect(quoteProblem(quoteLoan({ amount: 1n, termDays: 400, collateralQty: 10n }, terms, NOW), terms)).toBe("The term must be between 1 and 365 days");
-    expect(quoteProblem(quoteLoan({ amount: 0n, termDays: 30, collateralQty: 10n }, terms, NOW), terms)).toBe("The amount must be above zero");
+  it("liquidation at 1,600 and at 1,200", () => {
+    const debt = 64_800n * USD;
+    expect(q.liquidatable(debt, 50n * USD, PRICE, S)).toBe(false);
+    expect(q.liquidatable(debt, 50n * USD, 1_600_000_000n, S)).toBe(true);
+    expect(q.sale(50n * USD, 1_600_000_000n, S)).toBe(76_000n * USD);
+    expect(q.splitLiquidation(76_000n * USD, debt)).toEqual({ toPool: 64_800n * USD, surplus: 11_200n * USD, shortfall: 0n });
+    const low = q.splitLiquidation(q.sale(50n * USD, 1_200_000_000n, S), debt);
+    expect(low).toEqual({ toPool: 57_000n * USD, surplus: 0n, shortfall: 7_800n * USD });
+    expect(q.absorb(480n * USD, low.shortfall)).toBe(0n);
   });
-  it("matches the rest of the demo table", () => {
-    const owed = interest(66_000_000000n, 1200n, 180n * DAY_MS);
-    const debt = 66_000_000000n + owed;
-    expect(isHealthy(debt, 100_000_000000n, 1n, 1n, 7000n)).toBe(true);
-    expect(isHealthy(debt, 100_000_000000n, 9n, 10n, 7000n)).toBe(false);
-    // Paid in full: fee 390.575342, lender 69,515.178083.
-    const [ip] = splitPayment(debt, owed);
-    expect(fee(ip, 1000n)).toBe(390_575342n);
-    expect(debt - fee(ip, 1000n)).toBe(69_515_178083n);
-    // Liquidation at 0.9 and at 0.6.
-    const at09 = splitLiquidation(saleAmount(100_000_000000n, 9n, 10n, 1000n), 66_000_000000n, owed);
-    expect(saleAmount(100_000_000000n, 9n, 10n, 1000n)).toBe(81_000_000000n);
-    expect(at09.toLender - fee(at09.interestPart, 1000n)).toBe(69_515_178083n);
-    expect(at09.surplus).toBe(11_094_246575n);
-    const at06 = splitLiquidation(saleAmount(100_000_000000n, 6n, 10n, 1000n), 66_000_000000n, owed);
-    expect(at06).toEqual({ toLender: 54_000_000000n, interestPart: 0n, surplus: 0n });
-    // Rounding: an amount of 1 still owes 1 of interest; a payment of 1 against interest pays no fee.
-    expect(interest(1n, 1200n, DAY_MS)).toBe(1n);
-    expect(fee(1n, 1000n)).toBe(0n);
+  it("a partial repayment and a borrow after interest", () => {
+    const idx = q.accrue(POOL, q.YEAR_MS).index;
+    expect(q.normOfRepay(10_000n * USD, idx)).toBe(9_259_259_259n);
+    expect(q.normOfBorrow(10_000n * USD, idx)).toBe(9_259_259_260n);
   });
-  it("finds the largest healthy principal", () => {
-    const a = maxPrincipal(100_000_000000n, terms, 180n * DAY_MS);
-    expect(a + interest(a, 1200n, 180n * DAY_MS)).toBeLessThanOrEqual(70_000_000000n);
-    expect(a + 1n + interest(a + 1n, 1200n, 180n * DAY_MS)).toBeGreaterThan(70_000_000000n);
+});
+
+describe("bounds and rounding", () => {
+  it("accrual does nothing at or before the last accrual, and moves on 1 ms", () => {
+    const p = { ...POOL, lastAccrual: 1000n };
+    expect(q.accrue(p, 1000n)).toBe(p);
+    expect(q.accrue(POOL, 1n).index).toBe(q.RAY + 2_536_784n);
+    expect(q.accrue({ ...POOL, rateBpsYear: 0n }, 10n * q.YEAR_MS).index).toBe(q.RAY);
+  });
+  it("rounding costs the borrower at most one unit each way", () => {
+    const idx = 1_080_000_000_000_000_000n;
+    expect(q.debtOf(q.normOfBorrow(1n, idx), idx)).toBe(2n);
+    expect(q.normOfRepay(1n, idx)).toBe(0n);
+  });
+  it("the threshold is exclusive", () => {
+    expect(q.liquidatable(80_000n * USD, 50n * USD, PRICE, S)).toBe(false);
+    expect(q.liquidatable(80_000n * USD + 1n, 50n * USD, PRICE, S)).toBe(true);
+  });
+  it("settings bounds", () => {
+    expect(q.settingsUsable(S)).toBe(true);
+    expect(q.settingsUsable({ ...S, maxLtvBps: 8000n })).toBe(false);
+    expect(q.settingsUsable({ ...S, rateBpsYear: q.MAX_RATE_BPS + 1n })).toBe(false);
+    expect(q.settingsUsable({ ...S, liquidationDiscountBps: q.BPS })).toBe(false);
+    expect(q.settingsUsable({ ...S, oracleScale: 0n })).toBe(false);
+  });
+});
+
+describe("for people", () => {
+  it("withdrawable collateral leaves the loan exactly borrowable", () => {
+    const debt = 64_800n * USD;
+    const free = q.maxWithdrawCollateral(debt, 50n * USD, PRICE, S);
+    expect(q.borrowable(debt, 50n * USD - free, PRICE, S)).toBe(true);
+    expect(q.borrowable(debt, 50n * USD - free - 1n, PRICE, S)).toBe(false);
+    expect(q.maxWithdrawCollateral(0n, 50n * USD, PRICE, S)).toBe(50n * USD - 1n);
+  });
+  it("liquidation price, ltv, utilization and supply rate", () => {
+    const debt = 64_800n * USD;
+    const lp = q.liquidationPrice(debt, 50n * USD, S);
+    expect(lp).toBe(1_620_000_000n);
+    expect(q.liquidatable(debt, 50n * USD, lp, S)).toBe(false);
+    expect(q.liquidatable(debt, 50n * USD, lp - 1n, S)).toBe(true);
+    expect(q.ltvBps(60_000n * USD, 50n * USD, PRICE, S)).toBe(6000n);
+    expect(q.utilizationBps(POOL, CASH)).toBe(5994n);
+    expect(q.supplyRateBps(POOL, CASH)).toBe(431n);
+  });
+  it("says why a borrow cannot go through", () => {
+    expect(q.borrowProblem(60_000n * USD, 50n * USD, PRICE, S, POOL, CASH + 60_000n * USD)).toBeNull();
+    expect(q.borrowProblem(70_001n * USD, 50n * USD, PRICE, S, POOL, 100_000n * USD)).toMatch(/limit/);
+    expect(q.borrowProblem(50_000n * USD, 50n * USD, PRICE, S, POOL, CASH)).toMatch(/pool/);
+    expect(q.borrowProblem(0n, 50n * USD, PRICE, S, POOL, CASH)).toMatch(/above zero/);
   });
 });

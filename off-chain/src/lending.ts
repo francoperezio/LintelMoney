@@ -11,6 +11,7 @@ import {
   type Credential,
   credentialToData,
   nftNameFromRef,
+  outputRefToData,
   rewardAddressOf,
   scriptAddressOf,
   scriptHashOf,
@@ -51,6 +52,7 @@ import { bundledBlueprint } from "./blueprint.generated.js";
 import { applyCoreScripts } from "./cip113/scripts.js";
 import { issuanceMintCompiledCode } from "./cip113/blueprint.js";
 import * as q from "./quote.js";
+import type { MarketSettings, PoolDatum } from "./quote.js";
 
 // ----------------------------------------------------------------- blueprint
 
@@ -90,7 +92,10 @@ export type Deployment = {
   /** `ticker` is the name the app shows; `name` is the asset name on-chain. */
   collateral: { name: string; ticker?: string; decimals: number };
   issuer?: { key: string; settings: SettingsRecord };
-  market?: { settings: SettingsRecord; treasury: string; refScript?: OutRef };
+  /** The mock feed: a one-shot NFT the operator republishes from `source`. */
+  oracle?: { key: string; seed: OutRef; source: { api: "coingecko"; id: string } };
+  /** One market per synthetic; this deployment has one. */
+  market?: { seed: OutRef; settings: SettingsRecord; treasury: string; refScript?: OutRef };
   txs: Record<string, string>;
   /** Derived hashes and addresses, written for people and explorers. Never read back. */
   summary?: Record<string, string>;
@@ -99,9 +104,12 @@ export type Deployment = {
 export const hex = (s: string) => Array.from(new TextEncoder().encode(s), (b) => b.toString(16).padStart(2, "0")).join("");
 export const unitData = mConStr0([]);
 const key = (hash: string): Credential => ({ kind: "key", hash });
-const script = (hash: string): Credential => ({ kind: "script", hash });
 const withHash = (s: PlutusScript) => Object.assign(s, { hash: scriptHashOf(s) });
 export type Script = ReturnType<typeof withHash>;
+
+export const POOL_NAME = hex("pool");
+export const SHARE_NAME = hex("share");
+export const FEED_NAME = hex("OracleFeed");
 
 function settingsOf(r: SettingsRecord, networkId: 0 | 1) {
   const s = withHash(settingsScript({ seedUtxo: r.seed, proposeAuth: key(r.key), applyAuth: key(r.key), applyDelay: r.applyDelay, settingsTokenName: SETTINGS_TOKEN_NAME }));
@@ -123,6 +131,7 @@ export function derive(dep: Deployment) {
     /** Where `owner` holds CIP-113 tokens. */
     plbAddress: (owner: Credential) => scriptAddressOf(plb, n, { hash: owner.hash, isScript: owner.kind === "script" }),
     issuer: undefined as undefined | ReturnType<typeof issuerOf>,
+    oracle: undefined as undefined | ReturnType<typeof oracleOf>,
     market: undefined as undefined | ReturnType<typeof marketOf>,
   };
   function issuerOf(rec: NonNullable<Deployment["issuer"]>) {
@@ -134,17 +143,24 @@ export function derive(dep: Deployment) {
     const thirdParty = withHash(applyScript(code("rwa_third_party.withdraw"), []));
     return { key: rec.key, settings, issuance, issuanceMint, transfer, thirdParty, policy, name: hex(dep.collateral.name), unit: policy + hex(dep.collateral.name) };
   }
+  function oracleOf(rec: NonNullable<Deployment["oracle"]>) {
+    const s = withHash(applyScript(code("mock_oracle.mint"), [rec.key, outputRefToData(rec.seed)]));
+    return { script: s, policy: s.hash, unit: s.hash + FEED_NAME, address: scriptAddressOf(s.hash, n), key: rec.key };
+  }
   function marketOf(rec: NonNullable<Deployment["market"]>, issuer: ReturnType<typeof issuerOf>) {
     const settings = settingsOf(rec.settings, n);
-    const cfg = mConStr0([settings.policy, issuer.settings.policy, plb, [issuer.policy, issuer.name], [usdrf.policy, usdrf.name], addressToData(rec.treasury)]);
+    const cfg = mConStr0([outputRefToData(rec.seed), settings.policy, plb, [issuer.policy, issuer.name], [usdrf.policy, usdrf.name], addressToData(rec.treasury)]);
     const s = withHash(applyScript(code("market.withdraw"), [cfg]));
     return {
-      settings, script: s, hash: s.hash, treasury: rec.treasury, refScript: rec.refScript,
+      settings, script: s, hash: s.hash, treasury: rec.treasury, refScript: rec.refScript, seed: rec.seed,
       poolAddress: scriptAddressOf(s.hash, n),
+      poolUnit: s.hash + POOL_NAME,
+      shareUnit: s.hash + SHARE_NAME,
       loanAddress: scriptAddressOf(plb, n, { hash: s.hash, isScript: true }),
     };
   }
   if (dep.issuer) world.issuer = issuerOf(dep.issuer);
+  if (dep.oracle) world.oracle = oracleOf(dep.oracle);
   if (dep.market && world.issuer) world.market = marketOf(dep.market, world.issuer);
   return world;
 }
@@ -162,49 +178,48 @@ export function summarize(w: World): Record<string, string> {
     collateralPolicy: w.issuer.policy, collateralUnit: w.issuer.unit,
     rwaIssuance: w.issuer.issuance.hash, rwaTransfer: w.issuer.transfer.hash, rwaThirdParty: w.issuer.thirdParty.hash,
   });
+  if (w.oracle) Object.assign(s, { oraclePolicy: w.oracle.policy, oracleUnit: w.oracle.unit, oracleAddress: w.oracle.address });
   if (w.market) Object.assign(s, {
     marketSettingsPolicy: w.market.settings.policy, marketSettingsAddress: w.market.settings.address,
-    market: w.market.hash, poolAddress: w.market.poolAddress, loanAddress: w.market.loanAddress,
+    market: w.market.hash, poolAddress: w.market.poolAddress, shareUnit: w.market.shareUnit, loanAddress: w.market.loanAddress,
   });
   return s;
 }
 
 // -------------------------------------------------------------------- types
 
-export type IssuerAttestation = { holders: Credential[]; priceNum: bigint; priceDen: bigint; valuationRef: string; priceValidUntil: number };
-export type MarketSettings = { maxLtvBps: bigint; feeBps: bigint; liquidationDiscountBps: bigint; graceMs: bigint; maxTermMs: bigint; liquidators: string[] };
-export type PoolDatum = { owner: Credential; repayTo: string; rateBpsYear: bigint; maxTermMs: bigint };
-export type LoanDatum = {
-  id: string; borrower: string; borrowerOwner: Credential; lender: string;
-  principalLeft: bigint; interestLeft: bigint; due: number; collateralQty: bigint;
-  feeBps: bigint; lovelace: bigint; callDeadline: number | null;
-};
+export type { MarketSettings, PoolDatum };
+export type IssuerKyc = { holders: Credential[] };
+export type LoanDatum = { id: string; borrower: string; owner: Credential; debtNorm: bigint; collateralQty: bigint; lovelace: bigint };
 export type Settings<T> = { utxo: UTxO; current: T; next: T | null; nextApply: number | null };
+/** The feed's datum in Charli3's format: price times the market's scale, POSIX ms. */
+export type Price = { price: bigint; created: number; expiry: number };
 
 // ------------------------------------------------------------------ encoders
 
-const opt = (v: Data | null) => (v === null ? mConStr1([]) : mConStr0([v]));
-
-export const attestationToData = (a: IssuerAttestation): Data =>
-  mConStr0([a.holders.map(credentialToData), a.priceNum, a.priceDen, a.valuationRef, a.priceValidUntil]);
+export const kycToData = (k: IssuerKyc): Data => mConStr0([k.holders.map(credentialToData)]);
 export const marketSettingsToData = (m: MarketSettings): Data =>
-  mConStr0([m.maxLtvBps, m.feeBps, m.liquidationDiscountBps, m.graceMs, m.maxTermMs, m.liquidators]);
+  mConStr0([m.rateBpsYear, m.feeBps, m.maxLtvBps, m.liquidationThresholdBps, m.liquidationDiscountBps, m.oraclePolicy, m.oracleName, m.oracleScale, m.oracleMaxAgeMs]);
 export const poolDatumToData = (p: PoolDatum): Data =>
-  mConStr0([credentialToData(p.owner), addressToData(p.repayTo), p.rateBpsYear, p.maxTermMs]);
+  mConStr0([p.totalShares, p.borrowedNorm, p.index, p.lastAccrual, p.reserve, p.rateBpsYear, p.feeBps]);
 export const loanDatumToData = (l: LoanDatum): Data =>
-  mConStr0([
-    l.id, addressToData(l.borrower), credentialToData(l.borrowerOwner), addressToData(l.lender),
-    l.principalLeft, l.interestLeft, l.due, l.collateralQty, l.feeBps, l.lovelace, opt(l.callDeadline),
-  ]);
+  mConStr0([l.id, addressToData(l.borrower), credentialToData(l.owner), l.debtNorm, l.collateralQty, l.lovelace]);
+/** Charli3: 121([_ 123([_ {_ 0: price, 1: created, 2: expiry }])]) */
+export const priceToData = (p: Price): Data =>
+  mConStr0([{ alternative: 2, fields: [new Map<Data, Data>([[0, p.price], [1, p.created], [2, p.expiry]])] } as Data]);
 
+const con = (alternative: number, fields: Data[]) => ({ alternative, fields }) as Data;
 export const action = {
-  open: (poolOutIx: number) => mConStr0([poolOutIx]),
-  manage: (poolOutIx: number | null) => mConStr1([opt(poolOutIx)]),
-  borrow: (amount: bigint, termMs: bigint, poolOutIx: number, loanOutIx: number) => ({ alternative: 2, fields: [amount, termMs, poolOutIx, loanOutIx] }) as Data,
-  pay: (amount: bigint, nextOutIx: number, lenderOutIx: number, treasuryOutIx: number) => ({ alternative: 3, fields: [amount, nextOutIx, lenderOutIx, treasuryOutIx] }) as Data,
-  addCollateral: (loanOutIx: number) => ({ alternative: 4, fields: [loanOutIx] }) as Data,
-  call: (loanOutIx: number) => ({ alternative: 5, fields: [loanOutIx] }) as Data,
-  liquidate: (lenderOutIx: number, treasuryOutIx: number, borrowerOutIx: number) => ({ alternative: 6, fields: [lenderOutIx, treasuryOutIx, borrowerOutIx] }) as Data,
+  create: (poolOutIx: number) => con(0, [poolOutIx]),
+  deposit: (amount: bigint, poolOutIx: number) => con(1, [amount, poolOutIx]),
+  withdraw: (shares: bigint, poolOutIx: number) => con(2, [shares, poolOutIx]),
+  borrow: (amount: bigint, poolOutIx: number, loanOutIx: number) => con(3, [amount, poolOutIx, loanOutIx]),
+  repay: (amount: bigint, poolOutIx: number, loanOutIx: number) => con(4, [amount, poolOutIx, loanOutIx]),
+  addCollateral: (loanOutIx: number) => con(5, [loanOutIx]),
+  withdrawCollateral: (qty: bigint, loanOutIx: number) => con(6, [qty, loanOutIx]),
+  liquidate: (poolOutIx: number, borrowerOutIx: number) => con(7, [poolOutIx, borrowerOutIx]),
+  sync: (poolOutIx: number) => con(8, [poolOutIx]),
+  collect: (amount: bigint, poolOutIx: number, treasuryOutIx: number) => con(9, [amount, poolOutIx, treasuryOutIx]),
 };
 
 // ------------------------------------------------------------------ decoders
@@ -220,25 +235,28 @@ const optOf = <T>(j: J, f: (x: J) => T): T | null => (conOf(j) === 0 ? f(fieldsO
 
 export const datumOf = (u: UTxO): J => (u.output.plutusData ? deserializeDatum(u.output.plutusData) : undefined);
 
-export function attestationFromJson(j: J): IssuerAttestation {
-  const [h, n, d, v, until] = fieldsOf(j);
-  return { holders: h.list.map(credOf), priceNum: int(n), priceDen: int(d), valuationRef: bytes(v), priceValidUntil: Number(int(until)) };
-}
+export const kycFromJson = (j: J): IssuerKyc => ({ holders: fieldsOf(j)[0].list.map(credOf) });
 export function marketSettingsFromJson(j: J): MarketSettings {
-  const [ltv, fee, disc, grace, term, liq] = fieldsOf(j);
-  return { maxLtvBps: int(ltv), feeBps: int(fee), liquidationDiscountBps: int(disc), graceMs: int(grace), maxTermMs: int(term), liquidators: liq.list.map(bytes) };
+  const f = fieldsOf(j);
+  return {
+    rateBpsYear: int(f[0]), feeBps: int(f[1]), maxLtvBps: int(f[2]), liquidationThresholdBps: int(f[3]), liquidationDiscountBps: int(f[4]),
+    oraclePolicy: bytes(f[5]), oracleName: bytes(f[6]), oracleScale: int(f[7]), oracleMaxAgeMs: int(f[8]),
+  };
 }
-export function poolDatumFromJson(j: J, networkId: 0 | 1): PoolDatum {
-  const [o, r, rate, term] = fieldsOf(j);
-  return { owner: credOf(o), repayTo: serializeAddressObj(r, networkId), rateBpsYear: int(rate), maxTermMs: int(term) };
+export function poolDatumFromJson(j: J): PoolDatum {
+  const [s, b, i, t, r, rate, fee] = fieldsOf(j).map(int);
+  return { totalShares: s!, borrowedNorm: b!, index: i!, lastAccrual: t!, reserve: r!, rateBpsYear: rate!, feeBps: fee! };
 }
 export function loanDatumFromJson(j: J, networkId: 0 | 1): LoanDatum {
   const f = fieldsOf(j);
-  return {
-    id: bytes(f[0]), borrower: serializeAddressObj(f[1], networkId), borrowerOwner: credOf(f[2]), lender: serializeAddressObj(f[3], networkId),
-    principalLeft: int(f[4]), interestLeft: int(f[5]), due: Number(int(f[6])), collateralQty: int(f[7]),
-    feeBps: int(f[8]), lovelace: int(f[9]), callDeadline: optOf(f[10], (x) => Number(int(x))),
-  };
+  return { id: bytes(f[0]), borrower: serializeAddressObj(f[1], networkId), owner: credOf(f[2]), debtNorm: int(f[3]), collateralQty: int(f[4]), lovelace: int(f[5]) };
+}
+export function priceFromJson(j: J): Price {
+  const generic = fieldsOf(j)[0];
+  if (conOf(generic) !== 2) throw new Error("The feed's datum is not GenericData");
+  const map: { k: J; v: J }[] = fieldsOf(generic)[0].map;
+  const get = (k: number) => { const e = map.find((x) => Number(int(x.k)) === k); if (!e) throw new Error(`The feed has no key ${k}`); return int(e.v); };
+  return { price: get(0), created: Number(get(1)), expiry: Number(get(2)) };
 }
 function settingsFromJson<T>(u: UTxO, f: (j: J) => T): Settings<T> {
   const [cur, next, at] = fieldsOf(datumOf(u));
@@ -256,7 +274,6 @@ export const parseRef = (s: string): OutRef => {
 };
 export const qtyOf = (u: UTxO, unit: string) => BigInt(u.output.amount.find((a) => a.unit === unit)?.quantity ?? 0);
 export const lovelaceOf = (u: UTxO) => qtyOf(u, "lovelace");
-const cmpRef = (a: OutRef, b: OutRef) => (a.txHash === b.txHash ? a.outputIndex - b.outputIndex : a.txHash < b.txHash ? -1 : 1);
 const SENTINEL = "ff".repeat(30);
 
 /** Payment key hash and change address of a wallet. */
@@ -266,11 +283,11 @@ export async function walletKey(wallet: { getChangeAddress(): Promise<string> })
 }
 
 type Ctx = { referenceInput: (u: UTxO) => number; output: (l: string) => number };
-const w0 = (s: PlutusScript | { reference: UTxO }, data: Data | ((tx: Ctx) => Data), label?: string) =>
+type Redeemer = Data | ((tx: Ctx) => Data);
+const w0 = (s: PlutusScript | { reference: UTxO }, data: Redeemer, label?: string) =>
   withdrawal.plutus({ script: s as never, redeemer: { data: data as never }, amount: 0n, label });
 
-const POOL_LOVELACE = 2_500_000n;
-const LOAN_LOVELACE = 3_500_000n;
+const LOAN_LOVELACE = 3_000_000n;
 const PAYOUT_LOVELACE = 1_500_000n;
 const WINDOW_MS = 300_000; // validity window, under the validator's 10 minutes
 const LAG_MS = 60_000; // lower bound behind the wall clock, for a node that lags
@@ -281,6 +298,13 @@ export type Wallet = {
   getUtxos(): Promise<UTxO[]>;
   signTx(tx: string, partialSign?: boolean): Promise<string>;
 };
+
+/** The pool as the screens and the builders read it. */
+export type Pool = { utxo: UTxO; datum: PoolDatum; cash: bigint };
+export type Loan = { ref: string; utxo: UTxO; datum: LoanDatum };
+
+/** A market read at `now`, every derived number from quote.ts. */
+export type MarketView = Awaited<ReturnType<Stocky["marketView"]>>;
 
 // ------------------------------------------------------------------- market
 
@@ -307,49 +331,62 @@ export class Stocky {
     if (!u) throw new Error(`No UTxO with ${unit.slice(0, 16)}… at ${address.slice(0, 24)}…`);
     return u;
   }
-  async readIssuer(): Promise<Settings<IssuerAttestation>> {
+  async readIssuer(): Promise<Settings<IssuerKyc>> {
     const s = this.issuer.settings;
-    return settingsFromJson(await this.utxoWith(s.address, s.unit), attestationFromJson);
+    return settingsFromJson(await this.utxoWith(s.address, s.unit), kycFromJson);
   }
   async readMarket(): Promise<Settings<MarketSettings>> {
     const s = this.market.settings;
     return settingsFromJson(await this.utxoWith(s.address, s.unit), marketSettingsFromJson);
   }
-  async listPools() {
-    const m = this.market;
-    const us = await this.provider.fetchAddressUTxOs(m.poolAddress);
-    return us.flatMap((u) => {
-      const nft = u.output.amount.find((a) => a.unit.startsWith(m.hash) && a.unit !== m.hash);
-      if (!nft || !u.output.plutusData) return [];
-      return [{ ref: refKey(refOf(u)), utxo: u, id: nft.unit.slice(56), cash: qtyOf(u, this.w.usdrf.unit), datum: poolDatumFromJson(datumOf(u), this.w.networkId) }];
-    });
+  /** The feed the settings name: the mock at its known address, any other by its NFT. */
+  async readPrice(s: MarketSettings): Promise<{ utxo: UTxO } & Price> {
+    const unit = s.oraclePolicy + s.oracleName;
+    const address = this.w.oracle?.unit === unit ? this.w.oracle.address : (await this.provider.fetchAssetAddresses(unit))[0]?.address;
+    if (!address) throw new Error(`No feed holds ${unit.slice(0, 16)}…`);
+    const utxo = await this.utxoWith(address, unit);
+    return { utxo, ...priceFromJson(datumOf(utxo)) };
   }
-  async listLoans() {
+  async readPool(): Promise<Pool> {
+    const m = this.market;
+    const utxo = await this.utxoWith(m.poolAddress, m.poolUnit);
+    return { utxo, datum: poolDatumFromJson(datumOf(utxo)), cash: qtyOf(utxo, this.w.usdrf.unit) };
+  }
+  async listLoans(): Promise<Loan[]> {
     const m = this.market;
     const us = await this.provider.fetchAddressUTxOs(m.loanAddress);
     return us.flatMap((u) => {
       if (!u.output.amount.some((a) => a.unit.startsWith(m.hash)) || !u.output.plutusData) return [];
-      const datum = loanDatumFromJson(datumOf(u), this.w.networkId);
-      return [{ ref: refKey(refOf(u)), utxo: u, datum, debt: datum.principalLeft + datum.interestLeft }];
+      return [{ ref: refKey(refOf(u)), utxo: u, datum: loanDatumFromJson(datumOf(u), this.w.networkId) }];
     });
   }
-  /** Loans with what the screen and the checks need, at `now`. */
-  async loansWithState(now = Date.now()) {
-    const [loans, issuer, settings] = await Promise.all([this.listLoans(), this.readIssuer(), this.readMarket()]);
-    const a = issuer.current, s = settings.current;
-    return loans.map((l) => {
-      const healthy = q.isHealthy(l.debt, l.datum.collateralQty, a.priceNum, a.priceDen, s.maxLtvBps);
-      const overdue = now > l.datum.due;
-      const deadlinePassed = l.datum.callDeadline !== null && now > l.datum.callDeadline;
-      const sale = q.saleAmount(l.datum.collateralQty, a.priceNum, a.priceDen, s.liquidationDiscountBps);
-      const split = q.splitLiquidation(sale, l.datum.principalLeft, l.datum.interestLeft);
-      return {
-        ...l, healthy, overdue,
-        callable: !healthy && l.datum.callDeadline === null && now <= a.priceValidUntil,
-        liquidatable: overdue || (deadlinePassed && !healthy),
-        liquidation: { sale, ...split, fee: q.fee(split.interestPart, l.datum.feeBps) },
-      };
-    });
+  /** Settings, price, the pool accrued to `now` and every loan with its debt and risk. */
+  async marketView(now = Date.now()) {
+    const [settings, pool, loans] = await Promise.all([this.readMarket(), this.readPool(), this.listLoans()]);
+    const s = settings.current;
+    const feed = await this.readPrice(s).catch(() => null);
+    const price = feed?.price ?? 0n;
+    const fresh = feed !== null && now <= feed.expiry && BigInt(now - feed.created) <= s.oracleMaxAgeMs;
+    const p = q.accrue(pool.datum, BigInt(now));
+    return {
+      now, settings, feed, price, fresh, pool: { ...pool, accrued: p },
+      shareValue: q.shareValue(p, pool.cash),
+      utilizationBps: q.utilizationBps(p, pool.cash),
+      supplyRateBps: q.supplyRateBps(p, pool.cash),
+      loans: loans.map((l) => {
+        const debt = q.debtOf(l.datum.debtNorm, p.index);
+        const { toPool, surplus, shortfall } = q.splitLiquidation(q.sale(l.datum.collateralQty, price, s), debt);
+        return {
+          ...l, debt,
+          value: q.valueOf(l.datum.collateralQty, price, s),
+          ltvBps: q.ltvBps(debt, l.datum.collateralQty, price, s),
+          liquidationPrice: q.liquidationPrice(debt, l.datum.collateralQty, s),
+          liquidatable: price > 0n && q.liquidatable(debt, l.datum.collateralQty, price, s),
+          freeCollateral: q.maxWithdrawCollateral(debt, l.datum.collateralQty, price, s),
+          liquidation: { sale: toPool + surplus, toPool, surplus, shortfall },
+        };
+      }),
+    };
   }
   async fetchRef(ref: OutRef): Promise<UTxO> {
     const u = (await this.provider.fetchUTxOs(ref.txHash, ref.outputIndex)).find((x) => x.input.outputIndex === ref.outputIndex);
@@ -377,16 +414,16 @@ export class Stocky {
 
   // --------------------------------------------------------- plumbing
 
-  private async payer() {
+  async payer() {
     const utxos = await this.wallet.getUtxos();
     const { address, keyHash } = await walletKey(this.wallet);
     return { address, keyHash, utxos };
   }
-  /** Validity bounds at slot starts: `upper` is exactly what the validator reads. */
+  /** Validity bounds at slot starts: exactly what the validator reads. */
   bounds(now = Date.now()) {
     return { lower: slotStart(this.builder, now - LAG_MS), upper: slotStart(this.builder, now + WINDOW_MS - LAG_MS) };
   }
-  private marketScript(): PlutusScript | { reference: UTxO } {
+  marketScript(): PlutusScript | { reference: UTxO } {
     return (this.refUtxo ? { reference: this.refUtxo } : this.market.script) as never;
   }
   private refUtxo?: UTxO;
@@ -406,7 +443,7 @@ export class Stocky {
   }
 
   /** The withdrawals, PLB spends and proofs every collateral move needs. */
-  private async cip113Parts(plbInputs: UTxO[], marketRedeemer: Data | ((tx: Ctx) => Data) | null, extraPolicies: string[] = []) {
+  private async cip113Parts(plbInputs: UTxO[], marketRedeemer: Redeemer | null, extraPolicies: string[] = []) {
     const c = this.w.core, iss = this.issuer;
     const [{ params }, nodes, issuerSettings] = await Promise.all([this.coreRefs(), this.registryNodes(), this.utxoWith(iss.settings.address, iss.settings.unit)]);
     const policies = new Set<string>(extraPolicies);
@@ -434,228 +471,224 @@ export class Stocky {
       ...refNodes.map((u) => referenceInput({ utxo: u })),
     ];
   }
-  private async settingsRefs() {
-    const [m, i] = await Promise.all([this.readMarket(), this.readIssuer()]);
-    return { market: m, issuer: i, parts: [referenceInput({ utxo: m.utxo }), referenceInput({ utxo: i.utxo })] };
+  /** Spends the pool and sends it on with `delta` USDrf and `datum`. */
+  private poolParts(pool: Pool, delta: bigint, datum: PoolDatum) {
+    const usd = this.w.usdrf.unit;
+    const value: Record<string, bigint> = {};
+    for (const a of pool.utxo.output.amount) value[a.unit] = BigInt(a.quantity);
+    value[usd] = (value[usd] ?? 0n) + delta;
+    if (value[usd] === 0n) delete value[usd];
+    if ((value[usd] ?? 0n) < 0n) throw new Error("The pool does not hold that much USDrf");
+    return [
+      spend.plutus({ utxo: pool.utxo, script: this.marketScript() as never, datum: "inline", redeemer: { data: unitData } }),
+      output({ label: "pool", address: pool.utxo.output.address, value, datum: { type: "inline", data: poolDatumToData(datum) } }),
+    ];
   }
-  private payout(label: string, address: string, stable: bigint, id: string, lovelace = PAYOUT_LOVELACE) {
-    return output({ label, address, value: { lovelace, ...(stable > 0n ? { [this.w.usdrf.unit]: stable } : {}) }, datum: { type: "inline", data: id } });
+  private mintMarket(assets: Record<string, bigint>) {
+    return mint.plutus({ script: this.marketScript() as never, redeemer: { data: unitData }, assets });
+  }
+  /** Market settings and a fresh price as reference inputs, or why not. */
+  private async priced(upper: number) {
+    const settings = await this.readMarket();
+    const s = settings.current;
+    const feed = await this.readPrice(s);
+    if (upper > feed.expiry || BigInt(upper - feed.created) > s.oracleMaxAgeMs) throw new Error("The price feed is stale: publish a new price first");
+    return { s, price: feed.price, parts: [referenceInput({ utxo: settings.utxo }), referenceInput({ utxo: feed.utxo })] };
   }
   private loanOut(d: LoanDatum, label = "loan") {
     const m = this.market;
     return output({ label, address: m.loanAddress, value: { lovelace: d.lovelace, [this.issuer.unit]: d.collateralQty, [m.hash + d.id]: 1n }, datum: { type: "inline", data: loanDatumToData(d) } });
   }
-
-  // ------------------------------------------------------------- pools
-
-  /** Opens a pool owned by the wallet's key. Its id is the first input of the transaction. */
-  async openPool(amount: bigint, rateBpsYear: bigint, maxTermMs: bigint, repayTo?: string): Promise<BuiltTx> {
-    await this.loadRef();
-    const p = await this.payer();
-    const m = this.market;
-    const seed = [...p.utxos].sort((a, b) => cmpRef(refOf(a), refOf(b)))[0];
-    if (!seed) throw new Error("The wallet has no UTxOs");
-    const id = nftNameFromRef(seed.input);
-    const datum: PoolDatum = { owner: key(p.keyHash), repayTo: repayTo ?? p.address, rateBpsYear, maxTermMs };
-    return this.build("open-pool", [
-      spend.pubKey({ utxo: seed }),
-      mint.plutus({ script: this.marketScript() as never, redeemer: { data: unitData }, assets: { [id]: 1n } }),
-      w0(this.marketScript(), (tx: Ctx) => action.open(tx.output("pool"))),
-      output({ label: "pool", address: m.poolAddress, value: { lovelace: POOL_LOVELACE, [m.hash + id]: 1n, [this.w.usdrf.unit]: amount }, datum: { type: "inline", data: poolDatumToData(datum) } }),
-    ], (u) => cmpRef(u, refOf(seed)) >= 0);
+  private async loan(loanRef: OutRef): Promise<Loan> {
+    const utxo = await this.fetchRef(loanRef);
+    return { ref: refKey(loanRef), utxo, datum: loanDatumFromJson(datumOf(utxo), this.w.networkId) };
+  }
+  /** The wallet's collateral UTxOs that cover `qty`, largest first, and the change. */
+  private async pickCollateral(keyHash: string, qty: bigint) {
+    const held = await this.collateralOf(key(keyHash));
+    const unit = this.issuer.unit;
+    const picked: UTxO[] = [];
+    let got = 0n;
+    for (const u of [...held.utxos].sort((a, b) => Number(qtyOf(b, unit) - qtyOf(a, unit)))) {
+      if (got >= qty) break;
+      picked.push(u); got += qtyOf(u, unit);
+    }
+    if (got < qty) throw new Error(`The wallet holds ${held.qty} of the collateral at the PLB, ${qty} needed`);
+    const change = got - qty;
+    return { picked, change: change > 0n ? [output({ address: this.w.plbAddress(key(keyHash)), value: { lovelace: PAYOUT_LOVELACE, [unit]: change } })] : [] };
   }
 
-  /** Sets a pool's USDrf to `change.amount` and any datum field. Owner only. */
-  async managePool(poolRef: OutRef, change: Partial<PoolDatum> & { amount?: bigint }): Promise<BuiltTx> {
+  // --------------------------------------------------------- providers
+
+  /** Deposits `amount` USDrf for shares, sent to the wallet. */
+  async deposit(amount: bigint): Promise<BuiltTx> {
     await this.loadRef();
-    const pool = await this.fetchRef(poolRef);
-    const m = this.market;
-    const old = poolDatumFromJson(datumOf(pool), this.w.networkId);
-    const nft = pool.output.amount.find((a) => a.unit.startsWith(m.hash))!.unit;
-    const { amount, ...fields } = change;
-    const datum = { ...old, ...fields };
-    return this.build("manage-pool", [
-      spend.plutus({ utxo: pool, script: this.marketScript() as never, datum: "inline", redeemer: { data: unitData } }),
-      w0(this.marketScript(), (tx: Ctx) => action.manage(tx.output("pool"))),
-      guard.pubKey({ keyHash: old.owner.hash }),
-      output({ label: "pool", address: pool.output.address, value: { lovelace: lovelaceOf(pool), [nft]: 1n, ...((amount ?? qtyOf(pool, this.w.usdrf.unit)) > 0n ? { [this.w.usdrf.unit]: amount ?? qtyOf(pool, this.w.usdrf.unit) } : {}) }, datum: { type: "inline", data: poolDatumToData(datum) } }),
+    const [pool, p] = await Promise.all([this.readPool(), this.payer()]);
+    const { lower, upper } = this.bounds();
+    const a = q.accrue(pool.datum, BigInt(lower));
+    const shares = q.sharesFor(amount, a, pool.cash);
+    if (amount <= 0n || shares <= 0n) throw new Error("The deposit is too small to buy a share");
+    return this.build("deposit", [
+      ...this.poolParts(pool, amount, { ...a, totalShares: a.totalShares + shares }),
+      this.mintMarket({ [SHARE_NAME]: shares }),
+      w0(this.marketScript(), (tx: Ctx) => action.deposit(amount, tx.output("pool"))),
+      output({ address: p.address, value: { lovelace: PAYOUT_LOVELACE, [this.market.shareUnit]: shares } }),
+      validity({ from: lower, until: upper }),
     ]);
   }
 
-  async closePool(poolRef: OutRef): Promise<BuiltTx> {
+  /** Burns `shares` for their USDrf, sent to the wallet. */
+  async withdraw(shares: bigint): Promise<BuiltTx> {
     await this.loadRef();
-    const pool = await this.fetchRef(poolRef);
-    const m = this.market;
-    const old = poolDatumFromJson(datumOf(pool), this.w.networkId);
-    const nft = pool.output.amount.find((a) => a.unit.startsWith(m.hash))!.unit;
-    return this.build("close-pool", [
-      spend.plutus({ utxo: pool, script: this.marketScript() as never, datum: "inline", redeemer: { data: unitData } }),
-      w0(this.marketScript(), action.manage(null)),
-      mint.plutus({ script: this.marketScript() as never, redeemer: { data: unitData }, assets: { [nft.slice(56)]: -1n } }),
-      guard.pubKey({ keyHash: old.owner.hash }),
+    const [pool, p] = await Promise.all([this.readPool(), this.payer()]);
+    const { lower, upper } = this.bounds();
+    const a = q.accrue(pool.datum, BigInt(lower));
+    const paid = q.withdrawalFor(shares, a, pool.cash);
+    if (shares <= 0n || paid <= 0n) throw new Error("Burn at least one share's worth");
+    if (paid > pool.cash) throw new Error(`The pool holds ${pool.cash} in cash; withdraw fewer shares or wait for repayments`);
+    return this.build("withdraw", [
+      ...this.poolParts(pool, -paid, { ...a, totalShares: a.totalShares - shares }),
+      this.mintMarket({ [SHARE_NAME]: -shares }),
+      w0(this.marketScript(), (tx: Ctx) => action.withdraw(shares, tx.output("pool"))),
+      output({ address: p.address, value: { lovelace: PAYOUT_LOVELACE, [this.w.usdrf.unit]: paid } }),
+      validity({ from: lower, until: upper }),
     ]);
   }
 
   // ------------------------------------------------------------- loans
 
-  /** Why a borrow would fail, or null. Same rules as the validator. */
-  async borrowProblem(poolRef: OutRef, collateralQty: bigint, amount: bigint, termMs: bigint, now = Date.now()) {
-    const [pool, { market, issuer }] = await Promise.all([this.fetchRef(poolRef), this.settingsRefs()]);
-    const pd = poolDatumFromJson(datumOf(pool), this.w.networkId);
-    const a = issuer.current, s = market.current;
-    const { upper } = this.bounds(now);
-    if (upper > a.priceValidUntil) return "The issuer's price is stale";
-    if (amount <= 0n) return "The amount must be above zero";
-    if (amount > qtyOf(pool, this.w.usdrf.unit)) return "The pool does not hold that much USDrf";
-    if (termMs <= 0n || termMs > pd.maxTermMs || termMs > s.maxTermMs) return "The term is longer than the pool or the market allow";
-    const debt = amount + q.interest(amount, pd.rateBpsYear, termMs);
-    if (!q.isHealthy(debt, collateralQty, a.priceNum, a.priceDen, s.maxLtvBps)) return "The debt would be above the limit for this collateral";
-    return null;
-  }
-
-  async borrow(poolRef: OutRef, collateralQty: bigint, amount: bigint, termMs: bigint): Promise<BuiltTx> {
-    const problem = await this.borrowProblem(poolRef, collateralQty, amount, termMs);
-    if (problem) throw new Error(problem);
+  /** Locks `collateralQty` of the wallet's collateral and borrows `amount`. */
+  async borrow(collateralQty: bigint, amount: bigint): Promise<BuiltTx> {
     await this.loadRef();
-    const p = await this.payer();
-    const m = this.market, iss = this.issuer;
-    const [pool, refs, held] = await Promise.all([this.fetchRef(poolRef), this.settingsRefs(), this.collateralOf(key(p.keyHash))]);
-    const pd = poolDatumFromJson(datumOf(pool), this.w.networkId);
-    // Smallest set of the borrower's collateral UTxOs that covers the amount; the rest goes back.
-    const picked: UTxO[] = [];
-    let got = 0n;
-    for (const u of [...held.utxos].sort((a, b) => Number(qtyOf(b, iss.unit) - qtyOf(a, iss.unit)))) {
-      if (got >= collateralQty) break;
-      picked.push(u); got += qtyOf(u, iss.unit);
-    }
-    if (got < collateralQty) throw new Error(`The wallet holds ${held.qty} of the collateral at the PLB, ${collateralQty} needed`);
+    const [pool, p] = await Promise.all([this.readPool(), this.payer()]);
     const { lower, upper } = this.bounds();
-    const id = nftNameFromRef(pool.input);
-    const datum: LoanDatum = {
-      id, borrower: p.address, borrowerOwner: key(p.keyHash), lender: pd.repayTo,
-      principalLeft: amount, interestLeft: q.interest(amount, pd.rateBpsYear, termMs), due: upper + Number(termMs),
-      collateralQty, feeBps: refs.market.current.feeBps, lovelace: LOAN_LOVELACE, callDeadline: null,
-    };
-    const change = got - collateralQty;
+    const { s, price, parts } = await this.priced(upper);
+    const a = q.sync(q.accrue(pool.datum, BigInt(lower)), s);
+    const problem = q.borrowProblem(amount, collateralQty, price, s, a, pool.cash);
+    if (problem) throw new Error(problem);
+    const norm = q.normOfBorrow(amount, a.index);
+    const { picked, change } = await this.pickCollateral(p.keyHash, collateralQty);
+    const id = nftNameFromRef(pool.utxo.input);
+    const loan: LoanDatum = { id, borrower: p.address, owner: key(p.keyHash), debtNorm: norm, collateralQty, lovelace: LOAN_LOVELACE };
     return this.build("borrow", [
       guard.pubKey({ keyHash: p.keyHash }),
-      spend.plutus({ utxo: pool, script: this.marketScript() as never, datum: "inline", redeemer: { data: unitData } }),
-      ...(await this.cip113Parts(picked, (tx: Ctx) => action.borrow(amount, termMs, tx.output("pool"), tx.output("loan")))),
-      mint.plutus({ script: this.marketScript() as never, redeemer: { data: unitData }, assets: { [id]: 1n } }),
-      output({ label: "pool", address: pool.output.address, value: Object.fromEntries(pool.output.amount.map((a) => [a.unit, BigInt(a.quantity) - (a.unit === this.w.usdrf.unit ? amount : 0n)]).filter(([, v]) => (v as bigint) > 0n)), datum: { type: "inline", data: poolDatumToData(pd) } }),
-      this.loanOut(datum),
+      ...this.poolParts(pool, -amount, { ...a, borrowedNorm: a.borrowedNorm + norm }),
+      ...(await this.cip113Parts(picked, (tx: Ctx) => action.borrow(amount, tx.output("pool"), tx.output("loan")))),
+      this.mintMarket({ [id]: 1n }),
+      this.loanOut(loan),
       output({ address: p.address, value: { lovelace: PAYOUT_LOVELACE, [this.w.usdrf.unit]: amount } }),
-      ...(change > 0n ? [output({ address: this.w.plbAddress(key(p.keyHash)), value: { lovelace: 1_500_000n, [iss.unit]: change } })] : []),
-      ...refs.parts,
+      ...change,
+      ...parts,
       validity({ from: lower, until: upper }),
     ]);
   }
 
-  private async loan(loanRef: OutRef) {
-    const utxo = await this.fetchRef(loanRef);
-    return { utxo, datum: loanDatumFromJson(datumOf(utxo), this.w.networkId) };
-  }
-
-  /** Pays `amount` of the debt, interest first. The whole debt closes the loan and returns the collateral. */
-  async pay(loanRef: OutRef, amount: bigint): Promise<BuiltTx> {
+  /** Repays `amount`, or the whole debt with "all", which returns the collateral. */
+  async repay(loanRef: OutRef, amount: bigint | "all"): Promise<BuiltTx> {
     await this.loadRef();
-    const { utxo, datum: l } = await this.loan(loanRef);
-    const debt = l.principalLeft + l.interestLeft;
-    if (amount <= 0n || amount > debt) throw new Error(`Pay between 1 and ${debt}`);
-    const [ip, pp] = q.splitPayment(amount, l.interestLeft);
-    const fee = q.fee(ip, l.feeBps);
-    const m = this.market;
-    const full = amount === debt;
-    // A partial payment that makes a called loan healthy again clears the call.
-    let next: LoanDatum = { ...l, principalLeft: l.principalLeft - pp, interestLeft: l.interestLeft - ip };
-    let refs: Awaited<ReturnType<Stocky["settingsRefs"]>> | null = null;
-    if (!full && l.callDeadline !== null) {
-      refs = await this.settingsRefs();
-      const a = refs.issuer.current;
-      if (q.isHealthy(next.principalLeft + next.interestLeft, next.collateralQty, a.priceNum, a.priceDen, refs.market.current.maxLtvBps)) next = { ...next, callDeadline: null };
-    }
-    const clears = next.callDeadline !== l.callDeadline;
+    const [pool, l] = await Promise.all([this.readPool(), this.loan(loanRef)]);
     const { lower, upper } = this.bounds();
-    return this.build(full ? "pay-all" : "pay", [
-      ...(await this.cip113Parts([utxo], (tx: Ctx) => action.pay(amount, tx.output("next"), tx.output("lender"), fee > 0n ? tx.output("treasury") : 0), [m.hash])),
+    const a = q.accrue(pool.datum, BigInt(lower));
+    const debt = q.debtOf(l.datum.debtNorm, a.index);
+    const pay = amount === "all" ? debt : amount;
+    if (pay <= 0n || pay > debt) throw new Error(`Repay between 1 and ${debt}`);
+    const full = pay === debt;
+    const reduce = full ? l.datum.debtNorm : q.normOfRepay(pay, a.index);
+    if (reduce <= 0n) throw new Error("The payment is too small to reduce the debt");
+    return this.build(full ? "repay-all" : "repay", [
+      ...this.poolParts(pool, pay, { ...a, borrowedNorm: a.borrowedNorm - reduce }),
+      ...(await this.cip113Parts([l.utxo], (tx: Ctx) => action.repay(pay, tx.output("pool"), tx.output("loan")), [this.market.hash])),
       ...(full ? [
-        mint.plutus({ script: this.marketScript() as never, redeemer: { data: unitData }, assets: { [l.id]: -1n } }),
-        output({ label: "next", address: this.w.plbAddress(l.borrowerOwner), value: { lovelace: l.lovelace, [this.issuer.unit]: l.collateralQty }, datum: { type: "inline", data: l.id } }),
-      ] : [this.loanOut(next, "next")]),
-      this.payout("lender", l.lender, amount - fee, l.id),
-      ...(fee > 0n ? [this.payout("treasury", m.treasury, fee, l.id)] : []),
-      ...(clears && refs ? [...refs.parts, validity({ from: lower, until: upper })] : []),
+        this.mintMarket({ [l.datum.id]: -1n }),
+        output({ label: "loan", address: this.w.plbAddress(l.datum.owner), value: { lovelace: l.datum.lovelace, [this.issuer.unit]: l.datum.collateralQty }, datum: { type: "inline", data: l.datum.id } }),
+      ] : [this.loanOut({ ...l.datum, debtNorm: l.datum.debtNorm - reduce })]),
+      validity({ from: lower, until: upper }),
     ]);
   }
 
   async addCollateral(loanRef: OutRef, qty: bigint): Promise<BuiltTx> {
     await this.loadRef();
-    const p = await this.payer();
-    const { utxo, datum: l } = await this.loan(loanRef);
-    const held = await this.collateralOf(key(p.keyHash));
-    const iss = this.issuer;
-    const picked: UTxO[] = [];
-    let got = 0n;
-    for (const u of held.utxos) { if (got >= qty) break; picked.push(u); got += qtyOf(u, iss.unit); }
-    if (got < qty) throw new Error(`The wallet holds ${held.qty} of the collateral, ${qty} needed`);
-    let next: LoanDatum = { ...l, collateralQty: l.collateralQty + qty };
-    let refs: Awaited<ReturnType<Stocky["settingsRefs"]>> | null = null;
-    if (l.callDeadline !== null) {
-      refs = await this.settingsRefs();
-      const a = refs.issuer.current;
-      if (q.isHealthy(next.principalLeft + next.interestLeft, next.collateralQty, a.priceNum, a.priceDen, refs.market.current.maxLtvBps)) next = { ...next, callDeadline: null };
-    }
-    const { lower, upper } = this.bounds();
+    const [l, p] = await Promise.all([this.loan(loanRef), this.payer()]);
+    const { picked, change } = await this.pickCollateral(p.keyHash, qty);
     return this.build("add-collateral", [
       guard.pubKey({ keyHash: p.keyHash }),
-      ...(await this.cip113Parts([utxo, ...picked], (tx: Ctx) => action.addCollateral(tx.output("loan")), [this.market.hash])),
-      this.loanOut(next),
-      ...(got > qty ? [output({ address: this.w.plbAddress(key(p.keyHash)), value: { lovelace: 1_500_000n, [iss.unit]: got - qty } })] : []),
-      ...(refs && next.callDeadline !== l.callDeadline ? [...refs.parts, validity({ from: lower, until: upper })] : []),
+      ...(await this.cip113Parts([l.utxo, ...picked], (tx: Ctx) => action.addCollateral(tx.output("loan")), [this.market.hash])),
+      this.loanOut({ ...l.datum, collateralQty: l.datum.collateralQty + qty }),
+      ...change,
     ]);
   }
 
-  async call(loanRef: OutRef): Promise<BuiltTx> {
+  /** Takes `qty` of collateral back to the owner's PLB address; the loan must stay borrowable. */
+  async withdrawCollateral(loanRef: OutRef, qty: bigint): Promise<BuiltTx> {
     await this.loadRef();
-    const { utxo, datum: l } = await this.loan(loanRef);
-    const refs = await this.settingsRefs();
-    const a = refs.issuer.current, s = refs.market.current;
-    if (l.callDeadline !== null) throw new Error("The loan is already called");
-    if (q.isHealthy(l.principalLeft + l.interestLeft, l.collateralQty, a.priceNum, a.priceDen, s.maxLtvBps)) throw new Error("The loan is healthy: it cannot be called");
+    const [pool, l] = await Promise.all([this.readPool(), this.loan(loanRef)]);
     const { lower, upper } = this.bounds();
-    if (upper > a.priceValidUntil) throw new Error("The issuer's price is stale");
-    return this.build("call", [
-      ...(await this.cip113Parts([utxo], (tx: Ctx) => action.call(tx.output("loan")), [this.market.hash])),
-      this.loanOut({ ...l, callDeadline: upper + Number(s.graceMs) }),
-      ...refs.parts,
+    const { s, price, parts } = await this.priced(upper);
+    const debt = q.debtOf(l.datum.debtNorm, q.accrue(pool.datum, BigInt(lower)).index);
+    const free = q.maxWithdrawCollateral(debt, l.datum.collateralQty, price, s);
+    if (qty <= 0n || qty > free) throw new Error(`At most ${free} of the collateral can be withdrawn at this price`);
+    if (l.datum.owner.kind !== "key") throw new Error("A script-owned loan withdraws through its owner script");
+    return this.build("withdraw-collateral", [
+      guard.pubKey({ keyHash: l.datum.owner.hash }),
+      ...(await this.cip113Parts([l.utxo], (tx: Ctx) => action.withdrawCollateral(qty, tx.output("loan")), [this.market.hash])),
+      this.loanOut({ ...l.datum, collateralQty: l.datum.collateralQty - qty }),
+      output({ address: this.w.plbAddress(l.datum.owner), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: qty } }),
+      referenceInput({ utxo: pool.utxo }),
+      ...parts,
       validity({ from: lower, until: upper }),
     ]);
   }
 
-  /** The wallet buys the whole collateral at the discount; it must be in `liquidators` and an enabled holder. */
+  /** The wallet buys the whole collateral at the discount. It must be an enabled holder. */
   async liquidate(loanRef: OutRef): Promise<BuiltTx> {
     await this.loadRef();
-    const p = await this.payer();
-    const { utxo, datum: l } = await this.loan(loanRef);
-    const refs = await this.settingsRefs();
-    const a = refs.issuer.current, s = refs.market.current;
-    if (!s.liquidators.includes(p.keyHash)) throw new Error("The wallet is not in liquidators");
-    if (!a.holders.some((h) => h.hash === p.keyHash)) throw new Error("The wallet is not an enabled holder");
+    const [pool, l, p, kyc] = await Promise.all([this.readPool(), this.loan(loanRef), this.payer(), this.readIssuer()]);
+    if (!kyc.current.holders.some((h) => h.hash === p.keyHash)) throw new Error("The wallet is not an enabled holder: the collateral cannot land there");
     const { lower, upper } = this.bounds();
-    const healthy = q.isHealthy(l.principalLeft + l.interestLeft, l.collateralQty, a.priceNum, a.priceDen, s.maxLtvBps);
-    if (!(lower > l.due || (l.callDeadline !== null && lower > l.callDeadline && !healthy))) throw new Error("The loan is neither overdue nor past a call deadline while unhealthy");
-    const sale = q.saleAmount(l.collateralQty, a.priceNum, a.priceDen, s.liquidationDiscountBps);
-    const { toLender, interestPart, surplus } = q.splitLiquidation(sale, l.principalLeft, l.interestLeft);
-    const fee = q.fee(interestPart, l.feeBps);
+    const { s, price, parts } = await this.priced(upper);
+    const a = q.sync(q.accrue(pool.datum, BigInt(lower)), s);
+    const debt = q.debtOf(l.datum.debtNorm, a.index);
+    if (!q.liquidatable(debt, l.datum.collateralQty, price, s)) throw new Error("The loan is under the liquidation threshold");
+    const { toPool, surplus, shortfall } = q.splitLiquidation(q.sale(l.datum.collateralQty, price, s), debt);
     return this.build("liquidate", [
       guard.pubKey({ keyHash: p.keyHash }),
-      ...(await this.cip113Parts([utxo], (tx: Ctx) => action.liquidate(tx.output("lender"), fee > 0n ? tx.output("treasury") : 0, tx.output("borrower")), [this.market.hash])),
-      mint.plutus({ script: this.marketScript() as never, redeemer: { data: unitData }, assets: { [l.id]: -1n } }),
-      this.payout("lender", l.lender, toLender - fee, l.id),
-      ...(fee > 0n ? [this.payout("treasury", this.market.treasury, fee, l.id)] : []),
-      this.payout("borrower", l.borrower, surplus, l.id, l.lovelace),
-      output({ address: this.w.plbAddress(key(p.keyHash)), value: { lovelace: 1_500_000n, [this.issuer.unit]: l.collateralQty } }),
-      ...refs.parts,
+      ...this.poolParts(pool, toPool, { ...a, borrowedNorm: a.borrowedNorm - l.datum.debtNorm, reserve: q.absorb(a.reserve, shortfall) }),
+      ...(await this.cip113Parts([l.utxo], (tx: Ctx) => action.liquidate(tx.output("pool"), tx.output("borrower")), [this.market.hash])),
+      this.mintMarket({ [l.datum.id]: -1n }),
+      output({ label: "borrower", address: l.datum.borrower, value: { lovelace: l.datum.lovelace, ...(surplus > 0n ? { [this.w.usdrf.unit]: surplus } : {}) }, datum: { type: "inline", data: l.datum.id } }),
+      output({ address: this.w.plbAddress(key(p.keyHash)), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: l.datum.collateralQty } }),
+      ...parts,
+      validity({ from: lower, until: upper }),
+    ]);
+  }
+
+  // ----------------------------------------------------------- keepers
+
+  /** Accrues at the old rate, then moves the pool to the settings' rate and fee. */
+  async sync(): Promise<BuiltTx> {
+    await this.loadRef();
+    const [pool, settings] = await Promise.all([this.readPool(), this.readMarket()]);
+    const { lower, upper } = this.bounds();
+    return this.build("sync", [
+      ...this.poolParts(pool, 0n, q.sync(q.accrue(pool.datum, BigInt(lower)), settings.current)),
+      w0(this.marketScript(), (tx: Ctx) => action.sync(tx.output("pool"))),
+      referenceInput({ utxo: settings.utxo }),
+      validity({ from: lower, until: upper }),
+    ]);
+  }
+
+  /** Pays the reserve (or `amount` of it) to the treasury. */
+  async collect(amount?: bigint): Promise<BuiltTx> {
+    await this.loadRef();
+    const pool = await this.readPool();
+    const { lower, upper } = this.bounds();
+    const a = q.accrue(pool.datum, BigInt(lower));
+    const take = amount ?? (a.reserve < pool.cash ? a.reserve : pool.cash);
+    if (take <= 0n || take > a.reserve || take > pool.cash) throw new Error(`Collect between 1 and ${a.reserve < pool.cash ? a.reserve : pool.cash}`);
+    return this.build("collect", [
+      ...this.poolParts(pool, -take, { ...a, reserve: a.reserve - take }),
+      w0(this.marketScript(), (tx: Ctx) => action.collect(take, tx.output("pool"), tx.output("treasury"))),
+      output({ label: "treasury", address: this.market.treasury, value: { lovelace: PAYOUT_LOVELACE, [this.w.usdrf.unit]: take } }),
       validity({ from: lower, until: upper }),
     ]);
   }
@@ -665,17 +698,12 @@ export class Stocky {
   /** Moves the wallet's collateral to another owner's PLB address. Fails on-chain unless `to` is an enabled holder. */
   async transferCollateral(to: Credential, qty: bigint): Promise<BuiltTx> {
     const p = await this.payer();
-    const held = await this.collateralOf(key(p.keyHash));
-    const iss = this.issuer;
-    const picked: UTxO[] = [];
-    let got = 0n;
-    for (const u of held.utxos) { if (got >= qty) break; picked.push(u); got += qtyOf(u, iss.unit); }
-    if (got < qty) throw new Error(`The wallet holds ${held.qty} of the collateral, ${qty} needed`);
+    const { picked, change } = await this.pickCollateral(p.keyHash, qty);
     return this.build("transfer", [
       guard.pubKey({ keyHash: p.keyHash }),
       ...(await this.cip113Parts(picked, null)),
-      output({ address: this.w.plbAddress(to), value: { lovelace: 1_500_000n, [iss.unit]: qty } }),
-      ...(got > qty ? [output({ address: this.w.plbAddress(key(p.keyHash)), value: { lovelace: 1_500_000n, [iss.unit]: got - qty } })] : []),
+      output({ address: this.w.plbAddress(to), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: qty } }),
+      ...change,
     ]);
   }
 

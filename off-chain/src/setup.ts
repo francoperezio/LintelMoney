@@ -1,5 +1,6 @@
-// Setup transactions: the CIP-113 core, the issuer (settings, token registry
-// node, minting) and the market (settings, credential, reference script).
+// Setup transactions: the CIP-113 core, the issuer (KYC settings, token
+// registry node, minting), the mock price feed and the market (settings,
+// credential, reference script, the seeded pool).
 // Each returns the parts of one transaction; Stocky.build signs nothing.
 // Core deployment adapted from ContractsLibrary offchain/meshjs/e2e/src/cip113/deploy.ts
 // (commit 34747a1) and spike/core.ts, which ran it on preprod on 2026-12-10.
@@ -24,19 +25,26 @@ import { issuanceCborHexToData, multisigSignature, multisigToData, protocolParam
 import { issuanceMintCompiledCode } from "./cip113/blueprint.js";
 import { issuanceTemplate } from "./cip113/template.js";
 import {
-  attestationToData,
+  action,
   type Deployment,
+  FEED_NAME,
   hex,
-  type IssuerAttestation,
+  type IssuerKyc,
+  kycToData,
   lovelaceOf,
   marketSettingsToData,
   type MarketSettings,
   type OutRef,
+  POOL_NAME,
+  poolDatumToData,
+  type Price,
+  priceToData,
   refOf,
   type Stocky,
   unitData,
   walletKey,
 } from "./lending.js";
+import { RAY } from "./quote.js";
 
 const EMPTY_VKEY = { kind: "key" as const, hash: "" };
 const SENTINEL = "ff".repeat(30);
@@ -123,27 +131,62 @@ function propose(p: { script: PlutusScript; settingsUtxo: UTxO; datum: SettingsD
 
 // -------------------------------------------------------------------- issuer
 
-export async function launchIssuerParts(s: Stocky, attestation: IssuerAttestation): Promise<PartsInput> {
+export async function launchIssuerParts(s: Stocky, kyc: IssuerKyc): Promise<PartsInput> {
   const { settings, key } = s.issuer;
   return launchParts({
     script: settings.script, seedUtxo: await s.fetchRef(s.w.dep.issuer!.settings.seed), applyAuth: { kind: "key", hash: key }, networkId: s.w.networkId,
-    datum: { current: attestationToData(attestation), next: null, nextApply: null }, minUtxoLovelace: 5_000_000n,
+    datum: { current: kycToData(kyc), next: null, nextApply: null }, minUtxoLovelace: 5_000_000n,
   }) as never;
 }
-export async function proposeAttestationParts(s: Stocky, next: IssuerAttestation, now = Date.now()): Promise<PartsInput> {
+export async function proposeKycParts(s: Stocky, next: IssuerKyc, now = Date.now()): Promise<PartsInput> {
   const cur = await s.readIssuer();
   const { settings, key } = s.issuer;
-  return propose({ script: settings.script, settingsUtxo: cur.utxo, datum: { current: attestationToData(cur.current), next: null, nextApply: null },
-    newValue: attestationToData(next), validFrom: s.bounds(now).lower, key, applyDelay: s.w.dep.issuer!.settings.applyDelay }) as never;
+  return propose({ script: settings.script, settingsUtxo: cur.utxo, datum: { current: kycToData(cur.current), next: null, nextApply: null },
+    newValue: kycToData(next), validFrom: s.bounds(now).lower, key, applyDelay: s.w.dep.issuer!.settings.applyDelay }) as never;
 }
-export async function applyAttestationParts(s: Stocky, now = Date.now()): Promise<PartsInput> {
+export async function applyKycParts(s: Stocky, now = Date.now()): Promise<PartsInput> {
   const cur = await s.readIssuer();
   if (!cur.next || cur.nextApply === null) throw new Error("No pending issuer change");
   const { settings, key } = s.issuer;
   return applyParts({
     script: settings.script, settingsUtxo: cur.utxo, validFrom: Math.max(cur.nextApply, s.bounds(now).lower),
-    datum: { current: attestationToData(cur.current), next: attestationToData(cur.next), nextApply: cur.nextApply }, applyAuth: { kind: "key", hash: key },
+    datum: { current: kycToData(cur.current), next: kycToData(cur.next), nextApply: cur.nextApply }, applyAuth: { kind: "key", hash: key },
   }) as never;
+}
+
+// -------------------------------------------------------------------- oracle
+
+/** The mock feed's first price: spends the seed, mints the feed NFT. */
+export async function launchOracleParts(s: Stocky, price: Price): Promise<PartsInput> {
+  const o = s.w.oracle!;
+  return [
+    await seedSpend(s, s.w.dep.oracle!.seed),
+    mint.plutus({ script: o.script, redeemer: { data: unitData }, assets: { [FEED_NAME]: 1n } }),
+    output({ address: o.address, value: { ...ADA2, [o.unit]: 1n }, datum: { type: "inline", data: priceToData(price) } }),
+  ] as never;
+}
+/** Rewrites the feed with a new price. The owner signs. */
+export async function publishPriceParts(s: Stocky, price: Price): Promise<PartsInput> {
+  const o = s.w.oracle!;
+  const feed = await s.utxoWith(o.address, o.unit);
+  return [
+    guard.pubKey({ keyHash: o.key }),
+    spend.plutus({ utxo: feed, script: o.script, datum: "inline", redeemer: { data: unitData } }),
+    output({ address: o.address, value: { ...ADA2, [o.unit]: 1n }, datum: { type: "inline", data: priceToData(price) } }),
+  ] as never;
+}
+/** A Charli3-format price from `usd` dollars a unit: valid from `now` for `ttlMs`. */
+export function priceFrom(usd: number, scale: bigint, now = Date.now(), ttlMs = 3_600_000): Price {
+  // A feed price is USDrf base units per collateral base unit, times the scale; both have 6 decimals.
+  return { price: BigInt(Math.round(usd * Number(scale))), created: now - 60_000, expiry: now + ttlMs };
+}
+/** The PAX Gold price in USD from CoinGecko, the mock feed's source. */
+export async function fetchUsd(id: string, apiKey?: string): Promise<number> {
+  const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd`, { headers: apiKey ? { "x-cg-demo-api-key": apiKey } : {} });
+  if (!r.ok) throw new Error(`CoinGecko ${r.status}`);
+  const usd = ((await r.json()) as Record<string, { usd?: number }>)[id]?.usd;
+  if (typeof usd !== "number") throw new Error(`CoinGecko has no price for ${id}`);
+  return usd;
 }
 
 /** Registers the three `rwa` stake credentials (runs their `publish`). */
@@ -206,6 +249,22 @@ export async function launchMarketParts(s: Stocky, settings: MarketSettings): Pr
     registerWithdrawalScript(m.script),
   ] as never;
 }
+/** Creates the pool: spends the market seed, mints the pool NFT, seeds `cash` USDrf that is never withdrawn. */
+export async function createMarketParts(s: Stocky, cash: bigint, now = Date.now()): Promise<PartsInput> {
+  const m = s.market;
+  const settings = await s.readMarket();
+  const { lower, upper } = s.bounds(now);
+  const datum = { totalShares: cash, borrowedNorm: 0n, index: RAY, lastAccrual: BigInt(lower), reserve: 0n, rateBpsYear: settings.current.rateBpsYear, feeBps: settings.current.feeBps };
+  return [
+    await seedSpend(s, m.seed),
+    mint.plutus({ script: m.script, redeemer: { data: unitData }, assets: { [POOL_NAME]: 1n } }),
+    withdrawal.plutus({ script: m.script, redeemer: { data: ((tx: Ctx) => action.create(tx.output("pool"))) as never }, amount: 0n }),
+    output({ label: "pool", address: m.poolAddress, value: { ...ADA2, [m.poolUnit]: 1n, [s.w.usdrf.unit]: cash }, datum: { type: "inline", data: poolDatumToData(datum) } }),
+    referenceInput({ utxo: settings.utxo }),
+    validity({ from: lower, until: upper }),
+  ] as never;
+}
+
 /** Publishes the market script as a reference script, locked at the core's always-fail address. */
 export function marketRefScriptParts(s: Stocky): PartsInput {
   return [output({ label: "ref", address: s.w.addr(s.w.core.alwaysFailHash), value: { lovelace: 40_000_000n }, scriptRef: s.market.script })] as never;

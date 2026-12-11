@@ -2,7 +2,7 @@
 // Issuer commands sign with ISSUER_MNEMONIC; every other with MNEMONIC (the operator).
 import { readFileSync } from "node:fs";
 
-import { type Credential, DAY_MS, type Deployment, type IssuerAttestation, type MarketSettings, parseRef, qtyOf, Stocky, walletKey } from "./index.js";
+import { type Credential, type IssuerKyc, type MarketSettings, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
 import { actors, type Actors, loadEnv, readDeployment, run, runParts, stockyFor, topupOnDevnet, writeDeployment } from "./node.js";
 import * as setup from "./setup.js";
 
@@ -12,17 +12,27 @@ export function units(s: string, decimals = DEC): bigint {
   if (!/^\d+$/.test(w!) || !/^\d*$/.test(f) || f.length > decimals) throw new Error(`Not an amount: ${s}`);
   return BigInt(w!) * 10n ** BigInt(decimals) + BigInt(f.padEnd(decimals, "0") || "0");
 }
-const show = (q: bigint) => `${q / 10n ** BigInt(DEC)}.${(q % 10n ** BigInt(DEC)).toString().padStart(DEC, "0")}`;
+const show = (q: bigint) => {
+  const a = q < 0n ? -q : q;
+  return `${q < 0n ? "-" : ""}${a / 10n ** BigInt(DEC)}.${(a % 10n ** BigInt(DEC)).toString().padStart(DEC, "0")}`;
+};
+const pct = (bps: bigint) => `${Number(bps) / 100}%`;
 function credArg(s: string): Credential {
   const [kind, hash] = s.includes(":") ? s.split(":") : ["key", s];
   if (!/^[0-9a-f]{56}$/.test(hash!) || (kind !== "key" && kind !== "script")) throw new Error(`Expected [key:|script:]<56 hex>, got ${s}`);
   return { kind, hash: hash! } as Credential;
 }
+type Ref = { txHash: string; outputIndex: number };
+/** Coin selection that leaves these seeds alone. */
+const besides = (...rs: Ref[]) => (u: Ref) => !rs.some((r) => u.txHash === r.txHash && u.outputIndex === r.outputIndex);
 
-const DEMO_SETTINGS = (operator: string, devnet: boolean): MarketSettings => ({
-  maxLtvBps: 7000n, feeBps: 1000n, liquidationDiscountBps: 1000n,
-  graceMs: devnet ? 120_000n : 72n * 3_600_000n, maxTermMs: 365n * DAY_MS, liquidators: [operator],
+/** The demo values of the spec. The feed is the deployment's mock. */
+const DEMO_SETTINGS = (s: Stocky): MarketSettings => ({
+  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
+  oraclePolicy: s.w.oracle!.policy, oracleName: s.w.oracle!.unit.slice(56), oracleScale: SCALE, oracleMaxAgeMs: 3_600_000n,
 });
+const SCALE = 1_000_000n;
+const COLLATERAL = { name: "tXAU", ticker: "tXAU", decimals: DEC };
 
 async function main() {
   const [cmd = "status", ...args] = process.argv.slice(2);
@@ -44,16 +54,20 @@ async function main() {
       if (a.issuer) console.log(`issuer ${(await walletKey(a.issuer)).address}`);
       if (!dep) return console.log("no deployment yet");
       const s = op();
-      console.log(JSON.stringify(setup && dep.summary, null, 2));
-      if (s.w.issuer) { const i = await s.readIssuer().catch(() => null); if (i) console.log("issuer settings", { holders: i.current.holders.length, price: `${i.current.priceNum}/${i.current.priceDen}`, validUntil: new Date(i.current.priceValidUntil).toISOString(), pending: !!i.next }); }
+      console.log(JSON.stringify(dep.summary, null, 2));
+      if (s.w.issuer) { const i = await s.readIssuer().catch(() => null); if (i) console.log("issuer settings", { holders: i.current.holders.length, pending: !!i.next }); }
       if (s.w.market) {
-        const m = await s.readMarket().catch(() => null);
-        if (m) console.log("market settings", m.current, m.next ? `pending, applies after ${new Date(m.nextApply!).toISOString()}` : "");
-        for (const p of await s.listPools()) console.log(`pool ${p.ref} cash ${show(p.cash)} rate ${p.datum.rateBpsYear} bps max ${p.datum.maxTermMs / DAY_MS} d owner ${p.datum.owner.hash.slice(0, 8)}`);
-        for (const l of await s.loansWithState()) console.log(`loan ${l.ref} debt ${show(l.debt)} collateral ${show(l.datum.collateralQty)} due ${new Date(l.datum.due).toISOString()} ${l.healthy ? "healthy" : "UNHEALTHY"}${l.datum.callDeadline ? ` called until ${new Date(l.datum.callDeadline).toISOString()}` : ""}${l.liquidatable ? " LIQUIDATABLE" : ""}`);
+        const v = await s.marketView().catch((e: Error) => { console.log(`market: ${e.message}`); return null; });
+        if (v) {
+          const p = v.pool.accrued;
+          console.log("market settings", v.settings.current, v.settings.next ? `pending, applies after ${new Date(v.settings.nextApply!).toISOString()}` : "");
+          console.log(`price ${show(v.price)} ${v.fresh ? "fresh" : "STALE"}${v.feed ? ` (created ${new Date(v.feed.created).toISOString()})` : ""}`);
+          console.log(`pool cash ${show(v.pool.cash)} shares ${show(p.totalShares)} share ${show(v.shareValue)} reserve ${show(p.reserve)} rate ${pct(p.rateBpsYear)} utilization ${pct(v.utilizationBps)} supply APY ${pct(v.supplyRateBps)}`);
+          for (const l of v.loans) console.log(`loan ${l.ref} debt ${show(l.debt)} collateral ${show(l.datum.collateralQty)} ltv ${pct(l.ltvBps)} liquidation below ${show(l.liquidationPrice)}${l.liquidatable ? " LIQUIDATABLE" : ""}`);
+        }
       }
-      const usd = (await a.provider.fetchAddressUTxOs(opKey.address)).reduce((t, u) => t + qtyOf(u, s.w.usdrf.unit), 0n);
-      console.log(`operator USDrf ${show(usd)}`);
+      const mine = await a.provider.fetchAddressUTxOs(opKey.address);
+      console.log(`operator USDrf ${show(mine.reduce((t, u) => t + qtyOf(u, s.w.usdrf.unit), 0n))}${s.w.market ? ` shares ${show(mine.reduce((t, u) => t + qtyOf(u, s.market.shareUnit), 0n))}` : ""}`);
       if (s.w.issuer) console.log(`operator collateral ${show((await s.collateralOf({ kind: "key", hash: opKey.keyHash })).qty)}`);
       return;
     }
@@ -61,7 +75,7 @@ async function main() {
       // Reuse a core already deployed by another record (the spike's preprod core).
       if (dep) throw new Error(`deployments/${network}.json already exists`);
       const src = JSON.parse(readFileSync(arg(0, "deployment.json"), "utf8"));
-      dep = { network, networkId: loaded.env.networkId, core: src.config, operator: opKey.keyHash, usdrf: { tag: "usdrf", name: "USDrf", decimals: DEC }, collateral: { name: "STKY-APT", decimals: DEC }, txs: Object.fromEntries(Object.entries(src.txs).filter(([k]) => k.startsWith("core-")).map(([k, v]) => [k, (v as { hash: string }).hash])) };
+      dep = { network, networkId: loaded.env.networkId, core: src.config, operator: opKey.keyHash, usdrf: { tag: "usdrf", name: "USDrf", decimals: DEC }, collateral: COLLATERAL, txs: Object.fromEntries(Object.entries(src.txs).filter(([k]) => k.startsWith("core-")).map(([k, v]) => [k, (v as { hash: string }).hash])) };
       writeDeployment(dep);
       return console.log(`adopted core from ${args[0]}`);
     }
@@ -70,7 +84,7 @@ async function main() {
         const topped = await topupOnDevnet(a.provider, opKey.address, "20000");
         if (topped) for (let i = 0; i < 6; i++) await topupOnDevnet(a.provider, opKey.address, "100");
         if (topped) await new Promise((r) => setTimeout(r, 3000));
-        dep = { network, networkId: loaded.env.networkId, core: setup.coreConfig(await setup.seeds(a.operator, 4)), operator: opKey.keyHash, usdrf: { tag: "usdrf", name: "USDrf", decimals: DEC }, collateral: { name: "STKY-APT", decimals: DEC }, txs: {} };
+        dep = { network, networkId: loaded.env.networkId, core: setup.coreConfig(await setup.seeds(a.operator, 4)), operator: opKey.keyHash, usdrf: { tag: "usdrf", name: "USDrf", decimals: DEC }, collateral: COLLATERAL, txs: {} };
         writeDeployment(dep);
       }
       const s = op();
@@ -89,10 +103,9 @@ async function main() {
         writeDeployment(d);
       }
       if (d.txs["issuer-launch"]) return console.log("· issuer-launch done");
-      const holders: Credential[] = [{ kind: "key", hash: ik.keyHash }, { kind: "key", hash: opKey.keyHash }];
-      const att: IssuerAttestation = { holders, priceNum: 1n, priceDen: 1n, valuationRef: "00".repeat(32), priceValidUntil: Date.now() + 35 * 86_400_000 };
+      const kyc: IssuerKyc = { holders: [{ kind: "key", hash: ik.keyHash }, { kind: "key", hash: opKey.keyHash }] };
       const s = iss();
-      await runParts(s, "issuer-launch", setup.launchIssuerParts(s, att), d, (u) => !(u.txHash === d.issuer!.settings.seed.txHash && u.outputIndex === d.issuer!.settings.seed.outputIndex));
+      await runParts(s, "issuer-launch", setup.launchIssuerParts(s, kyc), d, besides(d.issuer.settings.seed));
       return;
     }
     case "token-register": {
@@ -124,14 +137,12 @@ async function main() {
       await run(s, "faucet-usdrf", s.mintUsdrf(units(args[0] ?? "1000000"), args[1]), need());
       return;
     }
-    case "issuer-allow": case "issuer-price": {
+    case "issuer-allow": {
       const s = iss();
       const cur = await s.readIssuer();
       const base = cur.next ?? cur.current;
-      const next: IssuerAttestation = cmd === "issuer-allow"
-        ? { ...base, holders: [...base.holders.filter((h) => h.hash !== credArg(arg(0, "credential")).hash), credArg(args[0]!)] }
-        : { ...base, priceNum: BigInt(arg(0, "num")), priceDen: BigInt(arg(1, "den")), valuationRef: args[2] ?? base.valuationRef, priceValidUntil: Date.now() + Number(args[3] ?? 35) * 86_400_000 };
-      await runParts(s, cmd, setup.proposeAttestationParts(s, next), need());
+      const c = credArg(arg(0, "credential"));
+      await runParts(s, cmd, setup.proposeKycParts(s, { holders: [...base.holders.filter((h) => h.hash !== c.hash), c] }), need());
       const after = await s.readIssuer();
       return console.log(`pending; issuer-apply after ${new Date(after.nextApply!).toISOString()}`);
     }
@@ -139,37 +150,68 @@ async function main() {
       const s = iss();
       const cur = await s.readIssuer();
       if (cur.nextApply && cur.nextApply > Date.now() - 60_000) await new Promise((r) => setTimeout(r, cur.nextApply! - Date.now() + 65_000));
-      await runParts(s, "issuer-apply", setup.applyAttestationParts(s), need());
+      await runParts(s, "issuer-apply", setup.applyKycParts(s), need());
       return;
+    }
+    case "oracle-launch": {
+      const d = need();
+      if (!d.oracle) {
+        d.oracle = { key: opKey.keyHash, seed: (await setup.seeds(a.operator, 1))[0]!, source: { api: "coingecko", id: "pax-gold" } };
+        writeDeployment(d);
+      }
+      if (d.txs["oracle-launch"]) return console.log("· oracle-launch done");
+      const usd = args[0] ? Number(args[0]) : await setup.fetchUsd(d.oracle.source.id, process.env.COINGECKO_API_KEY);
+      const s = op();
+      await runParts(s, "oracle-launch", setup.launchOracleParts(s, setup.priceFrom(usd, SCALE)), d, besides(d.oracle.seed));
+      return;
+    }
+    case "oracle-publish": {
+      // A fixed USD price, or the source's current one.
+      const d = need(), s = op();
+      const usd = args[0] ? Number(args[0]) : await setup.fetchUsd(d.oracle!.source.id, process.env.COINGECKO_API_KEY);
+      const r = await runParts(s, "oracle-publish", setup.publishPriceParts(s, setup.priceFrom(usd, SCALE)));
+      return console.log(`published ${usd} USD (${r.hash})`);
     }
     case "market-deploy": {
       const d = need();
-      if (!d.issuer) throw new Error("Launch the issuer first");
+      if (!d.issuer || !d.oracle) throw new Error("Launch the issuer and the oracle first");
       if (!d.market) {
-        d.market = { settings: { seed: (await setup.seeds(a.operator, 1))[0]!, key: opKey.keyHash, applyDelay: Number(args[0] ?? 60_000) }, treasury: opKey.address };
+        const [settingsSeed, poolSeed] = await setup.seeds(a.operator, 2);
+        d.market = { seed: poolSeed!, settings: { seed: settingsSeed!, key: opKey.keyHash, applyDelay: Number(args[0] ?? 60_000) }, treasury: opKey.address };
         writeDeployment(d);
         console.log(`market script ${op().market.hash}; the issuer must enable it: issuer-allow script:${op().market.hash}`);
       }
       const s = op();
-      const seed = d.market.settings.seed;
-      if (!d.txs["market-launch"]) await runParts(s, "market-launch", setup.launchMarketParts(s, DEMO_SETTINGS(opKey.keyHash, network === "devnet")), d, (u) => !(u.txHash === seed.txHash && u.outputIndex === seed.outputIndex));
-      if (!d.market.refScript) {
-        const r = await runParts(s, "market-ref-script", setup.marketRefScriptParts(s), d);
-        const outs = await a.provider.fetchUTxOs(r.hash);
-        const ref = outs.find((u) => u.output.scriptRef);
-        d.market.refScript = { txHash: r.hash, outputIndex: ref!.input.outputIndex };
+      const m = d.market;
+      const keep = besides(m.seed, m.settings.seed);
+      if (!d.txs["market-launch"]) await runParts(s, "market-launch", setup.launchMarketParts(s, DEMO_SETTINGS(s)), d, keep);
+      if (!m.refScript) {
+        const r = await runParts(s, "market-ref-script", setup.marketRefScriptParts(s), d, keep);
+        const ref = (await a.provider.fetchUTxOs(r.hash)).find((u) => u.output.scriptRef);
+        m.refScript = { txHash: r.hash, outputIndex: ref!.input.outputIndex };
         writeDeployment(d);
       }
       return;
     }
+    case "market-create": {
+      // The seed deposit is never withdrawn: it keeps the first share price honest.
+      const d = need(), s = op();
+      if (d.txs["market-create"]) return console.log("· market-create done");
+      await runParts(s, "market-create", setup.createMarketParts(s, units(args[0] ?? "100")), d, besides(d.market!.seed));
+      return;
+    }
     case "market-propose": {
+      // A field of MarketSettings and its new value, e.g. rateBpsYear 1200.
       const s = op();
       const cur = await s.readMarket();
       const field = arg(0, "field") as keyof MarketSettings;
+      const base = cur.next ?? cur.current;
+      if (!(field in base)) throw new Error(`No field ${field}. Fields: ${Object.keys(base).join(", ")}`);
       const v = arg(1, "value");
-      const next = { ...(cur.next ?? cur.current), [field]: field === "liquidators" ? v.split(",") : BigInt(v) } as MarketSettings;
+      const next = { ...base, [field]: typeof base[field] === "bigint" ? BigInt(v) : v } as MarketSettings;
       await runParts(s, "market-propose", setup.proposeMarketParts(s, next), need());
-      return;
+      const after = await s.readMarket();
+      return console.log(`pending; market-apply after ${new Date(after.nextApply!).toISOString()}, then sync`);
     }
     case "market-apply": {
       const s = op();
@@ -178,22 +220,15 @@ async function main() {
       await runParts(s, "market-apply", setup.applyMarketParts(s), need());
       return;
     }
-    case "pool-open": {
-      const s = op();
-      await run(s, "pool-open", s.openPool(units(arg(0, "amount")), BigInt(arg(1, "rateBps")), BigInt(arg(2, "maxDays")) * DAY_MS), need());
-      return;
-    }
-    case "pool-set": { const s = op(); await run(s, "pool-set", s.managePool(parseRef(arg(0, "poolRef")), { amount: units(arg(1, "amount")) }), need()); return; }
-    case "pool-close": { const s = op(); await run(s, "pool-close", s.closePool(parseRef(arg(0, "poolRef"))), need()); return; }
-    case "borrow": {
-      const s = op();
-      await run(s, "borrow", s.borrow(parseRef(arg(0, "poolRef")), units(arg(1, "collateralQty")), units(arg(2, "amount")), BigInt(arg(3, "days")) * DAY_MS), need());
-      return;
-    }
-    case "pay": { const s = op(); await run(s, "pay", s.pay(parseRef(arg(0, "loanRef")), args[1] === "all" ? (await s.listLoans()).find((l) => l.ref === args[0])!.debt : units(arg(1, "amount"))), need()); return; }
-    case "add-collateral": { const s = op(); await run(s, "add-collateral", s.addCollateral(parseRef(arg(0, "loanRef")), units(arg(1, "qty"))), need()); return; }
-    case "call": { const s = op(); await run(s, "call", s.call(parseRef(arg(0, "loanRef"))), need()); return; }
-    case "liquidate": { const s = op(); await run(s, "liquidate", s.liquidate(parseRef(arg(0, "loanRef"))), need()); return; }
+    case "deposit": { const s = op(); await run(s, "deposit", s.deposit(units(arg(0, "amount")))); return; }
+    case "withdraw": { const s = op(); await run(s, "withdraw", s.withdraw(units(arg(0, "shares")))); return; }
+    case "borrow": { const s = op(); await run(s, "borrow", s.borrow(units(arg(0, "collateralQty")), units(arg(1, "amount")))); return; }
+    case "repay": { const s = op(); await run(s, "repay", s.repay(parseRef(arg(0, "loanRef")), arg(1, "amount|all") === "all" ? "all" : units(args[1]!))); return; }
+    case "add-collateral": { const s = op(); await run(s, "add-collateral", s.addCollateral(parseRef(arg(0, "loanRef")), units(arg(1, "qty")))); return; }
+    case "withdraw-collateral": { const s = op(); await run(s, "withdraw-collateral", s.withdrawCollateral(parseRef(arg(0, "loanRef")), units(arg(1, "qty")))); return; }
+    case "liquidate": { const s = op(); await run(s, "liquidate", s.liquidate(parseRef(arg(0, "loanRef")))); return; }
+    case "sync": { const s = op(); await run(s, "sync", s.sync()); return; }
+    case "collect": { const s = op(); await run(s, "collect", s.collect(args[0] ? units(args[0]) : undefined)); return; }
     default:
       throw new Error(`Unknown command ${cmd}. See off-chain/Justfile.`);
   }

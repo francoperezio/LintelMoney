@@ -1,123 +1,133 @@
-// Borrow quotes. Pure integer arithmetic with bigint, the same formulas the
-// market validator checks (spec: "Formulas"). No imports, so a browser can use
-// it without the transaction library. Amounts are base units; times are ms.
+// The protocol's formulas with bigint: the same functions as
+// on-chain/lib/stocky/math.ak, tested on the same cases (spec: "Formulas").
+// No imports, so a browser can use it without the transaction library.
+// Amounts are base units; times are POSIX ms. Rounding always favors the pool.
 
 export const YEAR_MS = 31_536_000_000n;
 export const DAY_MS = 86_400_000n;
-const BPS = 10_000n;
+export const BPS = 10_000n;
+/** The index unit: an index of RAY is 1. */
+export const RAY = 10n ** 18n;
+export const MAX_RATE_BPS = 100_000n;
 
-/** What a quote depends on: the issuer's price, the market settings and the pool. */
-export type QuoteTerms = {
-  /** USDrf base units per collateral base unit, as a fraction. */
-  priceNum: bigint;
-  priceDen: bigint;
-  maxLtvBps: bigint;
-  /** The pool's rate. */
+/** `current` of the market's Settings instance. */
+export type MarketSettings = {
   rateBpsYear: bigint;
-  /** The shorter of the pool's and the market's longest term. */
-  maxTermMs: bigint;
-  /** Base units in one whole collateral token (10^decimals). */
-  collateralUnit: bigint;
+  feeBps: bigint;
+  maxLtvBps: bigint;
+  liquidationThresholdBps: bigint;
+  liquidationDiscountBps: bigint;
+  oraclePolicy: string;
+  /** Hex asset name of the feed NFT. */
+  oracleName: string;
+  oracleScale: bigint;
+  oracleMaxAgeMs: bigint;
 };
 
-export type Quote = {
-  collateralQty: bigint;
-  collateralValue: bigint;
-  amount: bigint;
-  termDays: number;
-  /** Most debt this collateral backs at the current price. */
-  maxBorrow: bigint;
-  interest: bigint;
-  debt: bigint;
-  /** Debt against the collateral's value, in bps, rounded up. */
-  ltvBps: number;
-  due: number;
-  /** USDrf base units per whole collateral token below which the loan can be called. */
-  callPrice: bigint;
+/** The pool's datum. Cash is the USDrf in the pool UTxO. */
+export type PoolDatum = {
+  totalShares: bigint;
+  borrowedNorm: bigint;
+  index: bigint;
+  lastAccrual: bigint;
+  reserve: bigint;
+  rateBpsYear: bigint;
+  feeBps: bigint;
 };
 
 const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
+const min = (a: bigint, b: bigint) => (a < b ? a : b);
+const max = (a: bigint, b: bigint) => (a > b ? a : b);
 
-/** Simple interest for the whole term, rounded up. */
-export const interest = (amount: bigint, rateBpsYear: bigint, termMs: bigint) => ceilDiv(amount * rateBpsYear * termMs, BPS * YEAR_MS);
-
-export const collateralValue = (qty: bigint, t: QuoteTerms) => (qty * t.priceNum) / t.priceDen;
-
-/** Most debt `qty` of collateral backs: the Healthy rule solved for debt. */
-export const maxDebt = (qty: bigint, t: QuoteTerms, ltvBps = t.maxLtvBps) => (qty * t.priceNum * ltvBps) / (t.priceDen * BPS);
-
-/** Least collateral that keeps `debt` at or under `ltvBps` of its value. */
-export const collateralFor = (debt: bigint, t: QuoteTerms, ltvBps = t.maxLtvBps) => ceilDiv(debt * t.priceDen * BPS, t.priceNum * ltvBps);
-
-/** Price of one whole token below which `debt` is above the limit for `qty`. */
-export const callPrice = (debt: bigint, qty: bigint, t: QuoteTerms) => ceilDiv(debt * BPS * t.collateralUnit, qty * t.maxLtvBps);
-
-/** A loan of `amount` for `termDays` against `collateralQty`, read at `now`. */
-export function quoteLoan(input: { amount: bigint; termDays: number; collateralQty: bigint }, t: QuoteTerms, now: number): Quote {
-  const termMs = BigInt(input.termDays) * DAY_MS;
-  const owed = interest(input.amount, t.rateBpsYear, termMs);
-  const debt = input.amount + owed;
-  const value = collateralValue(input.collateralQty, t);
-  return {
-    collateralQty: input.collateralQty,
-    collateralValue: value,
-    amount: input.amount,
-    termDays: input.termDays,
-    maxBorrow: maxDebt(input.collateralQty, t),
-    interest: owed,
-    debt,
-    ltvBps: value > 0n ? Number(ceilDiv(debt * BPS, value)) : 0,
-    due: now + Number(termMs),
-    callPrice: input.collateralQty > 0n ? callPrice(debt, input.collateralQty, t) : 0n,
-  };
+export function settingsUsable(s: MarketSettings): boolean {
+  return s.rateBpsYear >= 0n && s.rateBpsYear <= MAX_RATE_BPS && s.feeBps >= 0n && s.feeBps <= BPS
+    && s.maxLtvBps > 0n && s.maxLtvBps < s.liquidationThresholdBps && s.liquidationThresholdBps <= BPS
+    && s.liquidationDiscountBps >= 0n && s.liquidationDiscountBps < BPS && s.oracleScale > 0n && s.oracleMaxAgeMs > 0n;
 }
 
-/** Starts from the need: the collateral that keeps the debt at `targetLtvBps` of its value. */
-export function quoteForNeed(input: { amount: bigint; termDays: number; targetLtvBps: bigint }, t: QuoteTerms, now: number): Quote {
-  const debt = input.amount + interest(input.amount, t.rateBpsYear, BigInt(input.termDays) * DAY_MS);
-  return quoteLoan({ ...input, collateralQty: collateralFor(debt, t, input.targetLtvBps) }, t, now);
+// ------------------------------------------------------------------ index
+
+export const borrowedDown = (norm: bigint, index: bigint) => (norm * index) / RAY;
+/** A debt now, rounded up. */
+export const debtOf = (norm: bigint, index: bigint) => ceilDiv(norm * index, RAY);
+export const normOfBorrow = (amount: bigint, index: bigint) => ceilDiv(amount * RAY, index);
+export const normOfRepay = (amount: bigint, index: bigint) => (amount * RAY) / index;
+
+/** Moves the index to `t` at the pool's rate; `feeBps` of the interest goes to the reserve. */
+export function accrue(p: PoolDatum, t: bigint): PoolDatum {
+  if (t <= p.lastAccrual) return p;
+  const index = p.index + ceilDiv(p.index * p.rateBpsYear * (t - p.lastAccrual), BPS * YEAR_MS);
+  const interest = borrowedDown(p.borrowedNorm, index) - borrowedDown(p.borrowedNorm, p.index);
+  return { ...p, index, lastAccrual: t, reserve: p.reserve + (interest * p.feeBps) / BPS };
 }
 
-/** Why a quote cannot become a loan, or null when it can. */
-export function quoteProblem(q: Quote, t: QuoteTerms): string | null {
-  if (q.amount <= 0n) return "The amount must be above zero";
-  if (q.termDays <= 0 || BigInt(q.termDays) * DAY_MS > t.maxTermMs) return `The term must be between 1 and ${t.maxTermMs / DAY_MS} days`;
-  if (q.debt > q.maxBorrow) return "The debt is above the limit for this collateral";
-  return null;
+export const sync = (p: PoolDatum, s: MarketSettings): PoolDatum => ({ ...p, rateBpsYear: s.rateBpsYear, feeBps: s.feeBps });
+
+// ----------------------------------------------------------------- shares
+
+export const assetsUp = (p: PoolDatum, cash: bigint) => cash + debtOf(p.borrowedNorm, p.index) - p.reserve;
+export const assetsDown = (p: PoolDatum, cash: bigint) => cash + borrowedDown(p.borrowedNorm, p.index) - p.reserve;
+export const sharesFor = (amount: bigint, p: PoolDatum, cash: bigint) => (amount * p.totalShares) / assetsUp(p, cash);
+export const withdrawalFor = (shares: bigint, p: PoolDatum, cash: bigint) => (shares * assetsDown(p, cash)) / p.totalShares;
+
+// ------------------------------------------------------------------- risk
+
+/** debt <= qty * price / scale * limitBps / BPS */
+export const within = (debt: bigint, qty: bigint, price: bigint, scale: bigint, limitBps: bigint) => debt * BPS * scale <= qty * price * limitBps;
+export const borrowable = (debt: bigint, qty: bigint, price: bigint, s: MarketSettings) => within(debt, qty, price, s.oracleScale, s.maxLtvBps);
+export const liquidatable = (debt: bigint, qty: bigint, price: bigint, s: MarketSettings) => !within(debt, qty, price, s.oracleScale, s.liquidationThresholdBps);
+/** What a liquidator pays for the whole collateral, rounded down. */
+export const sale = (qty: bigint, price: bigint, s: MarketSettings) => (qty * price * (BPS - s.liquidationDiscountBps)) / (s.oracleScale * BPS);
+export function splitLiquidation(saleAmount: bigint, debt: bigint) {
+  const toPool = min(saleAmount, debt);
+  return { toPool, surplus: saleAmount - toPool, shortfall: debt - toPool };
 }
+export const absorb = (reserve: bigint, shortfall: bigint) => max(0n, reserve - shortfall);
 
-// ------------------------------------------------- the rest of "Formulas"
+// ------------------------------------------------ for people, not the chain
 
-/** debt * den * 10000 <= qty * num * max_ltv_bps */
-export const isHealthy = (debt: bigint, qty: bigint, priceNum: bigint, priceDen: bigint, maxLtvBps: bigint) =>
-  debt * priceDen * BPS <= qty * priceNum * maxLtvBps;
+/** Collateral value in USDrf base units, rounded down. */
+export const valueOf = (qty: bigint, price: bigint, s: MarketSettings) => (qty * price) / s.oracleScale;
 
-/** Most principal `qty` backs for a term: the largest amount whose debt is healthy. */
-export function maxPrincipal(qty: bigint, t: QuoteTerms, termMs: bigint): bigint {
-  const limit = maxDebt(qty, t);
-  // debt(a) = a + interest(a) is increasing; start from the closed form and step down past rounding.
-  let a = (limit * BPS * YEAR_MS) / (BPS * YEAR_MS + t.rateBpsYear * termMs);
-  while (a > 0n && a + interest(a, t.rateBpsYear, termMs) > limit) a -= 1n;
+/** Most a new loan against `qty` may borrow at `index`. */
+export function maxBorrow(qty: bigint, price: bigint, s: MarketSettings, index: bigint): bigint {
+  let a = (qty * price * s.maxLtvBps) / (BPS * s.oracleScale);
+  while (a > 0n && !borrowable(debtOf(normOfBorrow(a, index), index), qty, price, s)) a -= 1n;
   return a;
 }
 
-/** Interest first: [interestPart, principalPart]. */
-export function splitPayment(amount: bigint, interestLeft: bigint): [bigint, bigint] {
-  const i = amount < interestLeft ? amount : interestLeft;
-  return [i, amount - i];
+/** Most collateral a loan can release and stay borrowable. */
+export function maxWithdrawCollateral(debt: bigint, qty: bigint, price: bigint, s: MarketSettings): bigint {
+  if (price <= 0n) return 0n;
+  const need = ceilDiv(debt * BPS * s.oracleScale, price * s.maxLtvBps);
+  return max(0n, qty - max(need, 1n)); // a loan keeps some collateral: to take it all, repay
 }
 
-/** Our share of the interest part, rounded down. */
-export const fee = (interestPart: bigint, feeBps: bigint) => (interestPart * feeBps) / BPS;
+/** Debt against the collateral's value, in bps, rounded up. */
+export const ltvBps = (debt: bigint, qty: bigint, price: bigint, s: MarketSettings) =>
+  qty * price > 0n ? ceilDiv(debt * BPS * s.oracleScale, qty * price) : 0n;
 
-/** What a liquidator pays for the whole collateral, rounded down. */
-export const saleAmount = (qty: bigint, priceNum: bigint, priceDen: bigint, discountBps: bigint) =>
-  (qty * priceNum * (BPS - discountBps)) / (priceDen * BPS);
+/** The lowest feed price at which the loan is not liquidatable: below it, it is. */
+export const liquidationPrice = (debt: bigint, qty: bigint, s: MarketSettings) =>
+  qty > 0n ? ceilDiv(debt * BPS * s.oracleScale, qty * s.liquidationThresholdBps) : 0n;
 
-/** Principal first: what goes to the lender, the interest part of it, and the borrower's surplus. */
-export function splitLiquidation(sale: bigint, principalLeft: bigint, interestLeft: bigint) {
-  const debt = principalLeft + interestLeft;
-  const toLender = sale < debt ? sale : debt;
-  const principalPart = toLender < principalLeft ? toLender : principalLeft;
-  return { toLender, interestPart: toLender - principalPart, surplus: sale - toLender };
+/** Borrowed part of the pool's assets, in bps. */
+export function utilizationBps(p: PoolDatum, cash: bigint): bigint {
+  const borrowed = borrowedDown(p.borrowedNorm, p.index);
+  return cash + borrowed > 0n ? (borrowed * BPS) / (cash + borrowed) : 0n;
+}
+
+/** What providers earn a year at the current rate and utilization, in bps. */
+export const supplyRateBps = (p: PoolDatum, cash: bigint) => (p.rateBpsYear * utilizationBps(p, cash) * (BPS - p.feeBps)) / (BPS * BPS);
+
+/** USDrf one whole share (10^decimals base units) is worth now. */
+export const shareValue = (p: PoolDatum, cash: bigint, unit = 1_000_000n) => withdrawalFor(unit, p, cash);
+
+/** Why a borrow cannot go through, or null. Same rules as the validator. */
+export function borrowProblem(amount: bigint, qty: bigint, price: bigint, s: MarketSettings, p: PoolDatum, cash: bigint): string | null {
+  if (amount <= 0n) return "The amount must be above zero";
+  if (qty <= 0n) return "Lock some collateral";
+  if (amount > cash) return "The pool does not hold that much USDrf";
+  if (!borrowable(debtOf(normOfBorrow(amount, p.index), p.index), qty, price, s)) return "The debt would be above the borrow limit for this collateral";
+  return null;
 }

@@ -23,7 +23,7 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Show the network, the deployment, the pools and the loans.
+# Show the network, the deployment, the market and the loans.
 dev: _install
     npx tsx src/cli.ts status
 
@@ -49,32 +49,39 @@ send-ada address ada n="5": _install
     npx tsx src/cli.ts send-ada {{address}} {{ada}} {{n}}
 issuer-allow credential: _install
     npx tsx src/cli.ts issuer-allow {{credential}}
-issuer-price num den valuationRef="": _install
-    npx tsx src/cli.ts issuer-price {{num}} {{den}} {{valuationRef}}
 issuer-apply: _install
     npx tsx src/cli.ts issuer-apply
+# The mock feed: launch it, then republish from CoinGecko (or a fixed USD price).
+oracle-launch usd="": _install
+    npx tsx src/cli.ts oracle-launch {{usd}}
+oracle-publish usd="": _install
+    npx tsx src/cli.ts oracle-publish {{usd}}
 market-deploy delay="60000": _install
     npx tsx src/cli.ts market-deploy {{delay}}
+market-create seed="100": _install
+    npx tsx src/cli.ts market-create {{seed}}
 market-propose field value: _install
     npx tsx src/cli.ts market-propose {{field}} {{value}}
 market-apply: _install
     npx tsx src/cli.ts market-apply
-pool-open amount rateBps maxDays: _install
-    npx tsx src/cli.ts pool-open {{amount}} {{rateBps}} {{maxDays}}
-pool-set poolRef amount: _install
-    npx tsx src/cli.ts pool-set {{poolRef}} {{amount}}
-pool-close poolRef: _install
-    npx tsx src/cli.ts pool-close {{poolRef}}
-borrow poolRef collateralQty amount days: _install
-    npx tsx src/cli.ts borrow {{poolRef}} {{collateralQty}} {{amount}} {{days}}
-pay loanRef amount: _install
-    npx tsx src/cli.ts pay {{loanRef}} {{amount}}
+deposit amount: _install
+    npx tsx src/cli.ts deposit {{amount}}
+withdraw shares: _install
+    npx tsx src/cli.ts withdraw {{shares}}
+borrow collateralQty amount: _install
+    npx tsx src/cli.ts borrow {{collateralQty}} {{amount}}
+repay loanRef amount: _install
+    npx tsx src/cli.ts repay {{loanRef}} {{amount}}
 add-collateral loanRef qty: _install
     npx tsx src/cli.ts add-collateral {{loanRef}} {{qty}}
-call loanRef: _install
-    npx tsx src/cli.ts call {{loanRef}}
+withdraw-collateral loanRef qty: _install
+    npx tsx src/cli.ts withdraw-collateral {{loanRef}} {{qty}}
 liquidate loanRef: _install
     npx tsx src/cli.ts liquidate {{loanRef}}
+sync: _install
+    npx tsx src/cli.ts sync
+collect amount="": _install
+    npx tsx src/cli.ts collect {{amount}}
 
 clean:
     @rm -rf node_modules dist
