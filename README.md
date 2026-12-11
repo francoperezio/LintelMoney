@@ -47,7 +47,7 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 | 2026-12-10 | Any payment at any time, interest first; simple interest for the whole term, fixed at origination | The diagram asks for paying in parts or at the end; no schedule is enforced on-chain |
 | 2026-12-10 | Price and KYC published by the token issuer through its own Settings instance | No oracle exists for an asset that does not trade daily; the issuer already decides who may hold the token |
 | 2026-12-10 | Test tokens for the collateral and the stablecoin | They stand in for a real RWA token and a real stablecoin on preprod |
-| 2026-12-10 | The app is a chat with the recommended actions under it; the actions follow the wallet state, never the model | The same state always offers the same actions, and the app works with the chat off |
+| 2026-12-10 | One screen per actor with a button for every task, no chat | Every task is in sight; a task the wallet cannot do yet stays visible, disabled, with the reason, so the same state always shows the same buttons |
 | 2026-12-10 | MeshJS for transactions, Blockfrost as provider, Next.js for the frontend | The frontend runs with one command and one provider key |
 
 ### Trust assumptions

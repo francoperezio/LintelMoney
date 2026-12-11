@@ -1,24 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useContext, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { suggestions, type CardRef, type Suggestion, type View } from "../../lib/actions";
 import { formatUnits, parseUnits, short } from "../../lib/assets";
 import { quoteTerms, type Loan, type MarketSettings, type MarketSnapshot, type Pool, type Token } from "../../lib/market";
 import { DAY_MS, fee, maxDebt, quoteForNeed, quoteProblem, splitPayment } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
+import { Icon } from "./icons";
 import { amount, day, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from "./shell";
 
-// One screen is one chat session, new every time it opens. Above the chat, what
-// that actor needs at a glance; in the chat, cards the browser draws from the
-// market snapshot. The model only picks which card to open.
+// One screen is one session, new every time it opens. On top, what that actor
+// needs at a glance; below, a thread of the cards its buttons open, drawn by
+// the browser from the market snapshot.
 
-const SCREEN: Record<View, { ask: string; lead: string; placeholder: string }> = {
-  user: { ask: "What do you want to do with your assets?", lead: "Borrow dollars against your tokenized assets, step by step, in this chat.", placeholder: "Say what you need: borrow 66,000 for six months" },
-  provider: { ask: "What do you want to do with your dollars?", lead: "Open your own pool of USDrf, set its rate and term, and follow what it earns.", placeholder: "Open a pool of 50,000 at 12% for 180 days" },
-  issuer: { ask: "What do you want to review as the issuer?", lead: "Who may hold LTL and what it is worth.", placeholder: "Ask about the price or the holders" },
-  admin: { ask: "What do you want to check in the market?", lead: "Risk settings, every loan and the protocol's activity.", placeholder: "Which loans can be liquidated?" },
+const SCREEN: Record<View, { ask: string; lead: string }> = {
+  user: { ask: "What do you want to do with your assets?", lead: "Borrow dollars against your tokenized assets, step by step." },
+  provider: { ask: "What do you want to do with your dollars?", lead: "Open your own pool of USDrf, set its rate and term, and follow what it earns." },
+  issuer: { ask: "What do you want to review as the issuer?", lead: "Who may hold LTL, what it is worth, and who receives it." },
+  admin: { ask: "What do you want to check in the market?", lead: "Risk settings, every loan and the protocol's activity." },
 };
 
 // Small pieces the panels and the cards share.
@@ -314,7 +315,7 @@ function PoolCard({ pool, s, fill, borrow }: { pool: Pool; s: MarketSnapshot; fi
 function Card({ item, open, need, setNeed }: { item: CardRef; open: (ref: CardRef, said: string) => void; need: Need; setNeed: (need: Need) => void }) {
   const wallet = useWallet();
   const { market } = useApp();
-  const [form, set] = useForm({ faucet: "100,000", amount: item.fill?.amount ?? "50,000", rate: item.fill?.rate ?? "12", days: item.fill?.days ?? "180", holder: "", num: "", den: "", ref: "", until: "" });
+  const [form, set] = useForm({ faucet: "100,000", amount: item.fill?.amount ?? "50,000", rate: item.fill?.rate ?? "12", days: item.fill?.days ?? "180", holder: "", num: "", den: "", ref: "", until: "", mintTo: "", mintQty: "100,000", ltv: "", feePct: "", disc: "", grace: "", maxDays: "" });
   const Step = ({ n, title }: { n: number; title: string }) => <header className="step"><small>Step {n} of 3</small><h3>{title}</h3></header>;
   const Next = ({ label, to }: { label: string; to: CardRef }) => <div className="actions"><button className="primary" onClick={() => open(to, label)}>{label}</button></div>;
 
@@ -517,9 +518,39 @@ function Card({ item, open, need, setNeed }: { item: CardRef; open: (ref: CardRe
         </section>
       );
     }
+    case "mint": {
+      const to = form.mintTo.trim();
+      const qty = units(form.mintQty, t.collateral);
+      const enabled = s.issuer.current.holders.includes(to);
+      return (
+        <section className="card">
+          <h3>Mint {t.collateral.ticker} to a holder</h3>
+          <p className="hint">Only a key the issuer already enabled can receive {t.collateral.ticker}. Enable it first from the holders card.</p>
+          <div className="fields">
+            <Field label="Key hash of the holder" mode="text" value={form.mintTo} set={set("mintTo")} />
+            <Field label={`Amount (${t.collateral.ticker})`} value={form.mintQty} set={set("mintQty")} />
+          </div>
+          <Sign need="issuer" label={`Mint ${t.collateral.ticker}`} problem={!/^[0-9a-f]{56}$/.test(to) ? "A key hash is 56 hex characters" : !enabled ? "That key is not an enabled holder yet" : qty <= 0n ? "Type an amount" : null}
+            summary={enabled && qty > 0n && <>Mints {amount(qty, t.collateral)} to key <span className="mono">{short(to, 8, 4)}</span>.</>}
+            build={async (st, setup) => st.build("token-mint", await setup.mintCollateralParts(st, { kind: "key", hash: to }, qty))} />
+        </section>
+      );
+    }
     case "settings": {
       const { current, pending } = s.settings;
       const ready = pending ? Date.now() > pending.applyAfter + 65_000 : false;
+      const base = pending ?? current;
+      // Percent and hour fields: blank keeps the value that is pending, or the current one.
+      const pct = (v: string, keep: bigint) => (v.trim() ? BigInt(Math.round(Number(v.replace(",", ".")) * 100)) : keep);
+      const next: MarketSettings = {
+        ...base,
+        maxLtvBps: pct(form.ltv, base.maxLtvBps), feeBps: pct(form.feePct, base.feeBps), liquidationDiscountBps: pct(form.disc, base.liquidationDiscountBps),
+        graceMs: form.grace.trim() ? BigInt(Math.round(Number(form.grace) * 3_600_000)) : base.graceMs,
+        maxTermMs: form.maxDays.trim() ? BigInt(Math.round(Number(form.maxDays))) * BigInt(DAY_MS) : base.maxTermMs,
+      };
+      const nums = [form.ltv, form.feePct, form.disc, form.grace, form.maxDays].every((v) => !v.trim() || Number.isFinite(Number(v.replace(",", "."))));
+      const usable = next.maxLtvBps > 0n && next.maxLtvBps <= 10_000n && next.feeBps >= 0n && next.feeBps <= 10_000n && next.liquidationDiscountBps >= 0n && next.liquidationDiscountBps < 10_000n && next.graceMs > 0n && next.maxTermMs > 0n;
+      const changed = SETTINGS.some(([, show]) => show(next) !== show(base));
       return (
         <section className="card">
           <h3>Market settings</h3>
@@ -529,9 +560,21 @@ function Card({ item, open, need, setNeed }: { item: CardRef; open: (ref: CardRe
               <tbody>{SETTINGS.map(([label, show]) => <tr key={label}><td>{label}</td><td className="mono">{show(current)}</td><td className="mono">{pending && show(pending) !== show(current) ? show(pending) : "–"}</td></tr>)}</tbody>
             </table>
           </div>
-          {/* ponytail: proposing settings stays in the CLI (npm start -- market-propose <field> <value>); only apply is here. */}
-          <p className="hint">{pending ? `A change is waiting and can be applied from ${day(pending.applyAfter)}.` : "No change is waiting. Propose one from off-chain/: npm start -- market-propose <field> <value>."}</p>
-          {pending && <Sign need="operator" label="Apply settings" problem={ready ? null : "The delay has not passed"} build={async (st, setup) => st.build("market-apply", await setup.applyMarketParts(st))} />}
+          <div className="sub">
+            <h4>Propose a change</h4>
+            <p className="hint">Blank fields keep their value. The liquidators list changes from the CLI.</p>
+            <div className="fields">
+              <Field label="Most debt against collateral (%)" value={form.ltv} set={set("ltv")} />
+              <Field label="Our share of interest (%)" value={form.feePct} set={set("feePct")} />
+              <Field label="Liquidation discount (%)" value={form.disc} set={set("disc")} />
+              <Field label="Time to cure a call (hours)" value={form.grace} set={set("grace")} />
+              <Field label="Longest loan (days)" value={form.maxDays} set={set("maxDays")} />
+            </div>
+            <Sign need="operator" label="Propose the settings" problem={!nums ? "Use numbers only" : !usable ? "The validator would not accept these values" : !changed ? "Change at least one field" : null}
+              summary={changed && usable && <>Proposes the new settings. They apply after the delay{pending ? " and replace the pending change" : ""}.</>}
+              build={async (st, setup) => st.build("market-propose", await setup.proposeMarketParts(st, next))} />
+          </div>
+          {pending && <div className="sub"><h4>Apply</h4><p className="hint">A change is waiting and can be applied from {day(pending.applyAfter)}.</p><Sign need="operator" label="Apply settings" problem={ready ? null : "The delay has not passed"} build={async (st, setup) => st.build("market-apply", await setup.applyMarketParts(st))} /></div>}
         </section>
       );
     }
@@ -600,13 +643,9 @@ export function Session({ view }: { view: View }) {
   const wallet = useWallet();
   const { market, connected, networkId } = useApp();
   const [items, setItems] = useState<Item[]>([]);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
   const [need, setNeed] = useState<Need>({ pool: "", amount: "20,000", termDays: 90, targetBps: MARGINS[0][1] });
-  const [chatOn, setChatOn] = useState<boolean | null>(null);
   const nextId = useRef(1);
   const end = useRef<HTMLDivElement>(null);
-  const note = useRef<HTMLTextAreaElement>(null);
 
   const snapshot = market.status === "live" ? market.snapshot : null;
   const me = snapshot?.wallet ?? null;
@@ -614,69 +653,16 @@ export function Session({ view }: { view: View }) {
   const list = suggestions({
     view, installed: wallet.installed, connected, networkId, market: snapshot !== null,
     holder: Boolean(me?.roles.holder), hasStable: Boolean(me && me.stable > 0n), hasCollateral: Boolean(me && me.collateral > 0n),
+    myPools: snapshot ? snapshot.pools.filter((p) => p.mine).map((p) => p.id) : [],
     loans: mine.map(({ id, state, callDeadline }) => ({ id, state, callDeadline })),
   });
 
-  useEffect(() => {
-    fetch("/api/chat").then((r) => r.json()).then((d: { on: boolean }) => setChatOn(d.on)).catch(() => setChatOn(false));
-  }, []);
-  useEffect(() => { if (items.length > 0 || busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [items, busy]);
+  useEffect(() => { if (items.length > 0) end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [items]);
 
   const add = (...fresh: NewItem[]) => setItems((old) => [...old, ...fresh.map((item) => ({ ...item, id: nextId.current++ }) as Item)]);
-  // A signed action is on-chain: say so in the thread and hand the composer back.
-  const onDone = (label: string, hash: string) => { add({ role: "agent", kind: "done", label, hash }); note.current?.focus({ preventScroll: true }); };
+  // A signed action is on-chain: say so in the thread.
+  const onDone = (label: string, hash: string) => add({ role: "agent", kind: "done", label, hash });
   const open = (ref: CardRef, said: string) => add({ role: "user", kind: "text", text: said }, { role: "agent", kind: "card", ref });
-
-  async function send(text: string) {
-    const said = text.trim();
-    if (!said || busy) return;
-    setDraft("");
-    add({ role: "user", kind: "text", text: said });
-    if (!connected) return add({ role: "agent", kind: "note", text: "Connect Lace first so I can read your assets. The suggestions work without it." });
-    setBusy(true);
-    try {
-      const history = items
-        .flatMap((i) => (i.kind === "text" ? [{ role: i.role === "user" ? "user" : "assistant", content: i.text }] : []))
-        .concat({ role: "user", content: said });
-      // What the model may quote: the wallet and the market as the screen shows them, in whole tokens.
-      const t = snapshot?.tokens;
-      const show = (q: bigint, token?: Token) => (token ? whole(q, token) : String(q));
-      const holdings = snapshot && me
-        ? [{ unit: t!.collateral.ticker, name: t!.collateral.ticker, display: show(me.collateral, t!.collateral) }, { unit: t!.stable.ticker, name: t!.stable.ticker, display: show(me.stable, t!.stable) }]
-        : wallet.holdings.map(({ unit, name, display }) => ({ unit, name, display }));
-      const marketView = snapshot && {
-        enabled: Boolean(me?.roles.holder), max_ltv: percent(snapshot.settings.current.maxLtvBps), price: show(snapshot.issuer.current.price, t?.stable),
-        pools: snapshot.pools.map((p) => ({ pool_ref: p.id, cash: show(p.cash, t?.stable), rate: percent(p.rateBpsYear), max_days: String(p.maxTermMs / DAY_MS), mine: p.mine })),
-        my_loans: mine.map((l) => ({ loan_ref: l.id, debt: show(l.debt, t?.stable), collateral: show(l.collateralQty, t?.collateral), due: day(l.due), state: l.state })),
-      };
-      const response = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: history, snapshot: { address: me?.address ?? wallet.address, networkId, holdings, market: marketView } }) });
-      if (!response.ok) {
-        const { reason } = (await response.json().catch(() => ({}))) as { reason?: string };
-        return add({ role: "agent", kind: "note", text: reason === "rate_limited" ? "Too many requests. Try again in a moment." : "The chat could not answer. Use the suggestions below." });
-      }
-      const { text: reply, tool } = (await response.json()) as { text: string; tool: { name: string; input: Record<string, string> } | null };
-      if (reply) add({ role: "agent", kind: "text", text: reply });
-      // The model names an action and its inputs; the browser opens the matching form, prefilled. Every figure on it comes from quote.ts.
-      const i = tool?.input ?? {};
-      const ref: CardRef | null =
-        tool?.name === "show_assets" || tool?.name === "show_asset" ? { card: "assets" }
-        : tool?.name !== "propose_action" ? null
-        : i.action === "open_pool" ? { card: "lend", fill: { amount: i.amount, rate: i.rate_bps ? String(Number(i.rate_bps) / 100) : "", days: i.max_days } }
-        : i.action === "manage_pool" ? { card: "pool", id: i.pool_ref, fill: { amount: i.amount } }
-        : i.action === "borrow" ? { card: "quote" }
-        : i.action === "pay" ? { card: "loan", id: i.loan_ref || mine[0]?.id, fill: { amount: i.amount } }
-        : i.action === "add_collateral" ? { card: "loan", id: i.loan_ref || mine[0]?.id, fill: { qty: i.qty } }
-        : i.action === "liquidate" ? { card: "risk" }
-        : null;
-      if (i.action === "borrow") setNeed({ ...need, pool: i.pool_ref || need.pool, amount: i.amount || need.amount, termDays: Number(i.days) || need.termDays });
-      // ponytail: a proposal that fails validation shows its reason on the card; it is not sent back to the model as a tool result.
-      if (ref) add({ role: "agent", kind: "card", ref });
-    } catch {
-      add({ role: "agent", kind: "note", text: "The chat could not answer. Use the suggestions below." });
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function pick(suggestion: Suggestion) {
     if (suggestion.kind === "connect") return void wallet.connect();
@@ -684,10 +670,6 @@ export function Session({ view }: { view: View }) {
     if (suggestion.kind === "card") open(suggestion.ref, suggestion.label);
   }
 
-  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(draft); }
-  };
-  const onSubmit = (event: FormEvent) => { event.preventDefault(); void send(draft); };
   const fresh = items.length === 0;
 
   return (
@@ -700,30 +682,24 @@ export function Session({ view }: { view: View }) {
           {item.kind === "text" && (item.role === "user" ? <p className="bubble">{item.text}</p> : <p>{item.text}</p>)}
           {item.kind === "note" && <p className="card note">{item.text}</p>}
           {item.kind === "card" && <Card item={item.ref} open={open} need={need} setNeed={setNeed} />}
-          {item.kind === "done" && <p className="card note done"><strong>{item.label}: done.</strong> It is on-chain (<TxLink hash={item.hash} />) and your balances are updated. What next?</p>}
+          {item.kind === "done" && <p className="card note done"><strong>{item.label}: done.</strong> It is on-chain (<TxLink hash={item.hash} />) and your balances are updated.</p>}
         </div>
       ))}
-      {busy && <p className="thinking" role="status"><i /><i /><i /><span className="shimmer">Reading the market</span></p>}
       <div className="foot">
-        <ul className="chips" aria-label="Suggestions">
-          {list.map((suggestion) => (
-            <li key={suggestion.id}>
-              {suggestion.kind !== "link" ? <button className="chip" onClick={() => pick(suggestion)} disabled={busy || wallet.status === "connecting"}>{suggestion.label}</button>
-                : suggestion.href.startsWith("http") ? <a className="chip" href={suggestion.href} target="_blank" rel="noreferrer">{suggestion.label}</a>
-                : <Link className="chip" href={suggestion.href}>{suggestion.label}</Link>}
-            </li>
-          ))}
+        <ul className="chips" aria-label="Actions">
+          {list.map((suggestion) => {
+            const reason = suggestion.kind === "card" ? suggestion.disabled : undefined;
+            const body = <><Icon name={suggestion.id} /><span className="task-text"><b>{suggestion.label}</b>{reason && <small>{reason}</small>}</span></>;
+            return (
+              <li key={suggestion.id}>
+                {suggestion.kind !== "link" ? <button className={`chip task ${suggestion.kind === "card" ? "" : "wallet"}`} onClick={() => pick(suggestion)} disabled={Boolean(reason) || wallet.status === "connecting"} title={reason}>{body}</button>
+                  : suggestion.href.startsWith("http") ? <a className="chip task wallet" href={suggestion.href} target="_blank" rel="noreferrer">{body}</a>
+                  : <Link className="chip task" href={suggestion.href}>{body}</Link>}
+              </li>
+            );
+          })}
           {!fresh && <li><button className="chip quiet" onClick={() => setItems([])}>New session</button></li>}
         </ul>
-        {chatOn === false
-          ? <p className="chat-off">Chat is off. Set ANTHROPIC_API_KEY to turn it on. The suggestions work without it.</p>
-          : (
-            <form className="composer" onSubmit={onSubmit}>
-              <label className="sr" htmlFor="note">Message</label>
-              <textarea id="note" ref={note} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={SCREEN[view].placeholder} />
-              <button className="send" aria-label="Send" disabled={busy || !draft.trim()}>↑</button>
-            </form>
-          )}
       </div>
       <div ref={end} />
     </div>

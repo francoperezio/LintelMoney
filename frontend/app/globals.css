@@ -133,12 +133,6 @@ th.num { text-align: right; }
 .chips { gap: var(--s2); flex-wrap: wrap; padding: 0; list-style: none; display: flex; }
 .chip { background: none; min-height: 36px; }
 .chip:hover:not(:disabled) { border-color: var(--ink); background: var(--raised); }
-.composer { background: var(--panel); border: 1px solid var(--line-strong); border-radius: 26px; align-items: flex-end; gap: .4rem; padding: .4rem; transition: border-color .2s; display: flex; }
-.composer:focus-within { border-color: var(--ink); }
-.composer textarea { font: inherit; color: inherit; resize: none; field-sizing: content; background: none; border: 0; outline: none; flex: 1; max-height: 9rem; padding: .5rem .7rem; }
-.composer textarea::placeholder { color: var(--muted); }
-.composer .send { background: var(--dark); width: 36px; height: 36px; min-height: 0; color: var(--on-dark); border: 0; border-radius: 50%; padding: 0; }
-.chat-off { color: var(--muted); border: 1px dashed var(--line-strong); padding: var(--s3) var(--s4); border-radius: 14px; font-size: .9rem; }
 
 .pick { display: grid; gap: var(--s1); color: var(--muted); font-size: .9rem; }
 .pick div { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -148,14 +142,27 @@ th.num { text-align: right; }
 .option small { color: var(--muted); }
 [aria-pressed="true"] { border-color: var(--ink); background: var(--raised); box-shadow: inset 0 0 0 1px var(--ink); }
 
-/* A new session opens on the question, with the suggestions as a list under the composer. */
-.thread.start .foot { position: static; margin-top: 0; box-shadow: none; display: flex; flex-direction: column-reverse; }
-.thread.start .chips { flex-direction: column; gap: 0; }
-.thread.start .chip { width: 100%; justify-content: flex-start; border-color: transparent; border-radius: 10px; min-height: 44px; padding: 0 var(--s3); font-size: 1rem; color: var(--muted); }
-.thread.start .chip { font-weight: 400; }
-.thread.start .chip::before { content: "→"; color: var(--accent); }
-.thread.start .chip:hover:not(:disabled) { background: var(--raised); }
-.thread.start .chip:hover:not(:disabled) { color: var(--ink); }
+/* Task buttons: an icon, the task and, when it is disabled, why. */
+.task { display: inline-flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink); text-decoration: none; text-align: left; font-size: .9rem; font-weight: 400; }
+.task .icon { flex: none; color: var(--accent); }
+.task-text { display: grid; line-height: 1.25; }
+.task-text b { font-weight: 500; }
+.task-text small { color: var(--muted); font-size: .78rem; }
+.task:disabled { opacity: 1; border-style: dashed; color: var(--muted); }
+.task:disabled .icon { color: var(--muted); }
+.task.wallet { background: var(--dark); color: var(--on-dark); border-color: var(--dark); }
+.task.wallet .icon { color: var(--on-dark); }
+
+/* A new session opens on the question, with every task as a tile. */
+.thread.start .foot { position: static; margin-top: 0; box-shadow: none; }
+.thread.start .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); }
+.thread.start .task { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--s3); padding: var(--s4); border-radius: 14px; min-height: 118px; background: var(--panel); }
+.thread.start .task .icon { width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--side); }
+.thread.start .task.wallet { background: var(--dark); }
+.task.wallet:hover:not(:disabled), .thread.start .task.wallet:hover:not(:disabled) { background: var(--dark); border-color: var(--dark); }
+.thread.start .task.wallet .icon { background: #ffffff1f; }
+.thread.start .task-text b { font-size: 1rem; }
+.thread.start .task:hover:not(:disabled) { border-color: var(--ink); }
 .chip.quiet { border-style: dashed; color: var(--muted); }
 
 .thinking { display: flex; align-items: center; gap: 6px; color: var(--muted); }

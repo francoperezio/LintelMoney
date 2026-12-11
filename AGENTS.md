@@ -76,7 +76,7 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 ### Frontend — Next.js (`frontend/`, TypeScript)
 
-The landing at `/` and the agent screen at `/app`: a chat, the connected Lace wallet's assets in the sidebar, and the recommended actions under the thread. The recommended actions are a pure function of the wallet state (`lib/actions.ts`, tested in `lib/actions.test.ts`), never of the model's answer; the model picks a card and the browser draws it with its own data. Keys are read from the root `.env.local` (see `.env.example`); with `ANTHROPIC_API_KEY` blank the chat is off and the rest of the app works. Official docs: https://nextjs.org/docs
+The landing at `/` and one screen per actor at `/app/<view>` (user, provider, issuer, admin): the connected Lace wallet's assets at a glance, a button for every task of that actor, and a thread of the cards those buttons open. The buttons are a pure function of the screen and the wallet state (`lib/actions.ts`, tested in `lib/actions.test.ts`); a task the wallet cannot do yet stays visible, disabled, with the reason. Keys are read from the root `.env.local` (see `.env.example`). Official docs: https://nextjs.org/docs
 
 ## Specification (`spec/`)
 
