@@ -78,12 +78,17 @@ export function Sign({ need = "wallet", label, summary, problem, build }: { need
       <div className="actions">
         <button className="primary" onClick={() => void go()} disabled={Boolean(blocked || problem) || state.phase === "busy" || state.phase === "sent"}>{label}</button>
         {blocked ? <span className="hint">{blocked.reason}</span> : problem ? <span className="error">{problem}</span> : null}
-        {state.phase === "busy" && <span className="hint" role="status">{state.text}</span>}
-        {(state.phase === "sent" || state.phase === "done") && <span className="hint" role="status">{state.phase === "sent" ? "Submitted, waiting for the chain:" : "On-chain:"} <TxLink hash={state.hash} /></span>}
+        {state.phase === "busy" && <span className="hint" role="status">{state.text.replace(/…$/, "")}<Dots /></span>}
+        {(state.phase === "sent" || state.phase === "done") && <span className="hint" role="status">{state.phase === "sent" ? "Submitted, waiting for the chain:" : "On-chain:"} <TxLink hash={state.hash} />{state.phase === "sent" && <Dots />}</span>}
       </div>
       {state.phase === "error" && <p className="error" role="alert">{state.text}</p>}
     </>
   );
+}
+
+/** Three dots that hop in turn while something is on its way. */
+export function Dots() {
+  return <span className="dots" aria-hidden="true"><i /><i /><i /></span>;
 }
 
 /** Polls until the chain shows the transaction's outputs, up to five minutes. */

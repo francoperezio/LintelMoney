@@ -8,7 +8,7 @@ import { formatUnits, parseUnits, short } from "../../lib/assets";
 import { quoteTerms, type Loan, type MarketSettings, type MarketSnapshot, type Pool, type Token } from "../../lib/market";
 import { DAY_MS, fee, maxDebt, quoteForNeed, quoteProblem, splitPayment } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
-import { amount, day, Health, percent, Sign, TxLink, useApp } from "./shell";
+import { amount, day, Dots, Health, percent, Sign, TxLink, useApp } from "./shell";
 
 // One screen is one chat session, new every time it opens. Above the chat, what
 // that actor needs at a glance; in the chat, cards the browser draws from the
@@ -221,7 +221,7 @@ function Verify({ s }: { s: MarketSnapshot }) {
       {blocked?.hide ? <p className="hint">{blocked.reason}</p> : (
         <div className="actions">
           <button className="primary" disabled={Boolean(blocked) || state.busy} onClick={() => void go()}>Get verified and receive test {t.ticker}</button>
-          {state.busy && <span className="hint" role="status">The issuer is signing: propose, wait the delay, apply, mint…</span>}
+          {state.busy && <span className="hint" role="status">The issuer is signing: propose, wait the delay, apply, mint<Dots /></span>}
         </div>
       )}
       {state.txs && Object.entries(state.txs).map(([label, hash]) => <p key={label} className="hint">{label}: <TxLink hash={hash} /></p>)}
