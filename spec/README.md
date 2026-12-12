@@ -28,3 +28,5 @@ against: if the code and the spec disagree, one of them is wrong.
 - [`lending.md`](lending.md): the Stocky lending protocol: one isolated market
   per synthetic asset, a shared USDrf pool with share tokens, open-ended loans
   on a borrow index, CIP-113 collateral priced by an oracle feed.
+- [`pledge.md`](pledge.md): history. Pledge mode for the earlier per-lender
+  protocol: collateral that stays at its owner's address. Not implemented.
