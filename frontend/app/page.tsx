@@ -25,10 +25,10 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-in">
-            <h1>Borrow dollars against your tokenized assets. Keep the asset.</h1>
+            <h1>Your savings back a dollar card for your family back home.</h1>
             <p className="lp-lead">
-              Lock a synthetic asset, such as tokenized gold, as collateral and receive a dollar stablecoin on Cardano. Repay
-              whenever you want and it is yours again. No sale, no buyer to find.
+              Working in Australia? Lock part of your savings, held as tokenized gold, and give your family cards that spend in
+              dollars. No remittance to send, a limit per card, and your savings stay yours.
             </p>
             <div className="lp-row">
               <OpenApp look="big" />
@@ -37,26 +37,26 @@ export default function Landing() {
           </div>
         </section>
 
-        <dl className="lp-stats" aria-label="Example loan">
-          <div><dt>Collateral locked <small>50 gold tokens at 2,000</small></dt><dd>100,000</dd></div>
-          <div><dt>You receive <small>dollars, 60% of the value</small></dt><dd>60,000</dd></div>
-          <div><dt>You repay <small>a year later, at 8%</small></dt><dd>64,800</dd></div>
-          <div><dt>You get back</dt><dd>Every token</dd></div>
+        <dl className="lp-stats" aria-label="Example line">
+          <div><dt>Rosa locks <small>1 gold token at 2,000</small></dt><dd>2,000</dd></div>
+          <div><dt>Her family line <small>dollars, three cards</small></dt><dd>1,000</dd></div>
+          <div><dt>Her mother spends <small>at the pharmacy</small></dt><dd>35</dd></div>
+          <div><dt>Gold can fall <small>before anything is sold</small></dt><dd>37.5%</dd></div>
         </dl>
 
         <section id="how" className="lp-how">
           <div className="lp-in">
             <div className="lp-panel">
               <span className="lp-eyebrow">How it works</span>
-              <h2>Lock, borrow, repay.</h2>
-              <p className="lp-lead">Your tokens are the collateral. They come back when the debt is paid.</p>
+              <h2>Lock, give cards, repay.</h2>
+              <p className="lp-lead">Your savings stay invested. You only owe what your family spends.</p>
               <OpenApp />
             </div>
             <div className="lp-cards">
-              <article><span className="lp-eyebrow">01</span><h3>Lock</h3><p>Connect Lace and lock your tokens in the market for that asset. They stay yours and cannot move while the loan is open.</p></article>
-              <article><span className="lp-eyebrow">02</span><h3>Borrow</h3><p>Receive dollars from the market&apos;s pool for up to 70% of the collateral value. Interest accrues at the market rate; there is no due date.</p></article>
-              <article><span className="lp-eyebrow">03</span><h3>Repay</h3><p>Pay the debt and the tokens return to your wallet. If the price falls too far, a verified buyer takes the collateral at a discount and the pool is paid.</p></article>
-              <article><span className="lp-eyebrow">Agent</span><h3>Ask what your assets can do.</h3><p>See what you hold, ask about it, and act on it from one screen.</p><Link className="lp-more" href="/app">Open app →</Link></article>
+              <article><span className="lp-eyebrow">01</span><h3>Lock</h3><p>Say how much your family may spend. The app tells you how much gold to lock, and at what price the cards would stop.</p></article>
+              <article><span className="lp-eyebrow">02</span><h3>Give cards</h3><p>One card for your mother, one for your brother, one for your trip. Each with its own monthly limit, which you change or freeze any time.</p></article>
+              <article><span className="lp-eyebrow">03</span><h3>Repay</h3><p>Every month you see what each card spent and repay from your salary. The line stays open and the gold stays yours.</p></article>
+              <article><span className="lp-eyebrow">Family</span><h3>A card, no bank.</h3><p>Your family opens their card screen, sees what they can spend and pays. Nothing to install but the wallet.</p><Link className="lp-more" href="/app/card">Open my card →</Link></article>
             </div>
           </div>
         </section>
@@ -65,7 +65,7 @@ export default function Landing() {
           <div className="lp-in">
             <span className="lp-eyebrow">Transparency</span>
             <h2>Every step is on-chain</h2>
-            <p className="lp-lead">Rates, risk settings, prices, deposits, loans, repayments and liquidations are transactions anyone can read. A rate or risk change is announced on-chain and waits before it applies.</p>
+            <p className="lp-lead">Rates, risk settings, prices, deposits, card payments, repayments and liquidations are transactions anyone can read. A rate or risk change is announced on-chain and waits before it applies.</p>
             <ul className="lp-facts">
               <li>Your wallet is your identity.</li>
               <li>The chain is the record.</li>
@@ -78,10 +78,10 @@ export default function Landing() {
           <div className="lp-in lp-sides">
             <div>
               <h2>Two sides of one market</h2>
-              <p className="lp-lead">Borrow against what you hold, or provide the dollars others borrow.</p>
+              <p className="lp-lead">Give your family a card backed by your savings, or provide the dollars the cards spend.</p>
             </div>
-            <article className="dark"><span className="lp-eyebrow">Borrowers</span><h3>Keep the asset.</h3><p>People and companies with tokenized assets who need dollars for a while and would rather keep the asset.</p><OpenApp look="light" /></article>
-            <article><span className="lp-eyebrow">Providers</span><h3>Earn the interest.</h3><p>Holders of dollar stablecoins who deposit into a market&apos;s pool and earn what its borrowers pay. Withdraw whenever the pool has cash.</p><OpenApp look="line" /></article>
+            <article className="dark"><span className="lp-eyebrow">Migrants</span><h3>Keep your savings.</h3><p>Latin Americans working in Australia who support a family at home and would rather not sell their savings or pay for every transfer.</p><OpenApp look="light" /></article>
+            <article><span className="lp-eyebrow">Providers</span><h3>Earn the interest.</h3><p>Holders of dollar stablecoins who deposit into a market&apos;s pool and earn the interest the family lines pay. Withdraw whenever the pool has cash.</p><OpenApp look="line" /></article>
           </div>
         </section>
       </main>

@@ -3,23 +3,29 @@
 // library or quote.ts: the frontend writes no protocol formula. Amounts are
 // bigint base units; times are POSIX ms.
 import deployment from "../../deployments/preprod.json";
-import type { Deployment, MarketSettings, MarketView, OutRef, PoolDatum, Stocky, Wallet } from "stocky-off-chain";
-import { maxBorrow, normOfBorrow, debtOf, RAY } from "./quote";
+import type { Credential, Deployment, LineCard, LineDatum, MarketSettings, MarketView, OutRef, PoolDatum, Stocky, Wallet } from "stocky-off-chain";
+import { debtOf, maxDebt, RAY } from "./quote";
 
-export type { MarketSettings, OutRef, Stocky, Wallet };
+export type { Credential, LineCard, LineDatum, MarketSettings, OutRef, Stocky, Wallet };
 export const DEPLOYMENT = deployment as unknown as Deployment;
 export const NO_PROVIDER = "Set BLOCKFROST_PROJECT_ID or DEMETER_API_KEY in .env.local";
 
 export type Token = { ticker: string; decimals: number; unit: string };
 export type Pending<T> = T & { applyAfter: number };
 
-/** Under the borrow limit, between the limit and the liquidation line, or past it. */
-export type LoanState = "healthy" | "watch" | "liquidatable";
-export type Loan = {
+/** Under the borrow limit (cards spend), between the limit and the liquidation line (cards stop), or past it. */
+export type LineState = "healthy" | "watch" | "liquidatable";
+/** A card of a line, with what it spent this period and can spend now. */
+export type CardView = LineCard & { spentNow: bigint; available: bigint };
+export type Line = {
   ref: string; out: OutRef; id: string; borrower: string; ownerKey: string;
-  debt: bigint; collateralQty: bigint; value: bigint; ltvBps: bigint; liquidationPrice: bigint; freeCollateral: bigint;
-  state: LoanState;
+  /** The datum as read: manageLine writes its cards back. */
+  datum: LineDatum;
+  debt: bigint; collateralQty: bigint; creditLimit: bigint; periodMs: bigint;
+  value: bigint; ltvBps: bigint; stopPrice: bigint; liquidationPrice: bigint; freeCollateral: bigint;
+  state: LineState;
   liquidation: { sale: bigint; toPool: bigint; surplus: bigint; shortfall: bigint };
+  cards: CardView[];
 };
 
 export type Pool = {
@@ -40,7 +46,7 @@ export type MarketSnapshot = {
   /** Null until the operator creates the pool. */
   pool: Pool | null;
   price: Price | null;
-  loans: Loan[];
+  lines: Line[];
   holders: { current: string[]; pending: Pending<{ holders: string[] }> | null };
   /** Deployment transactions, newest first. */
   activity: { label: string; txHash: string }[];
@@ -62,12 +68,17 @@ export type Raw = {
 
 const out = (ref: string): OutRef => ({ txHash: ref.split("#")[0], outputIndex: Number(ref.split("#")[1]) });
 
-/** Most a new loan against `qty` may borrow now. */
-export function borrowLimit(s: MarketSnapshot, qty: bigint): bigint {
-  return s.price && s.pool ? maxBorrow(qty, s.price.price, s.settings.current, s.pool.index) : 0n;
+/** Most a line on `qty` may owe at today's price. */
+export const debtLimit = (s: MarketSnapshot, qty: bigint) => (s.price ? maxDebt(qty, s.price.price, s.settings.current) : 0n);
+/** What the line itself can still lend now: under its credit limit, the price limit and the pool's cash. */
+export function lineAvailable(s: MarketSnapshot, l: Line): bigint {
+  if (!s.price?.fresh || !s.pool) return 0n;
+  const left = [l.creditLimit - l.debt, debtLimit(s, l.collateralQty) - l.debt, s.pool.cash].reduce((a, b) => (a < b ? a : b));
+  return left > 0n ? left : 0n;
 }
-/** The debt a new borrow of `amount` records, as the validator rounds it. */
-export const debtFor = (s: MarketSnapshot, amount: bigint) => (s.pool ? debtOf(normOfBorrow(amount, s.pool.index), s.pool.index) : amount);
+/** The wallet's cards, on any line. */
+export const cardsOf = (s: MarketSnapshot, keyHash: string) =>
+  s.lines.flatMap((line) => line.cards.flatMap((card, ix) => (card.holder.hash === keyHash ? [{ line, ix, card }] : [])));
 
 /** Pure: what the readers returned, in the shape the screens draw. */
 export function toSnapshot(raw: Raw): MarketSnapshot {
@@ -93,10 +104,11 @@ export function toSnapshot(raw: Raw): MarketSnapshot {
       shareValue: v.shareValue, utilizationBps: v.utilizationBps, supplyRateBps: v.supplyRateBps,
     },
     price: v?.feed ? { price: v.price, created: v.feed.created, expiry: v.feed.expiry, fresh: v.fresh } : null,
-    loans: (v?.loans ?? []).map((l) => ({
-      ref: l.ref, out: out(l.ref), id: l.datum.id, borrower: l.datum.borrower, ownerKey: l.datum.owner.hash,
-      debt: l.debt, collateralQty: l.datum.collateralQty, value: l.value, ltvBps: l.ltvBps, liquidationPrice: l.liquidationPrice,
-      freeCollateral: l.freeCollateral, liquidation: l.liquidation,
+    lines: (v?.lines ?? []).map((l) => ({
+      ref: l.ref, out: out(l.ref), id: l.datum.id, borrower: l.datum.borrower, ownerKey: l.datum.owner.hash, datum: l.datum,
+      debt: l.debt, collateralQty: l.datum.collateralQty, creditLimit: l.datum.creditLimit, periodMs: l.datum.periodMs,
+      value: l.value, ltvBps: l.ltvBps, stopPrice: l.stopPrice, liquidationPrice: l.liquidationPrice,
+      freeCollateral: l.freeCollateral, liquidation: l.liquidation, cards: l.cards,
       state: l.liquidatable ? "liquidatable" : l.ltvBps > s.maxLtvBps ? "watch" : "healthy",
     })),
     activity: Object.entries(d.txs).reverse().map(([label, txHash]) => ({ label, txHash })),
@@ -171,7 +183,7 @@ export function actionBlock(market: MarketState, wallet: { connected: boolean; n
   if (!wallet.connected) return { reason: "Connect Lace", hide: true };
   if (wallet.networkId !== 0) return { reason: "Switch Lace to Preprod", hide: true };
   const roles = market.snapshot.wallet?.roles;
-  // A borrower or liquidator who is not enabled sees the button and why it is off; issuer and operator actions show only to their key.
+  // An owner or liquidator who is not enabled sees the button and why it is off; issuer and operator actions show only to their key.
   if (need !== "wallet" && !roles?.[need]) return { reason: NOT_ROLE[need], hide: need !== "holder" };
   return null;
 }

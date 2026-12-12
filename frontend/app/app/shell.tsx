@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { formatUnits, short } from "../../lib/assets";
-import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LoanState, type MarketState, type Need, type Stocky, type Token } from "../../lib/market";
+import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LineState, type MarketState, type Need, type Stocky, type Token } from "../../lib/market";
 import { useWallet, WalletProvider } from "../../lib/wallet";
 
 const EXPLORER = "https://preprod.cardanoscan.io/";
-const TABS = [["user", "Get money"], ["provider", "Provide USDrf"], ["issuer", "Issue assets"], ["admin", "Manage risk"]] as const;
+const TABS = [["family", "My family line"], ["card", "My card"], ["provider", "Provide USDrf"], ["issuer", "Issue assets"], ["admin", "Manage risk"]] as const;
 
 // What every screen shares: the market snapshot, whether a wallet is acting, why an action is off, and how to sign.
 
@@ -43,11 +43,11 @@ export const day = (ms: number) => new Date(ms).toLocaleDateString("en", { dateS
 export const txUrl = (hash: string) => `${EXPLORER}transaction/${hash}`;
 export const TxLink = ({ hash }: { hash: string }) => <a className="mono" href={txUrl(hash)} target="_blank" rel="noreferrer">{short(hash, 8, 6)}</a>;
 
-const LOAN_STATE: Record<LoanState, [string, string]> = {
-  healthy: ["Healthy", "ok"], watch: ["Above the borrow limit", "warn"], liquidatable: ["Can be liquidated", "bad"],
+const LINE_STATE: Record<LineState, [string, string]> = {
+  healthy: ["Healthy", "ok"], watch: ["Cards stopped", "warn"], liquidatable: ["Can be liquidated", "bad"],
 };
-export function Health({ state }: { state: LoanState }) {
-  const [label, tone] = LOAN_STATE[state];
+export function Health({ state }: { state: LineState }) {
+  const [label, tone] = LINE_STATE[state];
   return <span className={`tag ${tone}`}>{label}</span>;
 }
 
@@ -188,7 +188,7 @@ function AccountMenu({ address, disconnect }: { address: string; disconnect: () 
   );
 }
 
-const LOADING = ["Reading the market", "Reading the pool", "Checking open loans", "Reading the price feed", "Reading the risk settings", "Matching your wallet"];
+const LOADING = ["Reading the market", "Reading the pool", "Checking open lines", "Reading the price feed", "Reading the risk settings", "Matching your wallet"];
 
 /** Centered wheel of phrases while the market loads: a new one rolls in every 800 ms. */
 function Loader() {

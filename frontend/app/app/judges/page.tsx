@@ -70,7 +70,7 @@ export default function Judges() {
         <h3>Where it stands</h3>
         {market.status === "none" && <p>No market is deployed on the test network yet.</p>}
         {market.status === "error" && <p>A market is deployed on the test network, but it could not be read: {market.reason}</p>}
-        {market.status === "live" && <p>A market is live on the Cardano test network{market.snapshot.pool ? `, with ${market.snapshot.loans.length} open loan(s)` : ", waiting for its pool"}. The other screens read it from the chain.</p>}
+        {market.status === "live" && <p>A market is live on the Cardano test network{market.snapshot.pool ? `, with ${market.snapshot.lines.length} open line(s)` : ", waiting for its pool"}. The other screens read it from the chain.</p>}
       </section>
     </article>
   );

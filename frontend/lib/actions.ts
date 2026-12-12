@@ -1,15 +1,17 @@
 // The buttons of each screen: every task of its actor, always in the same order.
 // A task the wallet cannot do yet stays visible, disabled, with the reason.
 // Each one opens a card the browser draws with its own data.
-import type { LoanState } from "./market";
+import type { LineState } from "./market";
 
-export type View = "user" | "provider" | "issuer" | "admin";
+/** `family`: the line's owner. `card`: a family member who holds a card. */
+export type View = "family" | "card" | "provider" | "issuer" | "admin";
 
 export type CardKind =
-  | "assets" | "faucet" | "verify" | "market" | "deposit" | "withdraw" | "borrow" | "loan"
-  | "holders" | "mint" | "create" | "settings" | "price" | "risk" | "reserve" | "loans" | "activity";
-/** A card in the thread; `id` names the loan, `fill` prefills its form. */
-export type CardRef = { card: CardKind; id?: string; fill?: Record<string, string> };
+  | "assets" | "faucet" | "verify" | "market" | "deposit" | "withdraw"
+  | "plan" | "open" | "line" | "cards" | "repay" | "collateral" | "close" | "pay"
+  | "holders" | "mint" | "create" | "settings" | "price" | "risk" | "reserve" | "lines" | "activity";
+/** A card in the thread; `id` names the line, `ix` a card on it, `fill` prefills its form. */
+export type CardRef = { card: CardKind; id?: string; ix?: number; fill?: Record<string, string> };
 
 export type Suggestion =
   | { id: string; label: string; kind: "connect" }
@@ -33,8 +35,10 @@ export type SessionState = {
   hasCollateral: boolean;
   /** The wallet holds the market's share token. */
   hasShares: boolean;
-  /** The wallet's own loans. */
-  loans: { id: string; state: LoanState }[];
+  /** The lines the wallet owns. */
+  lines: { id: string; state: LineState; debt: boolean }[];
+  /** The cards the wallet holds, on any line. */
+  cards: { id: string; ix: number; frozen: boolean; available: boolean }[];
 };
 
 export const LACE_URL = "https://www.lace.io";
@@ -48,22 +52,32 @@ const when = (ok: boolean, label: string, kind: CardKind, reason: string) => (ok
 function tasks(state: SessionState): Suggestion[] {
   const noPool = "The operator has not created the market yet";
   switch (state.view) {
-    case "user": {
-      const none = "You have no open loan";
-      const each = (label: string, key: string, open: (l: SessionState["loans"][number]) => boolean = () => true) => {
-        const ls = state.loans.filter(open);
-        const reason = state.loans.length ? "No loan is under the borrow limit" : none;
-        return ls.length ? ls.map((l) => card(`${label} ${tag(l.id)}`, "loan", l.id, key)) : [off(label.replace(/ loan$/, " a loan"), "loan", reason, key)];
+    case "family": {
+      // One button per line the wallet owns; with none, one disabled button that says so.
+      const each = (label: string, kind: CardKind, ok: (l: SessionState["lines"][number]) => boolean = () => true, why = "") => {
+        const ls = state.lines.filter(ok);
+        const reason = state.lines.length ? why : "You have no open line";
+        return ls.length ? ls.map((l) => card(`${label} ${tag(l.id)}`, kind, l.id)) : [off(label.replace(/ line$/, " a line"), kind, reason)];
       };
       return [
         card("Get verified and receive tXAU", "verify"),
-        !state.pool ? off("Borrow USDrf against tXAU", "borrow", noPool)
-          : when(state.holder && state.hasCollateral, "Borrow USDrf against tXAU", "borrow", "Get verified first"),
-        ...each("Repay loan", "repay"),
-        ...each("Add collateral to loan", "add"),
-        ...each("Take collateral from loan", "take", (l) => l.state === "healthy"),
+        when(state.pool, "Plan a line: what to lock", "plan", noPool),
+        !state.pool ? off("Open a line with cards", "open", noPool)
+          : when(state.holder && state.hasCollateral, "Open a line with cards", "open", "Get verified first"),
+        ...each("See line", "line"),
+        ...each("Manage the cards of line", "cards"),
+        ...each("Repay line", "repay", (l) => l.debt, "Nothing to repay"),
+        ...each("Add or take collateral on line", "collateral"),
+        ...each("Close line", "close", (l) => !l.debt, "Repay the whole debt first"),
         card("Show what my wallet holds", "assets"),
       ];
+    }
+    case "card": {
+      if (!state.cards.length) return [off("Pay with my card", "pay", "No card for this wallet yet: send your address (Settings, Copy my address) to the line owner")];
+      return state.cards.map((c) => {
+        const s: Suggestion = { id: `pay:${c.id}:${c.ix}`, label: `Pay with card ${c.ix + 1} of line ${tag(c.id)}`, kind: "card", ref: { card: "pay", id: c.id, ix: c.ix } };
+        return c.frozen ? { ...s, disabled: "The owner froze this card" } : !c.available ? { ...s, disabled: "Nothing left to spend right now" } : s;
+      });
     }
     case "provider":
       return [
@@ -79,9 +93,9 @@ function tasks(state: SessionState): Suggestion[] {
         when(!state.pool, "Create the market", "create", "The market is already created"),
         card("Change the rate or the risk settings", "settings"),
         card("Update the mock price", "price"),
-        card("Liquidate a loan", "risk"),
+        card("Liquidate a line", "risk"),
         when(state.pool, "Sync the rate and collect the fee", "reserve", noPool),
-        card("Show every loan", "loans"),
+        card("Show every line", "lines"),
         card("Show the latest activity", "activity"),
       ];
   }
