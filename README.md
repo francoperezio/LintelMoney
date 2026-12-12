@@ -30,8 +30,8 @@ A user is a wallet: signing in is connecting Lace on preprod; there are no accou
 | Screen | Tab | For |
 |---|---|---|
 | `/` | | The landing |
-| `/app/user` | My line | Your line if you own one (plan it, open it, give allowances, repay, add or take out gold, close) and the allowances someone gave you (pay with each) |
-| `/app/provider` | Liquidity | Every market side by side (deposit APY, borrow rate, lent of total, cash, share value, your position); get test USDrf, deposit into or withdraw from a market |
+| `/app/user` | My line | Send money to any address, paid from an allowance someone gave you, a line you own, or a line opened for it by locking an asset; Repay while your lines owe; Manage my line (allowances, limit, collateral, close) when you own one |
+| `/app/provider` | Liquidity | Your USDrf balance with a "+" for test USDrf, Deposit and Withdraw, then every market side by side: deposit APY, borrow rate, how much is lent and available, your position. With no wallet, the markets read-only and Connect Lace |
 | `/app/issuer` | Assets | Every asset of the issuer (policy, decimals, supply, what you hold) and its one holder list; create an asset, enable a holder (KYC), mint or transfer each asset. Tasks run only for the issuer's key; anyone else reads |
 | `/app/admin` | Manage market | Every market in one row (price and its age, lent of the pool, lines, rate, LTV limits, what needs attention); open a market's pool |
 | `/app/admin/<ticker>` | Manage market | One market: price, pool, its lines closest to the threshold first; update the price, liquidate, collect the fee, change the settings |

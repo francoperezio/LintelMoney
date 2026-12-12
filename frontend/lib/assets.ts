@@ -34,6 +34,12 @@ export function formatUnits(quantity: bigint, decimals: number): string {
   return fraction ? `${group(whole)}.${fraction}` : group(whole);
 }
 
+/** `formatUnits` cut (not rounded) to at most `places` decimals: "600", not "600.001334". */
+export function formatShort(quantity: bigint, decimals: number, places = 2): string {
+  const cut = decimals > places ? 10n ** BigInt(decimals - places) : 1n;
+  return formatUnits((quantity / cut) * cut, decimals);
+}
+
 export function toHolding(asset: Asset): Holding {
   const quantity = BigInt(asset.quantity);
   if (asset.unit === "lovelace") {

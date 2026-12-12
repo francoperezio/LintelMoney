@@ -328,15 +328,16 @@ Added 2026-12-12. The screen manages every asset of the deployment's one issuer;
 
 ### Several markets and the Liquidity screen (`/app/provider`)
 
-Added 2026-12-12. One market per collateral token (tXAU, tXAG, tUSTB on preprod); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. My line stays on the first market (tXAU); Manage market covers all of them (next section).
+Added 2026-12-12. One market per collateral token (tXAU, tXAG, tUSTB on preprod); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. Manage market covers all of them (next section); My line sends from and repays lines on any market (see *My line: Send money*), its summary still reads the first.
 
 | File | Change |
 |---|---|
 | `off-chain/src/lending.ts` | `Deployment.markets`, `collateral.param`, `marketsOf(dep)` |
 | `off-chain/src/node.ts`, `cli.ts` | `MARKET=<ticker>` picks a market, `writeDeployment` folds it back; `market-add`, `markets`; seeds of every market reserved |
 | `frontend/lib/market.ts` | `stockyFor(wallet, market)`; the snapshot carries `markets`: ticker, pool, the wallet's shares |
-| `frontend/lib/actions.ts` | provider tasks: Get test USDrf, Deposit USDrf, Withdraw my USDrf. Deposit needs a pool and USDrf; withdraw needs shares of any market |
-| `frontend/app/app/session.tsx` | a "Markets" row, one column per market: deposit APY, borrow rate, lent of total with a thin bar, cash available, share value, your position when you hold shares. Deposit and withdraw ask which market (deposit starts on the first, withdraw on the first you hold shares of) |
+| `frontend/lib/actions.ts` | provider tasks: Get test USDrf (quiet), Deposit (primary), Withdraw. Deposit needs a pool and USDrf; withdraw needs shares of any market. With no wallet, no task at all: only Connect Lace |
+| `frontend/app/app/liquidity.tsx` | the screen: title, the wallet balance with a round "+" (Get test USDrf), two pills Deposit and Withdraw (a disabled one shows its reason below), then one card per market: an illustration of the asset, ticker and name, deposit APY as the hero number, borrow rate, a thin bar with "7% lent · 560 available", and your position when you hold shares. Amounts show at most 2 decimals (`formatShort`). With no wallet the markets show read-only and the connect call to action takes the pills' place |
+| `frontend/app/app/session.tsx` | Liquidity draws `liquidity.tsx` instead of the panel and task grid. Deposit and withdraw ask which market (deposit starts on the first, withdraw on the first you hold shares of) |
 
 ### Manage market (`/app/admin`)
 
@@ -357,6 +358,29 @@ A line's health is the library's: `ltvBps` and `liquidatable` from `marketView`.
 | `frontend/app/app/manage.tsx` | the three screens; an opened panel signs on its market through `MarketIx` |
 | `frontend/app/app/admin/[ticker]/page.tsx` | one static page per ticker of the deployment, plus `borrowers` |
 | `frontend/app/app/session.tsx` | the price, settings, liquidate, collect and create panels read the market they were opened for; the price panel offers CoinGecko only when the feed has a source |
+
+### My line: Send money (`/app/user`)
+
+Added 2026-12-12. The user thinks "send money now, repay later". With no wallet the screen shows only Connect Lace. Connected, the task row is a pure function of the wallet's state (`frontend/lib/actions.ts`):
+
+| Wallet | Tasks |
+|---|---|
+| No line, or only allowances on someone's line | Send money |
+| Owns a line, owes nothing | Send money, Manage my line (quiet) |
+| Its lines owe (summed over every market) | Send money, Repay, Manage my line |
+
+Send money is off, with the reason, only while no market has a pool. Its panel asks the amount (USDrf) and a preprod address ("To my wallet" fills the wallet's own), then **Pay it from**: one row per source, one datum per cell, those unusable now kept visible and disabled with the reason. Order: allowances, then the wallet's lines, then one lock option per market with a pool, cheapest rate first (`sendSources` in `frontend/lib/send.ts`, tested). Every source draws exactly the amount sent.
+
+| Source | Row shows | Signatures |
+|---|---|---|
+| An allowance on someone else's line | allowance and line, left this month, the owner pays the interest | 1. Send (`Spend`) |
+| A line the wallet owns, with its own unfrozen allowance that fits | ticker, can be drawn, rate, owed | 1. Send |
+| A line the wallet owns, without that allowance | the same, "adds you first" | 1. Add me to the line, or Raise my allowance (`ManageLine`: a new allowance for the owner's key at the line's limit, or the existing one raised to fit and unfrozen; `selfCards`) 2. Send |
+| Lock an asset (one per market) | how much to lock (`planOptions`, 50% target, on the line limit), rate, what the wallet holds, where spending stops and where it is sold | 1. Open the line (`OpenLine`: the limit is the amount, or the one asked if larger, rounded up to a whole dollar plus one (`lineFor`), since with a borrow index above 1 the debt rounds up past the amount drawn; one allowance for the owner at that limit) 2. Send |
+
+Step 2 finds the line step 1 wrote by that transaction's hash. The protocol allows no other path: `Spend` is authorized only by a card's holder, so an owner sends from their own line only through an allowance of their own.
+
+Repay lists every owing line of the wallet, on any market, each with its repayment. Manage my line lists every line the wallet owns, on any market, with its statement, give an allowance, change allowances or the limit, lock more or take out, and close. The summary at the top of the screen is unchanged. "Open a line" and "Pay with my allowance" are no longer tasks: their flows are sources of Send money.
 
 ### Order of implementation
 

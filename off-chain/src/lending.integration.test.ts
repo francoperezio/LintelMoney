@@ -166,6 +166,23 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     expect(await S().lines()).toHaveLength(0);
     expect((await S().collateralOf(opCred)).qty).toBe(200n * USD);
 
+    // ---- Send money (frontend/lib/send.ts), each drawing exactly the amount sent to another address:
+    // lock an asset (open a line sized to the amount with one allowance for the owner, then spend),
+    // and an owned line without the owner's allowance (add it with ManageLine, then spend). Step 2 finds the line by step 1's hash.
+    const usdOf = async (addr: string) => (await provider.fetchAddressUTxOs(addr)).reduce((t, u) => t + qtyOf(u, S().w.usdrf.unit), 0n);
+    const byTx = async (hash: string) => (await S().lines()).find((l) => l.ref.startsWith(`${hash}#`))!;
+    const sent = 100n * USD, got = await usdOf(is.address);
+    const locked = await send(S(), "send-lock-open", S().openLine({ collateralQty: 1n * USD, creditLimit: sent + 1n * USD, cards: [{ holder: opCred, limit: sent + 1n * USD }] }));
+    const drawn = await send(S(), "send-lock-spend", S().spend((await byTx(locked)).utxo.input, 0, sent, is.address));
+    expect((await byTx(drawn)).datum.debtNorm).toBeGreaterThan(0n);
+    const family = await byTx(await send(S(), "send-own-open", S().openLine({ collateralQty: 1n * USD, creditLimit: 500n * USD, cards: [{ holder: isCred, limit: 50n * USD }] })));
+    await expect(S().spend(family.utxo.input, 0, sent, is.address)).rejects.toThrow(/does not hold/);
+    const added = await send(S(), "send-own-add-me", S().manageLine(family.utxo.input, { cards: [...family.datum.cards, { holder: opCred, limit: 500n * USD, spent: 0n, periodStart: 0n, frozen: false }] }));
+    await send(S(), "send-own-spend", S().spend((await byTx(added)).utxo.input, 1, sent, is.address));
+    expect((await usdOf(is.address)) - got).toBe(2n * sent);
+    for (const l of await S().linesOwnedBy(op.keyHash)) await send(S(), "send-close", S().closeLine((await byTx(await send(S(), "send-repay", S().repay(l.utxo.input, "all")))).utxo.input));
+    expect(await S().lines()).toHaveLength(0);
+
     // ---- a second line drawn to 60,000; the price drops to 1,300 and the issuer (an enabled holder) liquidates
     // credit limit above the draw: with an index above 1 the debt rounds up past the amount drawn
     await send(S(), "line-open-2", S().openLine({ collateralQty: 50n * USD, creditLimit: 61_000n * USD, cards: [{ holder: opCred, limit: 60_000n * USD }] }));

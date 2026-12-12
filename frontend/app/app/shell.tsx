@@ -113,6 +113,8 @@ async function waitFor(hash: string) {
 function Frame({ children }: { children: ReactNode }) {
   const wallet = useWallet();
   const pathname = usePathname();
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [pathname]);
   const [market, setMarket] = useState<MarketState | null>(null);
   const [tick, setTick] = useState(0);
   const connected = wallet.status === "connected";
@@ -142,10 +144,14 @@ function Frame({ children }: { children: ReactNode }) {
       <header className="bar">
         <div className="bar-in">
           <Link href="/" className="brand" aria-label="LintelMoney, back to the landing">LintelMoney</Link>
-          <nav className="tabs" aria-label="Screens">
+          <button type="button" className="burger" aria-label="Menu" aria-expanded={menu} aria-controls="screens" onClick={() => setMenu(!menu)}>
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">{menu ? <path d="M5 5l10 10M15 5L5 15" /> : <path d="M3 6h14M3 10h14M3 14h14" />}</svg>
+          </button>
+          <nav id="screens" className={menu ? "tabs open" : "tabs"} aria-label="Screens">
             {TABS.map(([slug, label]) => (
               <Link key={slug} href={`/app/${slug}`} aria-current={pathname === `/app/${slug}` || pathname.startsWith(`/app/${slug}/`) ? "page" : undefined}>{label}</Link>
             ))}
+            <Link href="/app/judges" className="mobile-only" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
           </nav>
           <div className="account">
             <Link href="/app/judges" className="tab" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>

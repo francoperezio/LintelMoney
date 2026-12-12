@@ -1,14 +1,13 @@
 // The buttons of each screen: every task of its actor, always in the same order.
 // A task the wallet cannot do yet stays visible, disabled, with the reason.
 // Each one opens a card the browser draws with its own data.
-import type { LineState } from "./market";
 
-/** `user`: whoever owns a line, holds cards on one, or both. */
+/** `user`: whoever sends money: from an allowance, their own line, or a line they open to send. */
 export type View = "user" | "provider" | "issuer" | "admin";
 
 export type CardKind =
   | "assets" | "faucet" | "deposit" | "withdraw"
-  | "plan" | "open" | "line" | "cards" | "repay" | "collateral" | "close" | "pay"
+  | "send" | "manage" | "line" | "cards" | "repay" | "collateral" | "close"
   | "holders" | "asset" | "mint" | "transfer" | "create" | "settings" | "price" | "risk" | "reserve";
 /** A card a task opens; `id` names the line, `ix` a card on it, `fill` prefills its form, `market` the market it acts on (index of `marketsOf`, default the first). */
 export type CardRef = { card: CardKind; id?: string; ix?: number; fill?: Record<string, string>; market?: number };
@@ -17,7 +16,7 @@ export type Suggestion =
   | { id: string; label: string; kind: "connect" }
   | { id: string; label: string; kind: "link"; href: string }
   | { id: string; label: string; kind: "notice" }
-  | { id: string; label: string; kind: "card"; ref: CardRef; disabled?: string; note?: string; primary?: boolean };
+  | { id: string; label: string; kind: "card"; ref: CardRef; disabled?: string; note?: string; primary?: boolean; quiet?: boolean };
 
 export type SessionState = {
   view: View;
@@ -42,62 +41,45 @@ export type SessionState = {
   /** The collateral's ticker and how much of it the wallet holds, as shown. */
   ticker: string;
   free: string;
-  /** The line the wallet owns, its numbers as shown. `takeOut`: collateral it can take and keep the limit. */
-  line: { id: string; state: LineState; debt: boolean; owed: string; limit: string; cards: number; takeOut: string } | null;
-  /** The cards the wallet holds, on any line. */
-  cards: { id: string; ix: number; frozen: boolean; available: boolean }[];
+  /** How many lines the wallet owns, on any market. */
+  lines: number;
+  /** What its lines owe in total, as shown; null when nothing is owed. */
+  owed: string | null;
 };
 
 export const LACE_URL = "https://www.lace.io";
 /** `max_cards` of math.ak; the library checks it again when it builds. */
 export const MAX_CARDS = 8;
 
-const card = (label: string, kind: CardKind, id?: string, key: string = kind): Suggestion => ({ id: id ? `${key}:${id}` : key, label, kind: "card", ref: id ? { card: kind, id } : { card: kind } });
-const tag = (id: string) => `${id.slice(0, 6)}…`;
-const off = (label: string, kind: CardKind, reason: string, key: string = kind): Suggestion => ({ id: key, label, kind: "card", ref: { card: kind }, disabled: reason });
+type CardTask = Extract<Suggestion, { kind: "card" }>;
+const card = (label: string, kind: CardKind, id?: string, key: string = kind): CardTask => ({ id: id ? `${key}:${id}` : key, label, kind: "card", ref: id ? { card: kind, id } : { card: kind } });
+const off = (label: string, kind: CardKind, reason: string, key: string = kind): CardTask => ({ id: key, label, kind: "card", ref: { card: kind }, disabled: reason });
 const when = (ok: boolean, label: string, kind: CardKind, reason: string) => (ok ? card(label, kind) : off(label, kind, reason));
 
 const noPool = "The operator has not created the market yet";
 export const NOT_ISSUER = "Connect the issuer wallet";
 
-/** The line the wallet owns: open one, or run it. */
-function lineTasks(state: SessionState): Suggestion[] {
-  const l = state.line, x = state.ticker;
-  if (!l) return [
-    // ponytail: one task; the plan is step 1 and its button opens step 2, the "open" panel
-    when(state.pool, "Open a line", "plan", noPool),
-  ];
-  const task = (key: string, label: string, kind: CardKind, note: string, reason: string | false, fill?: Record<string, string>): Extract<Suggestion, { kind: "card" }> =>
-    ({ id: key, label, kind: "card", ref: { card: kind, id: l.id, ...(fill && { fill }) }, ...(reason ? { disabled: reason } : { note }) });
+/** Send money always; Repay only while the wallet's lines owe; managing them is secondary. */
+function userTasks(state: SessionState): Suggestion[] {
+  const n = state.lines;
   return [
-    { ...task("repay", "Repay", "repay", `${l.owed} owed`, !l.debt && "Nothing owed"), primary: l.debt },
-    task("cards", "Give an allowance", "cards", `${l.cards} of ${MAX_CARDS} used`, l.cards >= MAX_CARDS && `${MAX_CARDS} allowances at most`, { give: "1" }),
-    task("collateral", `Lock more ${x}`, "collateral", `${state.free} free in your wallet`, !state.hasCollateral && `No ${x} in your wallet`),
-    task("take", `Take out ${x}`, "collateral", `up to ${l.takeOut} and keep the limit`, l.takeOut === "0" && "All of it backs the limit", { take: l.takeOut }),
-    task("limit", "Change the limit", "cards", `now ${l.limit}`, false),
-    task("close", "Close the line", "close", `your ${x} comes back`, l.debt && "Repay everything first"),
+    { ...when(state.pool, "Send money", "send", noPool), primary: true },
+    ...(state.owed ? [{ ...card("Repay", "repay"), note: `${state.owed} owed`, primary: false }] : []),
+    ...(n ? [{ ...card(n === 1 ? "Manage my line" : "Manage my lines", "manage"), note: `${n} line${n === 1 ? "" : "s"}`, quiet: true }] : []),
   ];
-}
-
-/** The allowances the wallet holds: one pay task each. */
-function payTasks(state: SessionState): Suggestion[] {
-  if (!state.cards.length) return state.line ? [] : [off("Pay with my allowance", "pay", "No allowance for this wallet yet: send your address (Settings, Copy my address) to the line owner")]; // an owner without an allowance needs no pay button
-  return state.cards.map((c) => {
-    const s: Suggestion = { id: `pay:${c.id}:${c.ix}`, label: `Pay with allowance ${c.ix + 1} of line ${tag(c.id)}`, kind: "card", ref: { card: "pay", id: c.id, ix: c.ix } };
-    return c.frozen ? { ...s, disabled: "The owner froze this allowance" } : !c.available ? { ...s, disabled: "Nothing left to spend right now" } : s;
-  });
 }
 
 /** Every task of the screen; the ones that depend on the wallet carry its state. */
 function tasks(state: SessionState): Suggestion[] {
   switch (state.view) {
     case "user":
-      return [...lineTasks(state), ...payTasks(state)];
+      return userTasks(state);
     case "provider":
+      // The faucet is the quiet "+" beside the balance; Deposit and Withdraw are the two pills.
       return [
-        card("Get test USDrf", "faucet"),
-        !state.pool ? off("Deposit USDrf", "deposit", noPool) : when(state.hasStable, "Deposit USDrf", "deposit", "Get test USDrf first"),
-        when(state.hasShares, "Withdraw my USDrf", "withdraw", "You hold no shares of any market"),
+        { ...card("Get test USDrf", "faucet"), quiet: true },
+        { ...(!state.pool ? off("Deposit", "deposit", noPool) : when(state.hasStable, "Deposit", "deposit", "Get test USDrf first")), primary: true },
+        when(state.hasShares, "Withdraw", "withdraw", "You hold no shares of any market"),
       ];
     case "issuer": {
       // Every task stays visible; only the issuer's key may run them.

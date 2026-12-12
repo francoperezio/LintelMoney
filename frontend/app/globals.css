@@ -46,6 +46,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .tabs a + a::before { content: ""; position: absolute; left: -20px; top: 50%; width: 1px; height: 14px; margin-top: -7px; background: var(--line-strong); }
 .tabs a:hover, .account .tab:hover { color: var(--ink); }
 .tabs a[aria-current], .account .tab[aria-current] { color: var(--ink); border-color: var(--ink); }
+.burger, .tabs .mobile-only { display: none; }
 .account { display: flex; align-items: center; gap: var(--s3); font-size: .9rem; }
 .account button:not(.link), .account .button { min-height: 36px; padding: 0 var(--s4); }
 .bar-note, .demo { max-width: 1080px; margin: 0 auto var(--s3); }
@@ -227,8 +228,14 @@ th.num { text-align: right; }
 @media (max-width: 760px) {
   .bar { position: static; padding: 0 var(--s4); }
   .bar-in { flex-wrap: wrap; gap: 0 var(--s4); padding-top: var(--s3); }
-  .tabs { order: 3; flex: 0 0 100%; }
-  .tabs a { min-height: 48px; }
+  .burger { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; order: -1; margin-left: -10px; }
+  .tabs { display: none; order: 3; flex: 0 0 100%; flex-direction: column; gap: 0; padding: var(--s2) 0 var(--s4); }
+  .tabs.open { display: flex; }
+  .tabs a { min-height: 48px; border-bottom: 0; }
+  .tabs a + a::before { display: none; }
+  .tabs a[aria-current] { font-weight: 600; }
+  .tabs .mobile-only { display: inline-flex; }
+  .account .tab { display: none; }
   .account { margin-left: auto; }
   main { padding: 0 var(--s4); }
   .page { padding-top: var(--s5); }
@@ -352,3 +359,24 @@ button.danger { color: var(--bad); border-color: var(--bad); }
   .borrower .health, .person .chips { grid-column: 1 / -1; }
   .market-head .quote { text-align: left; }
 }
+
+/* Liquidity: balance with its "+" faucet, two pills, then the markets. */
+.liquidity { display: grid; gap: var(--s5); }
+.liquidity header { display: grid; gap: var(--s2); }
+.liquidity h1 { font-size: clamp(2rem, 4.2vw, 2.5rem); }
+.liquidity .balance { display: flex; align-items: center; gap: var(--s3); margin: 0; }
+.liquidity .plus { width: 32px; min-height: 32px; height: 32px; padding: 0; font-size: 1.1rem; line-height: 1; color: var(--accent); }
+.liquidity .pills { display: flex; gap: var(--s3); flex-wrap: wrap; }
+.liquidity .pills button { min-height: 48px; padding: 0 var(--s6); font-size: 1rem; }
+.liquidity .why { margin: calc(-1 * var(--s3)) 0 0; font-size: .85rem; }
+.liquidity .gate { flex: none; place-content: start; justify-items: start; text-align: left; padding: 0; min-height: 0; }
+.liquidity .trio { margin-top: var(--s4); gap: var(--s4); }
+.liquidity .market { gap: var(--s2); padding: var(--s5); }
+.liquidity .market .art { margin-bottom: var(--s2); }
+.liquidity .market h3 { display: flex; align-items: baseline; gap: var(--s2); }
+.liquidity .market .hint { margin: 0; }
+.liquidity .market .hero { display: grid; margin: var(--s3) 0 0; font-size: 2.5rem; font-weight: 300; letter-spacing: -.02em; line-height: 1.1; }
+.liquidity .market .hero small { font-size: .8rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.liquidity .market .chart { margin-top: var(--s3); }
+.liquidity .market .mine { margin: var(--s2) 0 0; padding-top: var(--s3); border-top: 1px solid var(--line); font-weight: 500; }
+.tasks .task.quiet { min-height: 0; background: transparent; border-color: var(--line); }
