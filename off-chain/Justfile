@@ -58,6 +58,8 @@ oracle-publish usd="": _install
     npx tsx src/cli.ts oracle-publish {{usd}}
 market-deploy delay="60000": _install
     npx tsx src/cli.ts market-deploy {{delay}}
+market-renew prefix: _install
+    npx tsx src/cli.ts market-renew {{prefix}}
 market-create seed="100": _install
     npx tsx src/cli.ts market-create {{seed}}
 market-propose field value: _install

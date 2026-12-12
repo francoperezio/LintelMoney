@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { type Credential, DAY_MS, type IssuerKyc, type LineCard, type MarketSettings, type OutRef, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
 import { actors, type Actors, loadEnv, readDeployment, run, runParts, stockyFor, topupOnDevnet, writeDeployment } from "./node.js";
+import { registerWithdrawalScript } from "@contracts-library/meshjs";
 import * as setup from "./setup.js";
 
 const DEC = 6;
@@ -218,6 +219,23 @@ async function main() {
         writeDeployment(d);
       }
       return;
+    }
+    case "market-renew": {
+      // A new market script on the same settings, oracle and token: a fresh seed, its withdrawal
+      // stake registered, the old market's txs kept under "<prefix>-". Then market-deploy (reference
+      // script), issuer-allow script:<hash>, issuer-apply, market-create.
+      const d = need(), m = d.market;
+      if (!m || !d.txs["market-launch"]) throw new Error("No launched market to renew: run market-deploy");
+      if (!d.txs["market-stake"]) {
+        const prefix = arg(0, "prefix for the old market's txs");
+        for (const k of ["market-ref-script", "market-create", "issuer-allow", "issuer-apply"]) if (d.txs[k]) { d.txs[`${prefix}-${k}`] = d.txs[k]!; delete d.txs[k]; }
+        m.seed = (await setup.seeds(a.operator, 1))[0]!;
+        delete m.refScript;
+        writeDeployment(d);
+        const s = op();
+        await runParts(s, "market-stake", [registerWithdrawalScript(s.market.script)] as never, d, besides(m.seed));
+      }
+      return console.log(`market script ${op().market.hash}; next: market-deploy, issuer-allow script:${op().market.hash}`);
     }
     case "market-create": {
       // The seed deposit is never withdrawn: it keeps the first share price honest.

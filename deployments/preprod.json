@@ -45,11 +45,21 @@
     "token-register": "5c66ad4ddb93415cae6387581ed65c83d83da1589a6ff79ee42053b350d230c7",
     "oracle-launch": "bd27386101e3bcd2f9b7cddf296bb9068842d4186e9c0f77f74d096bebeb9889",
     "market-launch": "b6a626120e488ad2cd3d33d8e7863d58b8c913502ecce94ef69616d286b6d253",
-    "market-ref-script": "dfbf5e8a6b8b195b1cf57b79a12b24c36ef54032167e0fa0ee93096df9b135b2",
     "token-mint": "1bea7c4d335a292d3a8b7ce807a39109ea688d4c78cbca7a32a07514465cfcad",
-    "issuer-allow": "7f3501db446c363b4e70a87ab6a8fac4c44eebd6ce62f39c455f99018bfc064a",
-    "market-create": "a33e9e236ea7d0881a98c754b4619920eab2c0c0bf546b02a04de0c9f53078b3",
-    "issuer-apply": "be1fe8af82a64bf8c097aa819c20c52d5d2730edb2cd1a617cb56a04a126f988"
+    "txau-market-ref-script": "dfbf5e8a6b8b195b1cf57b79a12b24c36ef54032167e0fa0ee93096df9b135b2",
+    "txau-market-create": "a33e9e236ea7d0881a98c754b4619920eab2c0c0bf546b02a04de0c9f53078b3",
+    "txau-issuer-allow": "7f3501db446c363b4e70a87ab6a8fac4c44eebd6ce62f39c455f99018bfc064a",
+    "txau-issuer-apply": "be1fe8af82a64bf8c097aa819c20c52d5d2730edb2cd1a617cb56a04a126f988",
+    "market-stake": "9e9797bf6ced355b7c4a14849a94872235341b3ef0d080b186d9b3c1a2f9a9c5",
+    "market-ref-script": "dd6fcda1a45788f95b6e48c71f71b1cf3208ed697c69bfd8b5f0c51c592c2ee7",
+    "issuer-allow": "d93ab1937ce087bc56b12cc054ecbc537b9fb94139c17b088c393d5846e56c3a",
+    "issuer-apply": "5e432251f9cb3b012f5b8482213ad6808f33f39d5b4eeeea640ce1f96d7635e3",
+    "market-create": "6b4dca9dfb0421298d63c1090dcd9147c7808009f4825fcc0a042cdf10fbf2b1",
+    "deposit": "9d496f0c92b3badb167f100371b3adacf53aabb78323095b5ccab05c4ef9ae6e",
+    "oracle-publish": "a569731cf8528ffa07238f4a49daeebfe404f8666927fbc24a36873890c1538a",
+    "line-open": "1fb557bc648af2cd0fda2c2abd81b6ea01a9d24e1020bf4b1bb98fc94e2f1dcc",
+    "spend": "542ec351594c60f9859c55f83db947692eef6521c3140001642383213f2063b3",
+    "repay": "27beb69dcfaec862bc541a44afd6ae8e13585be287489e54c1805c3b32d5de94"
   },
   "issuer": {
     "key": "edd836d609a95c5f218310a0cadfc2bf8240a13c1015a5ad77eae156",
@@ -82,10 +92,10 @@
     "oracleAddress": "addr_test1wpcgl730uddjeq23l30x88mf56ynl96qnnnaaqsxm0z4jqsx44q9h",
     "marketSettingsPolicy": "a468465b0b5accfe0bbae26026dfd54358381b8025bce81a0405f1be",
     "marketSettingsAddress": "addr_test1wzjxs3jmpddvelstht3xqfkl64p4swqmsqjme6q6qszlr0sfydj8h",
-    "market": "beb0ee0e92f7836edc4d8cf73b1e53d5e68fa40c1eb078522932698f",
-    "poolAddress": "addr_test1wzltpmswjtmcxmkufkx0wwc72027drayps0tq7zj9yexnrc2maahp",
-    "shareUnit": "beb0ee0e92f7836edc4d8cf73b1e53d5e68fa40c1eb078522932698f7368617265",
-    "loanAddress": "addr_test1xrec6cd3llg994ak4f62gs0ude04zd0ehzrxuqh390yw8la7krhqayhhsdhdcnvv7ua3u574u686grq7kpu9y2fjdx8slxrk3e"
+    "market": "fa49c9109cd58cd78c8faaae70d93cb4693c8b04187247bf55b56839",
+    "poolAddress": "addr_test1wraynjgsnn2ce4uv3742uuxe8j6xj0ytqsv8y3al2k6kswgv2t6rv",
+    "shareUnit": "fa49c9109cd58cd78c8faaae70d93cb4693c8b04187247bf55b568397368617265",
+    "vaultAddress": "addr_test1xrec6cd3llg994ak4f62gs0ude04zd0ehzrxuqh390yw8ll6f8y3p8x43ntcera24ecdj095dy7gkpqcwfrm74d4dqusdrpquj"
   },
   "oracle": {
     "key": "ed7dd1fe0a2d8fd93ebf04a62e7399b51e80a4c1f8446c4030ff2571",
@@ -100,7 +110,7 @@
   },
   "market": {
     "seed": {
-      "txHash": "eb65fe1231822ce305107e2cb1c5d2bf5037f8ebe3e8ef9d29c1c44bd5b82977",
+      "txHash": "dfbf5e8a6b8b195b1cf57b79a12b24c36ef54032167e0fa0ee93096df9b135b2",
       "outputIndex": 1
     },
     "settings": {
@@ -113,7 +123,7 @@
     },
     "treasury": "addr_test1qrkhm507pgkclkf7huz2vtnnnx63aq9yc8uygmzqxrlj2uwswd8hdxw7lrzygsqqn0rn95rytg2r5t2zrpwf792xlzkshwgvkd",
     "refScript": {
-      "txHash": "dfbf5e8a6b8b195b1cf57b79a12b24c36ef54032167e0fa0ee93096df9b135b2",
+      "txHash": "dd6fcda1a45788f95b6e48c71f71b1cf3208ed697c69bfd8b5f0c51c592c2ee7",
       "outputIndex": 0
     }
   }
