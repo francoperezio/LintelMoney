@@ -1,9 +1,11 @@
 //// `market`: one isolated lending market per synthetic asset. One shared pool
-//// UTxO holds the USDrf that providers deposit for share tokens; each loan is
-//// one UTxO at the CIP-113 PLB, owned by this script, with an open-ended debt
-//// on a borrow index. Every rule lives in the `withdraw` handler, which runs
-//// once per transaction; `spend` and `mint` only ask for that withdrawal.
-//// Spec: `spec/lending.md`.
+//// UTxO holds the USDrf that providers deposit for share tokens. Each credit
+//// line is one UTxO at this script's address, with its cards and an
+//// open-ended debt on a borrow index; its collateral sits apart, in vaults at
+//// the CIP-113 PLB owned by this script, whose datum is the line id. Every
+//// rule lives in the `withdraw` handler, which runs once per transaction;
+//// `spend` and `mint` only ask for that withdrawal.
+//// Spec: `spec/lending.md`, `spec/card.md` (which wins where they disagree).
 
 use aiken/cbor
 use aiken/collection/dict
@@ -11,6 +13,7 @@ use aiken/collection/list
 use aiken/collection/pairs
 use aiken/crypto.{blake2b_256}
 use aiken/interval.{Finite, Interval, IntervalBound}
+use aiken/primitive/bytearray
 use cardano/address.{Address, Credential, Inline, Script, VerificationKey}
 use cardano/assets.{AssetName, Assets, PolicyId}
 use cardano/certificate.{Certificate}
@@ -23,9 +26,9 @@ use contracts_library/withdraw_zero.{accept_registration}
 use helpers as h
 use stocky/math
 use stocky/types.{
-  Action, AddCollateral, Borrow, Collect, Create, Deposit, GenericData,
-  Liquidate, LoanDatum, MarketConfig, MarketSettings, OracleDatum, PoolDatum,
-  Repay, Sync, Withdraw, WithdrawCollateral,
+  Action, AddCollateral, Card, CloseLine, Collect, Create, Deposit, GenericData,
+  LineDatum, Liquidate, ManageLine, MarketConfig, MarketSettings, OpenLine,
+  OracleDatum, PoolDatum, Repay, Spend, Sync, Withdraw, WithdrawCollateral,
 }
 
 /// Name of the NFT of every Settings instance.
@@ -42,14 +45,15 @@ pub const max_range_ms = 600_000
 validator market(cfg: MarketConfig) {
   withdraw(action: Action, account: Credential, self: Transaction) {
     expect Script(own) = account
-    let pools = pool_inputs(self, own)
-    let loans = loan_inputs(self, cfg, own)
+    let (pools, lines) = market_inputs(self, own)
+    let vaults = vault_inputs(self, cfg, own)
     let minted = self.mint |> assets.tokens(own) |> dict.to_pairs
     when action is {
       Create { pool_out_ix } -> {
         let (lower, _) = bounds(self)
         expect [] = pools
-        expect [] = loans
+        expect [] = lines
+        expect [] = vaults
         let s = read_market(self, cfg)
         expect Some(out) = list.at(self.outputs, pool_out_ix)
         let cash = stable_of(out.value, cfg)
@@ -78,7 +82,8 @@ validator market(cfg: MarketConfig) {
       Deposit { amount, pool_out_ix } -> {
         let (lower, _) = bounds(self)
         expect [pool_in] = pools
-        expect [] = loans
+        expect [] = lines
+        expect [] = vaults
         let (p, cash) = accrued(pool_in, own, cfg, lower)
         let shares = math.shares_for(amount, p, cash)
         and {
@@ -99,7 +104,8 @@ validator market(cfg: MarketConfig) {
       Withdraw { shares, pool_out_ix } -> {
         let (lower, _) = bounds(self)
         expect [pool_in] = pools
-        expect [] = loans
+        expect [] = lines
+        expect [] = vaults
         let (p, cash) = accrued(pool_in, own, cfg, lower)
         let paid = math.withdrawal_for(shares, p, cash)
         and {
@@ -118,33 +124,100 @@ validator market(cfg: MarketConfig) {
         }
       }
 
-      Borrow { amount, pool_out_ix, loan_out_ix } -> {
+      OpenLine { line_out_ix, vault_out_ix } -> {
+        let (lower, _) = bounds(self)
+        expect [] = pools
+        expect [] = lines
+        expect [] = vaults
+        expect Some(first) = list.head(self.inputs)
+        let id = id_of(first.output_reference)
+        expect Some(line_out) = list.at(self.outputs, line_out_ix)
+        expect Some(vault_out) = list.at(self.outputs, vault_out_ix)
+        let line = line_output(line_out, own, id)
+        let qty = vault_output(vault_out, cfg, own, id)
+        and {
+          minted == [Pair(id, 1)],
+          qty > 0,
+          line.debt_norm == 0,
+          line.collateral_qty == qty,
+          line.lovelace == assets.lovelace_of(line_out.value) + assets.lovelace_of(
+            vault_out.value,
+          ),
+          list.all(
+            line.cards,
+            fn(c) { c.spent == 0 && c.period_start == lower },
+          ),
+          is_authorized(line.owner, self.extra_signatories, self.withdrawals),
+        }
+      }
+
+      ManageLine { line_out_ix } -> {
+        expect [] = pools
+        expect [line_in] = lines
+        expect [] = vaults
+        let (id, line) = line_of(line_in, own)
+        expect Some(out) = list.at(self.outputs, line_out_ix)
+        let next = line_output(out, own, id)
+        and {
+          is_authorized(line.owner, self.extra_signatories, self.withdrawals),
+          minted == [],
+          out.value == line_in.output.value,
+          next == LineDatum {
+            ..line,
+            credit_limit: next.credit_limit,
+            period_ms: next.period_ms,
+            cards: next.cards,
+          },
+        }
+      }
+
+      Spend { card_ix, amount, pool_out_ix, line_out_ix } -> {
         let (lower, upper) = bounds(self)
         expect [pool_in] = pools
-        expect [] = loans
+        expect [line_in] = lines
+        expect [] = vaults
+        let (_, line) = line_of(line_in, own)
         let s = read_market(self, cfg)
         let price = read_price(self, s, upper)
         let (accrued_pool, cash) = accrued(pool_in, own, cfg, lower)
         let p = math.sync(accrued_pool, s)
+        expect Some(card) = list.at(line.cards, card_ix)
+        let (spent_base, period_start) = math.card_period(
+          card,
+          line.period_ms,
+          lower,
+        )
         let norm = math.norm_of_borrow(amount, p.index)
-        let id = id_of(pool_in.output_reference)
-        expect Some(loan_out) = list.at(self.outputs, loan_out_ix)
-        let loan = loan_output(loan_out, cfg, own, id)
+        let debt = math.debt_of(line.debt_norm + norm, p.index)
+        let spent = Card { ..card, spent: spent_base + amount, period_start }
         and {
+          is_authorized(card.holder, self.extra_signatories, self.withdrawals),
+          !card.frozen,
+          minted == [],
           amount > 0,
           amount <= cash,
-          minted == [Pair(id, 1)],
-          loan == LoanDatum {
-            ..loan,
-            debt_norm: norm,
-            lovelace: assets.lovelace_of(loan_out.value),
-          },
-          loan.collateral_qty > 0,
-          math.borrowable(
-            math.debt_of(norm, p.index),
-            loan.collateral_qty,
-            price,
-            s,
+          spent_base + amount <= card.limit,
+          debt <= line.credit_limit,
+          math.borrowable(debt, line.collateral_qty, price, s),
+          next_line(
+            self,
+            own,
+            line_out_ix,
+            line_in,
+            LineDatum {
+              ..line,
+              debt_norm: line.debt_norm + norm,
+              cards: list.indexed_map(
+                line.cards,
+                fn(i, c) {
+                  if i == card_ix {
+                    spent
+                  } else {
+                    c
+                  }
+                },
+              ),
+            },
           ),
           next_pool(
             self,
@@ -157,41 +230,31 @@ validator market(cfg: MarketConfig) {
         }
       }
 
-      Repay { amount, pool_out_ix, loan_out_ix } -> {
+      Repay { amount, pool_out_ix, line_out_ix } -> {
         let (lower, _) = bounds(self)
         expect [pool_in] = pools
-        expect [loan_in] = loans
-        let (id, loan) = loan_of(loan_in, own)
+        expect [line_in] = lines
+        expect [] = vaults
+        let (_, line) = line_of(line_in, own)
         let (p, _) = accrued(pool_in, own, cfg, lower)
-        let debt = math.debt_of(loan.debt_norm, p.index)
-        let full = amount == debt
-        let reduce = if full {
-          loan.debt_norm
+        let debt = math.debt_of(line.debt_norm, p.index)
+        let reduce = if amount == debt {
+          line.debt_norm
         } else {
           math.norm_of_repay(amount, p.index)
         }
-        expect Some(out) = list.at(self.outputs, loan_out_ix)
         and {
+          minted == [],
           amount > 0,
           amount <= debt,
           reduce > 0,
-          if full {
-            and {
-              minted == [Pair(id, -1)],
-              out.address == Address(Script(cfg.plb), Some(Inline(loan.owner))),
-              collateral_of(out.value, cfg) >= loan.collateral_qty,
-              assets.lovelace_of(out.value) >= loan.lovelace,
-              out.datum == InlineDatum(id),
-            }
-          } else {
-            and {
-              minted == [],
-              loan_output(out, cfg, own, id) == LoanDatum {
-                ..loan,
-                debt_norm: loan.debt_norm - reduce,
-              },
-            }
-          },
+          next_line(
+            self,
+            own,
+            line_out_ix,
+            line_in,
+            LineDatum { ..line, debt_norm: line.debt_norm - reduce },
+          ),
           next_pool(
             self,
             cfg,
@@ -203,24 +266,36 @@ validator market(cfg: MarketConfig) {
         }
       }
 
-      AddCollateral { loan_out_ix } -> {
+      AddCollateral { line_out_ix, vault_out_ix } -> {
         expect [] = pools
-        expect [loan_in] = loans
-        let (id, loan) = loan_of(loan_in, own)
-        expect Some(out) = list.at(self.outputs, loan_out_ix)
-        let next = loan_output(out, cfg, own, id)
+        expect [line_in] = lines
+        let (id, line) = line_of(line_in, own)
+        let held = vault_in(vaults, id)
+        expect Some(out) = list.at(self.outputs, vault_out_ix)
+        let qty = vault_output(out, cfg, own, id)
         and {
           minted == [],
-          next.collateral_qty > loan.collateral_qty,
-          next == LoanDatum { ..loan, collateral_qty: next.collateral_qty },
+          qty >= collateral_of(held, cfg),
+          qty > line.collateral_qty,
+          assets.lovelace_of(out.value) + assets.lovelace_of(
+            line_in.output.value,
+          ) >= line.lovelace,
+          next_line(
+            self,
+            own,
+            line_out_ix,
+            line_in,
+            LineDatum { ..line, collateral_qty: qty },
+          ),
         }
       }
 
-      WithdrawCollateral { qty, loan_out_ix } -> {
+      WithdrawCollateral { qty, line_out_ix, vault_out_ix } -> {
         let (lower, upper) = bounds(self)
         expect [] = pools
-        expect [loan_in] = loans
-        let (id, loan) = loan_of(loan_in, own)
+        expect [line_in] = lines
+        let (id, line) = line_of(line_in, own)
+        let held = vault_in(vaults, id)
         let s = read_market(self, cfg)
         let price = read_price(self, s, upper)
         expect Some(pool_ref) = list.find(
@@ -228,48 +303,69 @@ validator market(cfg: MarketConfig) {
           fn(i) { assets.quantity_of(i.output.value, own, pool_name) == 1 },
         )
         let (p, _) = accrued(pool_ref, own, cfg, lower)
-        expect Some(out) = list.at(self.outputs, loan_out_ix)
-        let next = loan_output(out, cfg, own, id)
+        expect Some(out) = list.at(self.outputs, vault_out_ix)
+        let left = vault_output(out, cfg, own, id)
         and {
-          is_authorized(loan.owner, self.extra_signatories, self.withdrawals),
+          is_authorized(line.owner, self.extra_signatories, self.withdrawals),
           minted == [],
           qty > 0,
-          next == LoanDatum {
-            ..loan,
-            collateral_qty: loan.collateral_qty - qty,
-          },
-          next.collateral_qty > 0,
-          math.borrowable(
-            math.debt_of(loan.debt_norm, p.index),
-            next.collateral_qty,
-            price,
-            s,
+          left == collateral_of(held, cfg) - qty,
+          left > 0,
+          assets.lovelace_of(out.value) + assets.lovelace_of(
+            line_in.output.value,
+          ) >= line.lovelace,
+          math.borrowable(math.debt_of(line.debt_norm, p.index), left, price, s),
+          next_line(
+            self,
+            own,
+            line_out_ix,
+            line_in,
+            LineDatum { ..line, collateral_qty: left },
           ),
+        }
+      }
+
+      CloseLine { owner_out_ix } -> {
+        expect [] = pools
+        expect [line_in] = lines
+        let (id, line) = line_of(line_in, own)
+        let held = collateral_of(vault_in(vaults, id), cfg)
+        expect Some(out) = list.at(self.outputs, owner_out_ix)
+        and {
+          is_authorized(line.owner, self.extra_signatories, self.withdrawals),
+          line.debt_norm == 0,
+          minted == [Pair(id, -1)],
+          held >= line.collateral_qty,
+          out.address == Address(Script(cfg.plb), Some(Inline(line.owner))),
+          collateral_of(out.value, cfg) >= held,
+          out.datum == InlineDatum(id),
         }
       }
 
       Liquidate { pool_out_ix, borrower_out_ix } -> {
         let (lower, upper) = bounds(self)
         expect [pool_in] = pools
-        expect [loan_in] = loans
-        let (id, loan) = loan_of(loan_in, own)
+        expect [line_in] = lines
+        let (id, line) = line_of(line_in, own)
+        let held = collateral_of(vault_in(vaults, id), cfg)
         let s = read_market(self, cfg)
         let price = read_price(self, s, upper)
         let (accrued_pool, _) = accrued(pool_in, own, cfg, lower)
         let p = math.sync(accrued_pool, s)
-        let debt = math.debt_of(loan.debt_norm, p.index)
+        let debt = math.debt_of(line.debt_norm, p.index)
         let (to_pool, surplus, shortfall) = math.split_liquidation(
-          math.sale(loan.collateral_qty, price, s),
+          math.sale(line.collateral_qty, price, s),
           debt,
         )
         expect Some(b) = list.at(self.outputs, borrower_out_ix)
         and {
           minted == [Pair(id, -1)],
-          math.liquidatable(debt, loan.collateral_qty, price, s),
+          held >= line.collateral_qty,
+          math.liquidatable(debt, line.collateral_qty, price, s),
           borrower_out_ix != pool_out_ix,
-          b.address == loan.borrower,
+          b.address == line.borrower,
           b.datum == InlineDatum(id),
-          assets.lovelace_of(b.value) >= loan.lovelace,
+          assets.lovelace_of(b.value) >= line.lovelace,
           stable_of(b.value, cfg) >= surplus,
           next_pool(
             self,
@@ -279,7 +375,7 @@ validator market(cfg: MarketConfig) {
             to_pool,
             PoolDatum {
               ..p,
-              borrowed_norm: p.borrowed_norm - loan.debt_norm,
+              borrowed_norm: p.borrowed_norm - line.debt_norm,
               reserve: math.absorb(p.reserve, shortfall),
             },
           ),
@@ -289,7 +385,8 @@ validator market(cfg: MarketConfig) {
       Sync { pool_out_ix } -> {
         let (lower, _) = bounds(self)
         expect [pool_in] = pools
-        expect [] = loans
+        expect [] = lines
+        expect [] = vaults
         let s = read_market(self, cfg)
         let (p, _) = accrued(pool_in, own, cfg, lower)
         and {
@@ -301,7 +398,8 @@ validator market(cfg: MarketConfig) {
       Collect { amount, pool_out_ix, treasury_out_ix } -> {
         let (lower, _) = bounds(self)
         expect [pool_in] = pools
-        expect [] = loans
+        expect [] = lines
+        expect [] = vaults
         let (p, cash) = accrued(pool_in, own, cfg, lower)
         expect Some(t) = list.at(self.outputs, treasury_out_ix)
         and {
@@ -350,27 +448,37 @@ validator market(cfg: MarketConfig) {
 
 // ---------------------------------------------------------------- helpers
 
-/// Loan ids: the hash of the pool input's reference, so unique.
+/// Line ids: the hash of the OpenLine's first input reference, so unique.
 pub fn id_of(ref: OutputReference) -> ByteArray {
   blake2b_256(cbor.serialise(ref))
 }
 
-fn pool_inputs(self: Transaction, own: ByteArray) -> List<Input> {
-  list.filter(
-    self.inputs,
-    fn(i) { i.output.address.payment_credential == Script(own) },
-  )
+/// The inputs at the market's payment credential, split into those holding
+/// the pool NFT and the rest. Every one of the rest must be a line
+/// (`line_of`), so a UTxO sent there without a line NFT is never spendable.
+fn market_inputs(
+  self: Transaction,
+  own: ByteArray,
+) -> (List<Input>, List<Input>) {
+  self.inputs
+    |> list.filter(fn(i) { i.output.address.payment_credential == Script(own) })
+    |> list.partition(
+        fn(i) { assets.quantity_of(i.output.value, own, pool_name) == 1 },
+      )
 }
 
-fn loan_inputs(
+fn vault_inputs(
   self: Transaction,
   cfg: MarketConfig,
   own: ByteArray,
 ) -> List<Input> {
-  list.filter(self.inputs, fn(i) { i.output.address == loan_address(cfg, own) })
+  list.filter(
+    self.inputs,
+    fn(i) { i.output.address == vault_address(cfg, own) },
+  )
 }
 
-pub fn loan_address(cfg: MarketConfig, own: ByteArray) -> Address {
+pub fn vault_address(cfg: MarketConfig, own: ByteArray) -> Address {
   Address(Script(cfg.plb), Some(Inline(Script(own))))
 }
 
@@ -417,35 +525,76 @@ fn next_pool(
   }
 }
 
-/// The loan's id and datum. The NFT name and the datum id must agree.
-fn loan_of(input: Input, own: ByteArray) -> (ByteArray, LoanDatum) {
+/// The line's id and datum: exactly one market token, a 32-byte name (so
+/// never `pool` nor `share`), and a datum whose id is that name.
+fn line_of(input: Input, own: ByteArray) -> (ByteArray, LineDatum) {
   expect [Pair(id, 1)] = input.output.value
     |> assets.tokens(own)
     |> dict.to_pairs
+  expect bytearray.length(id) == 32
   expect InlineDatum(raw) = input.output.datum
-  expect loan: LoanDatum = raw
-  expect loan.id == id
-  (id, loan)
+  expect line: LineDatum = raw
+  expect line.id == id
+  (id, line)
 }
 
-/// A loan output: the loan address, only lovelace, the collateral and its NFT,
-/// at least the datum's lovelace, an inline datum, no reference script.
-fn loan_output(
+/// A line output: at the market's address with no stake credential, only
+/// lovelace and its NFT, no reference script, a usable inline datum.
+fn line_output(out: Output, own: ByteArray, id: ByteArray) -> LineDatum {
+  expect out.address == Address(Script(own), None)
+  expect out.reference_script == None
+  expect assets.quantity_of(out.value, own, id) == 1
+  expect only_holds(out.value, [(own, id)])
+  expect InlineDatum(raw) = out.datum
+  expect line: LineDatum = raw
+  expect line.id == id
+  expect line.credit_limit >= 0
+  expect line.period_ms > 0
+  expect list.length(line.cards) <= math.max_cards
+  expect list.all(line.cards, fn(c) { c.limit >= 0 && c.spent >= 0 })
+  line
+}
+
+/// The output at `ix` continues the line: same value, exactly `datum`.
+fn next_line(
+  self: Transaction,
+  own: ByteArray,
+  ix: Int,
+  line_in: Input,
+  datum: LineDatum,
+) -> Bool {
+  expect Some(out) = list.at(self.outputs, ix)
+  and {
+    out.value == line_in.output.value,
+    line_output(out, own, datum.id) == datum,
+  }
+}
+
+/// What the vault inputs hold together. Each must carry the line's id.
+fn vault_in(vaults: List<Input>, id: ByteArray) -> Assets {
+  list.foldl(
+    vaults,
+    assets.zero,
+    fn(i, total) {
+      expect i.output.datum == InlineDatum(id)
+      assets.merge(total, i.output.value)
+    },
+  )
+}
+
+/// A vault output: the vault address, only lovelace and the collateral, the
+/// line id as inline datum, no reference script. Returns its collateral.
+fn vault_output(
   out: Output,
   cfg: MarketConfig,
   own: ByteArray,
   id: ByteArray,
-) -> LoanDatum {
-  expect out.address == loan_address(cfg, own)
+) -> Int {
+  expect out.address == vault_address(cfg, own)
   expect out.reference_script == None
-  expect assets.quantity_of(out.value, own, id) == 1
-  expect only_holds(out.value, [(own, id), cfg.collateral])
-  expect InlineDatum(raw) = out.datum
-  expect loan: LoanDatum = raw
-  expect loan.id == id
-  expect loan.collateral_qty == collateral_of(out.value, cfg)
-  expect assets.lovelace_of(out.value) >= loan.lovelace
-  loan
+  expect only_holds(out.value, [cfg.collateral])
+  expect out.datum == InlineDatum(id)
+  collateral_of(out.value, cfg)
 }
 
 fn only_holds(value: Assets, allowed: List<(PolicyId, AssetName)>) -> Bool {
@@ -791,14 +940,62 @@ test deposit_too_small_for_one_share() fail {
   )
 }
 
-test deposit_with_a_loan_input() fail {
+test deposit_with_a_line_input() fail {
   run(
     Deposit { amount: usd(1_000), pool_out_ix: 0 },
     Transaction {
       ..deposit_ok(),
       inputs: [
         h.pool_input(usd(100_100), h.pool_datum()),
-        h.loan_input(h.loan_datum()),
+        h.line_input(h.line_datum()),
+      ],
+    },
+  )
+}
+
+/// Lines live at the pool's payment credential: only the pool NFT makes an
+/// input the pool.
+test deposit_into_a_line_input_counted_as_the_pool() fail {
+  let line = h.line_input(h.line_datum())
+  run(
+    Deposit { amount: usd(1_000), pool_out_ix: 0 },
+    Transaction {
+      ..deposit_ok(),
+      inputs: [
+        Input {
+          ..line,
+          output: Output {
+            ..line.output,
+            value: assets.add(
+              line.output.value,
+              h.stable_policy,
+              h.stable_name,
+              usd(100_100),
+            ),
+            datum: InlineDatum(h.pool_datum()),
+          },
+        },
+      ],
+    },
+  )
+}
+
+test deposit_with_a_stray_utxo_at_the_market() fail {
+  run(
+    Deposit { amount: usd(1_000), pool_out_ix: 0 },
+    Transaction {
+      ..deposit_ok(),
+      inputs: [
+        h.pool_input(usd(100_100), h.pool_datum()),
+        Input {
+          output_reference: h.ref("stray", 0),
+          output: Output {
+            address: h.pool_address(),
+            value: assets.from_lovelace(2_000_000),
+            datum: NoDatum,
+            reference_script: None,
+          },
+        },
       ],
     },
   )
@@ -897,168 +1094,489 @@ test withdraw_more_than_the_cash() fail {
   )
 }
 
-// ------------------------------------------------------------------ Borrow
-
-fn borrow_tx(pool_out: Output, loan: LoanDatum) -> Transaction {
-  Transaction {
-    ..h.base(),
-    inputs: [
-      h.pool_input(usd(100_100), h.pool_datum()),
-      h.collateral_input(h.borrower_key, usd(50)),
-    ],
-    reference_inputs: h.refs(),
-    outputs: [pool_out, h.loan_output(loan)],
-    mint: h.mint_one(h.loan_id(), 1),
-  }
-}
-
-fn lent(cash: Int, norm: Int) -> Output {
-  h.pool_output(cash, PoolDatum { ..h.pool_datum(), borrowed_norm: norm })
-}
-
-fn borrow_ok() -> Transaction {
-  borrow_tx(lent(usd(40_100), usd(60_000)), h.loan_datum())
-}
-
-fn borrow(amount: Int) -> Action {
-  Borrow { amount, pool_out_ix: 0, loan_out_ix: 1 }
-}
+// ------------------------------------------------------------------- lines
+// Rosa's line of `spec/card.md`: 1,000 USDrf against 1 tXAU at 2,000, cards
+// for her mother (500), her brother (200) and herself (300), 30-day periods.
 
 fn with_refs(self: Transaction, refs: List<Input>) -> Transaction {
   Transaction { ..self, reference_inputs: refs }
 }
 
-test borrow_the_demo_loan() {
-  run(borrow(usd(60_000)), borrow_ok())
-}
-
-test borrow_right_at_the_limit() {
-  run(
-    borrow(usd(70_000)),
-    borrow_tx(
-      lent(usd(30_100), usd(70_000)),
-      LoanDatum { ..h.loan_datum(), debt_norm: usd(70_000) },
-    ),
-  )
-}
-
-test borrow_one_unit_over_the_limit() fail {
-  run(
-    borrow(usd(70_000) + 1),
-    borrow_tx(
-      lent(usd(30_100) - 1, usd(70_000) + 1),
-      LoanDatum { ..h.loan_datum(), debt_norm: usd(70_000) + 1 },
-    ),
-  )
-}
-
-/// After a year at 8% the index is 1.08: the loan records 60,000 / 1.08.
-test borrow_after_interest_records_a_normalized_debt() {
-  let p = accrued_pool()
-  let norm = math.norm_of_borrow(usd(10_000), p.index)
-  and {
-    norm == 9_259_259_260,
-    run(
-      borrow(usd(10_000)),
-      Transaction {
-        ..h.base(),
-        inputs: [
-          h.pool_input(usd(40_100), h.lent_pool()),
-          h.collateral_input(h.borrower_key, usd(50)),
-        ],
-        reference_inputs: h.refs(),
-        outputs: [
-          h.pool_output(
-            usd(30_100),
-            PoolDatum { ..p, borrowed_norm: p.borrowed_norm + norm },
-          ),
-          h.loan_output(LoanDatum { ..h.loan_datum(), debt_norm: norm }),
-        ],
-        mint: h.mint_one(h.loan_id(), 1),
+fn with_card(line: LineDatum, ix: Int, card: Card) -> LineDatum {
+  LineDatum {
+    ..line,
+    cards: list.indexed_map(
+      line.cards,
+      fn(i, c) {
+        if i == ix {
+          card
+        } else {
+          c
+        }
       },
     ),
   }
 }
 
-test borrow_syncs_a_new_rate() {
-  let s = MarketSettings { ..h.settings(), rate_bps_year: 1200 }
-  run(
-    borrow(usd(60_000)),
-    with_refs(
-      borrow_tx(
-        h.pool_output(
-          usd(40_100),
-          PoolDatum {
-            ..h.pool_datum(),
-            borrowed_norm: usd(60_000),
-            rate_bps_year: 1200,
-          },
-        ),
-        h.loan_datum(),
-      ),
-      [h.market_ref(s), h.price_ref(math.demo_price)],
-    ),
-  )
+fn rosa_vault() -> Input {
+  h.vault_input(usd(1), h.line_id(), "vault")
 }
 
-test borrow_without_syncing_a_new_rate() fail {
-  let s = MarketSettings { ..h.settings(), rate_bps_year: 1200 }
-  run(
-    borrow(usd(60_000)),
-    with_refs(borrow_ok(), [h.market_ref(s), h.price_ref(math.demo_price)]),
-  )
+fn other_line_id() -> ByteArray {
+  h.id_of(h.ref("other", 0))
 }
 
-test borrow_recording_less_debt() fail {
-  run(
-    borrow(usd(60_000)),
-    borrow_tx(
-      lent(usd(40_100), usd(60_000) - 1),
-      LoanDatum { ..h.loan_datum(), debt_norm: usd(60_000) - 1 },
-    ),
-  )
+/// The demo pool, at index 1, with `norm` lent to lines.
+fn pool_with(norm: Int) -> PoolDatum {
+  PoolDatum { ..h.pool_datum(), borrowed_norm: norm }
 }
 
-test borrow_takes_more_than_the_amount_from_the_pool() fail {
-  run(
-    borrow(usd(60_000)),
-    borrow_tx(lent(usd(40_100) - 1, usd(60_000)), h.loan_datum()),
-  )
-}
+// ---------------------------------------------------------------- OpenLine
 
-test borrow_without_counting_it_in_the_pool() fail {
-  run(borrow(usd(60_000)), borrow_tx(lent(usd(40_100), 0), h.loan_datum()))
-}
-
-test borrow_more_than_the_cash() fail {
-  run(
-    borrow(usd(100_101)),
-    borrow_tx(
-      lent(0, usd(100_101)),
-      LoanDatum {
-        ..h.loan_datum(),
-        debt_norm: usd(100_101),
-        collateral_qty: usd(100),
+fn open_tx(line: LineDatum, vault: Output) -> Transaction {
+  Transaction {
+    ..h.base(),
+    inputs: [
+      Input {
+        ..h.collateral_input(h.borrower_key, usd(1)),
+        output_reference: h.open_ref(),
       },
+    ],
+    outputs: [h.line_output(line), vault],
+    mint: h.mint_one(h.line_id(), 1),
+    extra_signatories: [h.borrower_key],
+  }
+}
+
+fn open_with(line: LineDatum) -> Transaction {
+  open_tx(line, h.vault_output(usd(1), h.line_id()))
+}
+
+fn open_ok() -> Transaction {
+  open_with(h.line_datum())
+}
+
+const open = OpenLine { line_out_ix: 0, vault_out_ix: 1 }
+
+test open_rosas_line() {
+  run(open, open_ok())
+}
+
+test open_without_the_owner() fail {
+  run(open, Transaction { ..open_ok(), extra_signatories: [h.stranger_key] })
+}
+
+test open_with_debt() fail {
+  run(open, open_with(LineDatum { ..h.line_datum(), debt_norm: 1 }))
+}
+
+test open_with_a_card_already_spent() fail {
+  run(
+    open,
+    open_with(
+      with_card(
+        h.line_datum(),
+        0,
+        Card { ..h.card(h.mother_key, 500), spent: 1 },
+      ),
     ),
   )
 }
 
-test borrow_zero() fail {
+test open_with_a_card_period_started_in_the_past() fail {
   run(
-    borrow(0),
-    borrow_tx(
-      lent(usd(100_100), 0),
-      LoanDatum { ..h.loan_datum(), debt_norm: 0 },
+    open,
+    open_with(
+      with_card(
+        h.line_datum(),
+        0,
+        Card { ..h.card(h.mother_key, 500), period_start: h.now - 1 },
+      ),
     ),
   )
 }
 
-test borrow_at_an_old_price() fail {
+test open_with_nine_cards() fail {
+  let c = h.card(h.mother_key, 10)
   run(
-    borrow(usd(60_000)),
+    open,
+    open_with(
+      LineDatum { ..h.line_datum(), cards: [c, c, c, c, c, c, c, c, c] },
+    ),
+  )
+}
+
+test open_with_eight_cards() {
+  let c = h.card(h.mother_key, 10)
+  run(
+    open,
+    open_with(LineDatum { ..h.line_datum(), cards: [c, c, c, c, c, c, c, c] }),
+  )
+}
+
+test open_recording_more_collateral_than_the_vault() fail {
+  run(open, open_with(LineDatum { ..h.line_datum(), collateral_qty: usd(2) }))
+}
+
+test open_with_no_collateral() fail {
+  run(
+    open,
+    open_tx(
+      LineDatum { ..h.line_datum(), collateral_qty: 0 },
+      h.vault_output(0, h.line_id()),
+    ),
+  )
+}
+
+test open_with_a_vault_of_another_id() fail {
+  run(open, open_tx(h.line_datum(), h.vault_output(usd(1), other_line_id())))
+}
+
+test open_with_a_third_token_in_the_vault() fail {
+  run(
+    open,
+    open_tx(h.line_datum(), with_token(h.vault_output(usd(1), h.line_id()))),
+  )
+}
+
+test open_with_an_id_not_from_the_first_input() fail {
+  let t = open_ok()
+  run(
+    open,
+    Transaction {
+      ..t,
+      inputs: [
+        Input {
+          ..h.collateral_input(h.borrower_key, usd(1)),
+          output_reference: h.ref("other", 0),
+        },
+      ],
+    },
+  )
+}
+
+test open_understating_the_lovelace() fail {
+  run(open, open_with(LineDatum { ..h.line_datum(), lovelace: 3_999_999 }))
+}
+
+test open_with_a_line_at_a_staked_address() fail {
+  let line = h.line_output(h.line_datum())
+  run(
+    open,
+    Transaction {
+      ..open_ok(),
+      outputs: [
+        Output {
+          ..line,
+          address: Address(
+            Script(h.market_hash),
+            Some(Inline(VerificationKey(h.stranger_key))),
+          ),
+        },
+        h.vault_output(usd(1), h.line_id()),
+      ],
+    },
+  )
+}
+
+test open_minting_a_second_nft() fail {
+  run(
+    open,
+    Transaction {
+      ..open_ok(),
+      mint: assets.add(h.mint_one(h.line_id(), 1), h.market_hash, "x", 1),
+    },
+  )
+}
+
+// -------------------------------------------------------------- ManageLine
+
+fn manage_tx(next: LineDatum, signer: ByteArray) -> Transaction {
+  Transaction {
+    ..h.base(),
+    inputs: [h.line_input(h.line_datum())],
+    outputs: [h.line_output(next)],
+    extra_signatories: [signer],
+  }
+}
+
+/// The brother's card frozen, a fourth card issued, the line lowered to 800.
+fn managed() -> LineDatum {
+  LineDatum {
+    ..h.line_datum(),
+    credit_limit: usd(800),
+    cards: [
+      h.card(h.mother_key, 500),
+      Card { ..h.card(h.brother_key, 200), frozen: True },
+      h.card(h.borrower_key, 300),
+      h.card(h.stranger_key, 100),
+    ],
+  }
+}
+
+const manage = ManageLine { line_out_ix: 0 }
+
+test manage_freezing_a_card_and_issuing_another() {
+  run(manage, manage_tx(managed(), h.borrower_key))
+}
+
+/// Manage reads no time: it needs no validity range.
+test manage_without_a_range() {
+  run(
+    manage,
+    Transaction {
+      ..manage_tx(managed(), h.borrower_key),
+      validity_range: interval.everything,
+    },
+  )
+}
+
+test manage_by_a_card_holder() fail {
+  run(manage, manage_tx(managed(), h.mother_key))
+}
+
+test manage_changing_the_debt() fail {
+  run(
+    manage,
+    manage_tx(LineDatum { ..managed(), debt_norm: usd(1) }, h.borrower_key),
+  )
+}
+
+test manage_changing_the_collateral() fail {
+  run(
+    manage,
+    manage_tx(LineDatum { ..managed(), collateral_qty: usd(2) }, h.borrower_key),
+  )
+}
+
+test manage_changing_the_owner() fail {
+  run(
+    manage,
+    manage_tx(
+      LineDatum { ..managed(), owner: VerificationKey(h.stranger_key) },
+      h.borrower_key,
+    ),
+  )
+}
+
+test manage_to_nine_cards() fail {
+  let c = h.card(h.mother_key, 10)
+  run(
+    manage,
+    manage_tx(
+      LineDatum { ..h.line_datum(), cards: [c, c, c, c, c, c, c, c, c] },
+      h.borrower_key,
+    ),
+  )
+}
+
+test manage_to_a_negative_limit() fail {
+  run(
+    manage,
+    manage_tx(
+      with_card(
+        h.line_datum(),
+        0,
+        Card { ..h.card(h.mother_key, 0), limit: -1 },
+      ),
+      h.borrower_key,
+    ),
+  )
+}
+
+test manage_to_a_zero_period() fail {
+  run(
+    manage,
+    manage_tx(LineDatum { ..h.line_datum(), period_ms: 0 }, h.borrower_key),
+  )
+}
+
+test manage_taking_the_vault() fail {
+  let t = manage_tx(managed(), h.borrower_key)
+  run(manage, Transaction { ..t, inputs: [rosa_vault(), ..t.inputs] })
+}
+
+// ------------------------------------------------------------------- Spend
+
+/// Card `ix` of `line` spends `amount` at index 1, signed by `signer`; the
+/// pool and the line move exactly as the rules say.
+fn spend_tx(
+  line: LineDatum,
+  ix: Int,
+  amount: Int,
+  signer: ByteArray,
+) -> Transaction {
+  expect Some(card) = list.at(line.cards, ix)
+  let (base, start) = math.card_period(card, line.period_ms, h.now)
+  let next = with_card(
+    line,
+    ix,
+    Card { ..card, spent: base + amount, period_start: start },
+  )
+  Transaction {
+    ..h.base(),
+    inputs: [
+      h.pool_input(usd(100_100), pool_with(line.debt_norm)),
+      h.line_input(line),
+    ],
+    reference_inputs: h.refs(),
+    outputs: [
+      h.pool_output(usd(100_100) - amount, pool_with(line.debt_norm + amount)),
+      h.line_output(LineDatum { ..next, debt_norm: line.debt_norm + amount }),
+    ],
+    extra_signatories: [signer],
+  }
+}
+
+fn spend(ix: Int, amount: Int) -> Action {
+  Spend { card_ix: ix, amount, pool_out_ix: 0, line_out_ix: 1 }
+}
+
+fn mother_spends_35() -> Transaction {
+  spend_tx(h.line_datum(), 0, usd(35), h.mother_key)
+}
+
+fn owing_965() -> LineDatum {
+  LineDatum { ..h.line_datum(), debt_norm: usd(965) }
+}
+
+test spend_the_mother_pays_35_at_the_pharmacy() {
+  run(spend(0, usd(35)), mother_spends_35())
+}
+
+test spend_the_whole_card_limit() {
+  run(spend(0, usd(500)), spend_tx(h.line_datum(), 0, usd(500), h.mother_key))
+}
+
+test spend_up_to_the_credit_limit() {
+  run(spend(0, usd(35)), spend_tx(owing_965(), 0, usd(35), h.mother_key))
+}
+
+test spend_the_owner_on_her_own_card() {
+  run(spend(2, usd(300)), spend_tx(h.line_datum(), 2, usd(300), h.borrower_key))
+}
+
+test spend_over_the_card_limit() fail {
+  // The brother spent 190: 20 more is 210, over his 200.
+  let line = with_card(
+    h.line_datum(),
+    1,
+    Card { ..h.card(h.brother_key, 200), spent: usd(190) },
+  )
+  run(spend(1, usd(20)), spend_tx(line, 1, usd(20), h.brother_key))
+}
+
+test spend_the_rest_of_the_card_limit() {
+  let line = with_card(
+    h.line_datum(),
+    1,
+    Card { ..h.card(h.brother_key, 200), spent: usd(190) },
+  )
+  run(spend(1, usd(10)), spend_tx(line, 1, usd(10), h.brother_key))
+}
+
+test spend_over_the_credit_limit() fail {
+  run(
+    spend(0, usd(35)),
+    spend_tx(
+      LineDatum { ..h.line_datum(), debt_norm: usd(990) },
+      0,
+      usd(35),
+      h.mother_key,
+    ),
+  )
+}
+
+test spend_with_a_frozen_card() fail {
+  let line = with_card(
+    h.line_datum(),
+    0,
+    Card { ..h.card(h.mother_key, 500), frozen: True },
+  )
+  run(spend(0, usd(35)), spend_tx(line, 0, usd(35), h.mother_key))
+}
+
+test spend_signed_by_another_card_holder() fail {
+  run(spend(0, usd(35)), spend_tx(h.line_datum(), 0, usd(35), h.brother_key))
+}
+
+test spend_signed_by_the_owner_on_someone_elses_card() fail {
+  run(spend(0, usd(35)), spend_tx(h.line_datum(), 0, usd(35), h.borrower_key))
+}
+
+/// The mother used her 500 last period; 30 days on she spends again.
+test spend_after_the_period_resets() {
+  let line = with_card(
+    h.line_datum(),
+    0,
+    Card {
+      ..h.card(h.mother_key, 500),
+      spent: usd(500),
+      period_start: h.now - h.period_ms,
+    },
+  )
+  run(spend(0, usd(35)), spend_tx(line, 0, usd(35), h.mother_key))
+}
+
+test spend_one_ms_before_the_period_resets() fail {
+  let line = with_card(
+    h.line_datum(),
+    0,
+    Card {
+      ..h.card(h.mother_key, 500),
+      spent: usd(500),
+      period_start: h.now - h.period_ms + 1,
+    },
+  )
+  run(spend(0, usd(35)), spend_tx(line, 0, usd(35), h.mother_key))
+}
+
+test spend_resetting_the_period_by_hand() fail {
+  // The period has not ended, but the line output records a fresh one.
+  let line = with_card(
+    h.line_datum(),
+    0,
+    Card {
+      ..h.card(h.mother_key, 500),
+      spent: usd(500),
+      period_start: h.now - h.period_ms + 1,
+    },
+  )
+  let t = spend_tx(line, 0, usd(35), h.mother_key)
+  run(
+    spend(0, usd(35)),
+    Transaction {
+      ..t,
+      outputs: [
+        h.pool_output(usd(100_065), pool_with(usd(35))),
+        h.line_output(
+          with_card(
+            LineDatum { ..line, debt_norm: usd(35) },
+            0,
+            Card { ..h.card(h.mother_key, 500), spent: usd(35) },
+          ),
+        ),
+      ],
+    },
+  )
+}
+
+/// With 1,000 owed, tXAU at 1,400: 1,000 > 1 x 1,400 x 70%, the cards stop.
+test spend_when_the_price_stops_the_cards() fail {
+  run(
+    spend(0, usd(35)),
     with_refs(
-      borrow_ok(),
+      spend_tx(owing_965(), 0, usd(35), h.mother_key),
+      [h.market_ref(h.settings()), h.price_ref(1_400_000_000)],
+    ),
+  )
+}
+
+test spend_at_an_old_price() fail {
+  run(
+    spend(0, usd(35)),
+    with_refs(
+      mother_spends_35(),
       [
         h.market_ref(h.settings()),
         h.oracle_ref(math.demo_price, h.later - h.hour - 1, h.now + h.hour),
@@ -1067,378 +1585,110 @@ test borrow_at_an_old_price() fail {
   )
 }
 
-test borrow_at_an_expired_price() fail {
+test spend_without_syncing_a_new_rate() fail {
   run(
-    borrow(usd(60_000)),
+    spend(0, usd(35)),
     with_refs(
-      borrow_ok(),
+      mother_spends_35(),
       [
-        h.market_ref(h.settings()),
-        h.oracle_ref(math.demo_price, h.now, h.later - 1),
-      ],
-    ),
-  )
-}
-
-test borrow_at_the_oldest_price_accepted() {
-  run(
-    borrow(usd(60_000)),
-    with_refs(
-      borrow_ok(),
-      [
-        h.market_ref(h.settings()),
-        h.oracle_ref(math.demo_price, h.later - h.hour, h.later),
-      ],
-    ),
-  )
-}
-
-test borrow_without_a_price() fail {
-  run(borrow(usd(60_000)), with_refs(borrow_ok(), [h.market_ref(h.settings())]))
-}
-
-test borrow_with_a_feed_the_settings_do_not_name() fail {
-  run(
-    borrow(usd(60_000)),
-    with_refs(
-      borrow_ok(),
-      [
-        h.market_ref(MarketSettings { ..h.settings(), oracle_name: "Other" }),
+        h.market_ref(MarketSettings { ..h.settings(), rate_bps_year: 1200 }),
         h.price_ref(math.demo_price),
       ],
     ),
   )
 }
 
-test borrow_with_a_feed_in_another_format() fail {
-  run(
-    borrow(usd(60_000)),
-    with_refs(borrow_ok(), [h.market_ref(h.settings()), h.shared_data_feed()]),
-  )
+test spend_zero() fail {
+  run(spend(0, 0), spend_tx(h.line_datum(), 0, 0, h.mother_key))
 }
 
-test borrow_at_a_zero_price() fail {
-  run(
-    borrow(usd(60_000)),
-    with_refs(borrow_ok(), [h.market_ref(h.settings()), h.price_ref(0)]),
-  )
+test spend_a_card_that_does_not_exist() fail {
+  run(spend(3, usd(35)), mother_spends_35())
 }
 
-test borrow_without_the_settings() fail {
+test spend_taking_more_from_the_pool() fail {
   run(
-    borrow(usd(60_000)),
-    with_refs(borrow_ok(), [h.price_ref(math.demo_price)]),
-  )
-}
-
-test borrow_with_a_range_wider_than_ten_minutes() fail {
-  run(
-    borrow(usd(60_000)),
+    spend(0, usd(35)),
     Transaction {
-      ..borrow_ok(),
-      validity_range: interval.between(h.now, h.now + max_range_ms + 1),
-    },
-  )
-}
-
-test borrow_with_an_open_range() fail {
-  run(
-    borrow(usd(60_000)),
-    Transaction { ..borrow_ok(), validity_range: interval.after(h.now) },
-  )
-}
-
-test borrow_loan_output_at_a_key_address() fail {
-  let loan = h.loan_output(h.loan_datum())
-  run(
-    borrow(usd(60_000)),
-    Transaction {
-      ..borrow_ok(),
+      ..mother_spends_35(),
       outputs: [
-        lent(usd(40_100), usd(60_000)),
-        Output { ..loan, address: h.wallet(h.borrower_key) },
+        h.pool_output(usd(100_065) - 1, pool_with(usd(35))),
+        h.line_output(
+          with_card(
+            LineDatum { ..h.line_datum(), debt_norm: usd(35) },
+            0,
+            Card { ..h.card(h.mother_key, 500), spent: usd(35) },
+          ),
+        ),
       ],
     },
   )
 }
 
-test borrow_loan_output_owned_by_another_script() fail {
-  let loan = h.loan_output(h.loan_datum())
+test spend_recording_less_debt() fail {
   run(
-    borrow(usd(60_000)),
+    spend(0, usd(35)),
     Transaction {
-      ..borrow_ok(),
+      ..mother_spends_35(),
       outputs: [
-        lent(usd(40_100), usd(60_000)),
-        Output { ..loan, address: h.plb_of(Script(h.other_policy)) },
+        h.pool_output(usd(100_065), pool_with(usd(35))),
+        h.line_output(
+          with_card(
+            LineDatum { ..h.line_datum(), debt_norm: usd(35) - 1 },
+            0,
+            Card { ..h.card(h.mother_key, 500), spent: usd(35) },
+          ),
+        ),
       ],
     },
   )
 }
 
-test borrow_loan_output_with_a_third_token() fail {
+test spend_raising_another_cards_limit() fail {
   run(
-    borrow(usd(60_000)),
+    spend(0, usd(35)),
     Transaction {
-      ..borrow_ok(),
+      ..mother_spends_35(),
       outputs: [
-        lent(usd(40_100), usd(60_000)),
-        with_token(h.loan_output(h.loan_datum())),
+        h.pool_output(usd(100_065), pool_with(usd(35))),
+        h.line_output(
+          with_card(
+            with_card(
+              LineDatum { ..h.line_datum(), debt_norm: usd(35) },
+              0,
+              Card { ..h.card(h.mother_key, 500), spent: usd(35) },
+            ),
+            1,
+            h.card(h.brother_key, 900),
+          ),
+        ),
       ],
     },
   )
 }
 
-test borrow_with_collateral_that_disagrees_with_the_datum() fail {
-  let loan = h.loan_output(h.loan_datum())
+test spend_taking_the_vault() fail {
+  let t = mother_spends_35()
   run(
-    borrow(usd(60_000)),
-    Transaction {
-      ..borrow_ok(),
-      outputs: [
-        lent(usd(40_100), usd(60_000)),
-        Output { ..loan, value: h.loan_value(usd(49)) },
-      ],
-    },
+    spend(0, usd(35)),
+    Transaction { ..t, inputs: [rosa_vault(), ..t.inputs] },
   )
 }
 
-test borrow_without_minting_the_loan_nft() fail {
-  run(borrow(usd(60_000)), Transaction { ..borrow_ok(), mint: assets.zero })
-}
-
-test borrow_a_loan_nft_with_another_name() fail {
+test spend_from_a_fake_line_without_the_nft() fail {
+  let t = mother_spends_35()
+  let line = h.line_input(h.line_datum())
   run(
-    borrow(usd(60_000)),
-    Transaction { ..borrow_ok(), mint: h.mint_one("other", 1) },
-  )
-}
-
-test borrow_with_a_loan_input() fail {
-  run(
-    borrow(usd(60_000)),
+    spend(0, usd(35)),
     Transaction {
-      ..borrow_ok(),
+      ..t,
       inputs: [
-        h.pool_input(usd(100_100), h.pool_datum()),
-        h.loan_input(h.loan_datum()),
-      ],
-    },
-  )
-}
-
-// ------------------------------------------------------------------- Repay
-// The demo loan a year later: index 1.08, debt 64,800.
-
-fn repay_tx(pool_out: Output, loan_out: Output, mint: Assets) -> Transaction {
-  Transaction {
-    ..h.base(),
-    inputs: [
-      h.pool_input(usd(40_100), h.lent_pool()),
-      h.loan_input(h.loan_datum()),
-    ],
-    outputs: [pool_out, loan_out],
-    mint,
-  }
-}
-
-fn repaid(cash: Int, norm: Int) -> Output {
-  h.pool_output(cash, PoolDatum { ..accrued_pool(), borrowed_norm: norm })
-}
-
-fn returned(owner: Credential, qty: Int) -> Output {
-  Output {
-    address: h.plb_of(owner),
-    value: assets.from_lovelace(2_000_000)
-      |> assets.add(h.collateral_policy, h.collateral_name, qty),
-    datum: InlineDatum(h.loan_id()),
-    reference_script: None,
-  }
-}
-
-fn repay(amount: Int) -> Action {
-  Repay { amount, pool_out_ix: 0, loan_out_ix: 1 }
-}
-
-fn repay_all_ok() -> Transaction {
-  repay_tx(
-    repaid(usd(104_900), 0),
-    returned(VerificationKey(h.borrower_key), usd(50)),
-    h.mint_one(h.loan_id(), -1),
-  )
-}
-
-fn partial_reduce() -> Int {
-  math.norm_of_repay(usd(10_000), accrued_pool().index)
-}
-
-fn repay_part_ok() -> Transaction {
-  let left = usd(60_000) - partial_reduce()
-  repay_tx(
-    repaid(usd(50_100), left),
-    h.loan_output(LoanDatum { ..h.loan_datum(), debt_norm: left }),
-    assets.zero,
-  )
-}
-
-test repay_the_whole_debt_with_its_interest() {
-  run(repay(usd(64_800)), repay_all_ok())
-}
-
-test repay_a_part() {
-  partial_reduce() == 9_259_259_259 && run(repay(usd(10_000)), repay_part_ok())
-}
-
-test repay_only_the_principal_as_if_it_were_everything() fail {
-  run(
-    repay(usd(60_000)),
-    repay_tx(
-      repaid(usd(100_100), 0),
-      returned(VerificationKey(h.borrower_key), usd(50)),
-      h.mint_one(h.loan_id(), -1),
-    ),
-  )
-}
-
-test repay_more_than_the_debt() fail {
-  run(
-    repay(usd(64_800) + 1),
-    repay_tx(
-      repaid(usd(104_900) + 1, 0),
-      returned(VerificationKey(h.borrower_key), usd(50)),
-      h.mint_one(h.loan_id(), -1),
-    ),
-  )
-}
-
-test repay_zero() fail {
-  run(
-    repay(0),
-    repay_tx(
-      repaid(usd(40_100), usd(60_000)),
-      h.loan_output(h.loan_datum()),
-      assets.zero,
-    ),
-  )
-}
-
-test repay_a_part_paying_the_pool_one_unit_less() fail {
-  let left = usd(60_000) - partial_reduce()
-  run(
-    repay(usd(10_000)),
-    repay_tx(
-      repaid(usd(50_100) - 1, left),
-      h.loan_output(LoanDatum { ..h.loan_datum(), debt_norm: left }),
-      assets.zero,
-    ),
-  )
-}
-
-test repay_a_part_clearing_one_unit_more_debt() fail {
-  let left = usd(60_000) - partial_reduce() - 1
-  run(
-    repay(usd(10_000)),
-    repay_tx(
-      repaid(usd(50_100), left + 1),
-      h.loan_output(LoanDatum { ..h.loan_datum(), debt_norm: left }),
-      assets.zero,
-    ),
-  )
-}
-
-test repay_a_part_taking_collateral() fail {
-  let left = usd(60_000) - partial_reduce()
-  run(
-    repay(usd(10_000)),
-    repay_tx(
-      repaid(usd(50_100), left),
-      h.loan_output(
-        LoanDatum { ..h.loan_datum(), debt_norm: left, collateral_qty: usd(49) },
-      ),
-      assets.zero,
-    ),
-  )
-}
-
-test repay_all_returning_the_collateral_to_another_owner() fail {
-  run(
-    repay(usd(64_800)),
-    Transaction {
-      ..repay_all_ok(),
-      outputs: [
-        repaid(usd(104_900), 0),
-        returned(VerificationKey(h.stranger_key), usd(50)),
-      ],
-    },
-  )
-}
-
-test repay_all_returning_less_collateral() fail {
-  run(
-    repay(usd(64_800)),
-    Transaction {
-      ..repay_all_ok(),
-      outputs: [
-        repaid(usd(104_900), 0),
-        returned(VerificationKey(h.borrower_key), usd(49)),
-      ],
-    },
-  )
-}
-
-test repay_all_without_burning_the_nft() fail {
-  run(repay(usd(64_800)), Transaction { ..repay_all_ok(), mint: assets.zero })
-}
-
-test repay_all_leaving_the_debt_in_the_pool() fail {
-  run(
-    repay(usd(64_800)),
-    Transaction {
-      ..repay_all_ok(),
-      outputs: [
-        repaid(usd(104_900), usd(60_000)),
-        returned(VerificationKey(h.borrower_key), usd(50)),
-      ],
-    },
-  )
-}
-
-test repay_without_the_pool() fail {
-  run(
-    repay(usd(64_800)),
-    Transaction { ..repay_all_ok(), inputs: [h.loan_input(h.loan_datum())] },
-  )
-}
-
-test repay_with_two_loan_inputs() fail {
-  let other = h.loan_input(h.loan_datum())
-  run(
-    repay(usd(64_800)),
-    Transaction {
-      ..repay_all_ok(),
-      inputs: [
-        h.pool_input(usd(40_100), h.lent_pool()),
-        h.loan_input(h.loan_datum()),
-        Input { ..other, output_reference: h.ref("loan 2", 0) },
-      ],
-    },
-  )
-}
-
-test repay_a_loan_input_without_its_nft() fail {
-  let loan = h.loan_input(h.loan_datum())
-  run(
-    repay(usd(64_800)),
-    Transaction {
-      ..repay_all_ok(),
-      inputs: [
-        h.pool_input(usd(40_100), h.lent_pool()),
+        h.pool_input(usd(100_100), pool_with(0)),
         Input {
-          ..loan,
+          ..line,
           output: Output {
-            ..loan.output,
-            value: assets.from_lovelace(2_000_000)
-              |> assets.add(h.collateral_policy, h.collateral_name, usd(50)),
+            ..line.output,
+            value: assets.from_lovelace(2_000_000),
           },
         },
       ],
@@ -1446,217 +1696,502 @@ test repay_a_loan_input_without_its_nft() fail {
   )
 }
 
-// ---------------------------------------------------------- AddCollateral
-
-fn add_tx(next: LoanDatum) -> Transaction {
-  Transaction {
-    ..h.base(),
-    inputs: [
-      h.loan_input(h.loan_datum()),
-      h.collateral_input(h.borrower_key, usd(10)),
-    ],
-    outputs: [h.loan_output(next)],
+/// A share token is a market token anyone can get: it must not pass for a
+/// line NFT, or a datum with any collateral could borrow.
+test spend_from_a_fake_line_holding_a_share_token() fail {
+  let fake = LineDatum {
+    ..h.line_datum(),
+    id: share_name,
+    collateral_qty: usd(1_000),
   }
+  run(spend(0, usd(500)), spend_tx(fake, 0, usd(500), h.mother_key))
 }
 
-test add_collateral() {
+test spend_from_a_line_input_passed_as_the_pool() fail {
+  let t = mother_spends_35()
   run(
-    AddCollateral { loan_out_ix: 0 },
-    add_tx(LoanDatum { ..h.loan_datum(), collateral_qty: usd(60) }),
+    spend(0, usd(35)),
+    Transaction { ..t, inputs: [h.line_input(h.line_datum())] },
   )
 }
 
-/// Adding collateral reads no time: it needs no validity range.
-test add_collateral_without_a_range() {
+test spend_with_two_line_inputs() fail {
+  let t = mother_spends_35()
+  let line = h.line_input(h.line_datum())
   run(
-    AddCollateral { loan_out_ix: 0 },
+    spend(0, usd(35)),
     Transaction {
-      ..add_tx(LoanDatum { ..h.loan_datum(), collateral_qty: usd(60) }),
-      validity_range: interval.everything,
-    },
-  )
-}
-
-test add_no_collateral() fail {
-  run(AddCollateral { loan_out_ix: 0 }, add_tx(h.loan_datum()))
-}
-
-test add_collateral_changing_the_debt() fail {
-  run(
-    AddCollateral { loan_out_ix: 0 },
-    add_tx(
-      LoanDatum { ..h.loan_datum(), collateral_qty: usd(60), debt_norm: 1 },
-    ),
-  )
-}
-
-test add_collateral_changing_the_owner() fail {
-  run(
-    AddCollateral { loan_out_ix: 0 },
-    add_tx(
-      LoanDatum {
-        ..h.loan_datum(),
-        collateral_qty: usd(60),
-        owner: VerificationKey(h.stranger_key),
-      },
-    ),
-  )
-}
-
-// ----------------------------------------------------- WithdrawCollateral
-// Debt 64,800 at 2,000: 47 tXAU is the least that stays under 70%.
-
-fn take_tx(qty_left: Int, signer: ByteArray) -> Transaction {
-  Transaction {
-    ..h.base(),
-    inputs: [h.loan_input(h.loan_datum())],
-    reference_inputs: [h.pool_input(usd(40_100), h.lent_pool()), ..h.refs()],
-    outputs: [
-      h.loan_output(LoanDatum { ..h.loan_datum(), collateral_qty: qty_left }),
-    ],
-    extra_signatories: [signer],
-  }
-}
-
-test withdraw_collateral_that_keeps_the_loan_borrowable() {
-  run(
-    WithdrawCollateral { qty: usd(3), loan_out_ix: 0 },
-    take_tx(usd(47), h.borrower_key),
-  )
-}
-
-test withdraw_collateral_past_the_limit() fail {
-  run(
-    WithdrawCollateral { qty: usd(4), loan_out_ix: 0 },
-    take_tx(usd(46), h.borrower_key),
-  )
-}
-
-test withdraw_collateral_by_someone_else() fail {
-  run(
-    WithdrawCollateral { qty: usd(3), loan_out_ix: 0 },
-    take_tx(usd(47), h.stranger_key),
-  )
-}
-
-test withdraw_collateral_disagreeing_with_qty() fail {
-  run(
-    WithdrawCollateral { qty: usd(2), loan_out_ix: 0 },
-    take_tx(usd(47), h.borrower_key),
-  )
-}
-
-test withdraw_collateral_without_the_pool() fail {
-  run(
-    WithdrawCollateral { qty: usd(3), loan_out_ix: 0 },
-    Transaction {
-      ..take_tx(usd(47), h.borrower_key),
-      reference_inputs: h.refs(),
-    },
-  )
-}
-
-test withdraw_collateral_at_an_old_price() fail {
-  run(
-    WithdrawCollateral { qty: usd(3), loan_out_ix: 0 },
-    Transaction {
-      ..take_tx(usd(47), h.borrower_key),
-      reference_inputs: [
-        h.pool_input(usd(40_100), h.lent_pool()),
-        h.market_ref(h.settings()),
-        h.oracle_ref(math.demo_price, h.now - 2 * h.hour, h.now + h.hour),
+      ..t,
+      inputs: [
+        Input { ..line, output_reference: h.ref("line 2", 0) },
+        ..t.inputs
       ],
     },
   )
 }
 
-test withdraw_collateral_spending_the_pool() fail {
-  let t = take_tx(usd(47), h.borrower_key)
+// ------------------------------------------------------------------- Repay
+// The family spent 225; 30 days later at 8% Rosa owes 226.479453.
+
+const owed = 226_479_453
+
+fn month_old_pool() -> PoolDatum {
+  PoolDatum { ..pool_with(usd(225)), last_accrual: h.now - h.period_ms }
+}
+
+fn owing_225() -> LineDatum {
+  LineDatum { ..h.line_datum(), debt_norm: usd(225) }
+}
+
+fn repay_tx(amount: Int, reduce: Int, line_out: LineDatum) -> Transaction {
+  let p = math.accrue(month_old_pool(), h.now)
+  Transaction {
+    ..h.base(),
+    inputs: [
+      h.pool_input(usd(99_875), month_old_pool()),
+      h.line_input(owing_225()),
+    ],
+    outputs: [
+      h.pool_output(
+        usd(99_875) + amount,
+        PoolDatum { ..p, borrowed_norm: usd(225) - reduce },
+      ),
+      h.line_output(line_out),
+    ],
+  }
+}
+
+fn repay(amount: Int) -> Action {
+  Repay { amount, pool_out_ix: 0, line_out_ix: 1 }
+}
+
+fn repay_all_ok() -> Transaction {
+  repay_tx(owed, usd(225), h.line_datum())
+}
+
+test repay_the_whole_debt_leaves_the_line_open() {
+  run(repay(owed), repay_all_ok())
+}
+
+test repay_a_part() {
+  let reduce = math.norm_of_repay(
+    usd(100),
+    math.accrue(month_old_pool(), h.now).index,
+  )
   run(
-    WithdrawCollateral { qty: usd(3), loan_out_ix: 0 },
+    repay(usd(100)),
+    repay_tx(
+      usd(100),
+      reduce,
+      LineDatum { ..owing_225(), debt_norm: usd(225) - reduce },
+    ),
+  )
+}
+
+test repay_only_what_was_spent_as_if_it_were_everything() fail {
+  run(repay(usd(225)), repay_tx(usd(225), usd(225), h.line_datum()))
+}
+
+test repay_more_than_the_debt() fail {
+  run(repay(owed + 1), repay_tx(owed + 1, usd(225), h.line_datum()))
+}
+
+test repay_zero() fail {
+  run(repay(0), repay_tx(0, 0, owing_225()))
+}
+
+test repay_all_and_burn_the_line() fail {
+  run(
+    repay(owed),
+    Transaction { ..repay_all_ok(), mint: h.mint_one(h.line_id(), -1) },
+  )
+}
+
+test repay_resetting_a_card() fail {
+  run(
+    repay(owed),
+    repay_tx(
+      owed,
+      usd(225),
+      with_card(
+        h.line_datum(),
+        1,
+        Card { ..h.card(h.brother_key, 200), limit: usd(900) },
+      ),
+    ),
+  )
+}
+
+test repay_taking_the_vault() fail {
+  let t = repay_all_ok()
+  run(repay(owed), Transaction { ..t, inputs: [rosa_vault(), ..t.inputs] })
+}
+
+test repay_without_the_pool() fail {
+  run(
+    repay(owed),
+    Transaction { ..repay_all_ok(), inputs: [h.line_input(owing_225())] },
+  )
+}
+
+// ---------------------------------------------------------- AddCollateral
+
+fn add_tx(vaults: List<Input>, qty: Int) -> Transaction {
+  Transaction {
+    ..h.base(),
+    inputs: [
+      h.line_input(h.line_datum()),
+      h.collateral_input(h.stranger_key, usd(1)),
+      ..vaults
+    ],
+    outputs: [
+      h.line_output(LineDatum { ..h.line_datum(), collateral_qty: qty }),
+      h.vault_output(qty, h.line_id()),
+    ],
+  }
+}
+
+const add = AddCollateral { line_out_ix: 0, vault_out_ix: 1 }
+
+test add_collateral_by_anyone() {
+  run(add, add_tx([rosa_vault()], usd(2)))
+}
+
+/// Adding collateral reads no time: it needs no validity range.
+test add_collateral_without_a_range() {
+  run(
+    add,
+    Transaction {
+      ..add_tx([rosa_vault()], usd(2)),
+      validity_range: interval.everything,
+    },
+  )
+}
+
+test add_collateral_sweeping_an_extra_vault() {
+  run(
+    add,
+    add_tx([rosa_vault(), h.vault_input(usd(1), h.line_id(), "extra")], usd(2)),
+  )
+}
+
+test add_collateral_leaving_less_than_the_vaults_held() fail {
+  run(
+    add,
+    add_tx(
+      [rosa_vault(), h.vault_input(usd(1), h.line_id(), "extra")],
+      usd(2) - 1,
+    ),
+  )
+}
+
+test add_no_collateral() fail {
+  run(add, add_tx([rosa_vault()], usd(1)))
+}
+
+test add_collateral_with_a_vault_of_another_line() fail {
+  run(
+    add,
+    add_tx(
+      [rosa_vault(), h.vault_input(usd(1), other_line_id(), "other")],
+      usd(3),
+    ),
+  )
+}
+
+test add_collateral_changing_the_debt() fail {
+  let t = add_tx([rosa_vault()], usd(2))
+  run(
+    add,
     Transaction {
       ..t,
-      inputs: [h.pool_input(usd(40_100), h.lent_pool()), ..t.inputs],
+      outputs: [
+        h.line_output(
+          LineDatum { ..h.line_datum(), collateral_qty: usd(2), debt_norm: 1 },
+        ),
+        h.vault_output(usd(2), h.line_id()),
+      ],
+    },
+  )
+}
+
+test add_collateral_taking_the_vaults_lovelace() fail {
+  let t = add_tx([rosa_vault()], usd(2))
+  let v = h.vault_output(usd(2), h.line_id())
+  run(
+    add,
+    Transaction {
+      ..t,
+      outputs: [
+        h.line_output(LineDatum { ..h.line_datum(), collateral_qty: usd(2) }),
+        Output {
+          ..v,
+          value: assets.from_lovelace(1_000_000)
+            |> assets.add(h.collateral_policy, h.collateral_name, usd(2)),
+        },
+      ],
+    },
+  )
+}
+
+// ----------------------------------------------------- WithdrawCollateral
+// Rosa owes 1,000 against 2 tXAU at 2,000: 0.714286 tXAU is the least that
+// keeps the line under 70%.
+
+fn backed() -> LineDatum {
+  LineDatum { ..h.line_datum(), debt_norm: usd(1_000), collateral_qty: usd(2) }
+}
+
+fn take_tx(left: Int, signer: ByteArray) -> Transaction {
+  Transaction {
+    ..h.base(),
+    inputs: [
+      h.line_input(backed()),
+      h.vault_input(usd(2), h.line_id(), "vault"),
+    ],
+    reference_inputs: [
+      h.pool_input(usd(99_100), pool_with(usd(1_000))),
+      ..h.refs()
+    ],
+    outputs: [
+      h.line_output(LineDatum { ..backed(), collateral_qty: left }),
+      h.vault_output(left, h.line_id()),
+    ],
+    extra_signatories: [signer],
+  }
+}
+
+fn take(qty: Int) -> Action {
+  WithdrawCollateral { qty, line_out_ix: 0, vault_out_ix: 1 }
+}
+
+test withdraw_collateral_down_to_the_limit() {
+  run(take(usd(2) - 714_286), take_tx(714_286, h.borrower_key))
+}
+
+test withdraw_collateral_leaving_the_line_unborrowable() fail {
+  run(take(usd(2) - 714_285), take_tx(714_285, h.borrower_key))
+}
+
+test withdraw_collateral_by_a_card_holder() fail {
+  run(take(usd(1)), take_tx(usd(1), h.mother_key))
+}
+
+test withdraw_collateral_disagreeing_with_qty() fail {
+  run(take(usd(1) - 1), take_tx(usd(1), h.borrower_key))
+}
+
+test withdraw_all_the_collateral() fail {
+  run(take(usd(2)), take_tx(0, h.borrower_key) |> with_refs(h.refs()))
+}
+
+test withdraw_collateral_without_the_pool() fail {
+  run(take(usd(1)), take_tx(usd(1), h.borrower_key) |> with_refs(h.refs()))
+}
+
+test withdraw_collateral_at_an_old_price() fail {
+  run(
+    take(usd(1)),
+    take_tx(usd(1), h.borrower_key)
+      |> with_refs(
+          [
+            h.pool_input(usd(99_100), pool_with(usd(1_000))),
+            h.market_ref(h.settings()),
+            h.oracle_ref(math.demo_price, h.now - 2 * h.hour, h.now + h.hour),
+          ],
+        ),
+  )
+}
+
+test withdraw_collateral_spending_the_pool() fail {
+  let t = take_tx(usd(1), h.borrower_key)
+  run(
+    take(usd(1)),
+    Transaction {
+      ..t,
+      inputs: [h.pool_input(usd(99_100), pool_with(usd(1_000))), ..t.inputs],
+    },
+  )
+}
+
+// --------------------------------------------------------------- CloseLine
+
+fn returned(owner: Credential, qty: Int) -> Output {
+  Output {
+    address: h.plb_of(owner),
+    value: assets.from_lovelace(2_000_000)
+      |> assets.add(h.collateral_policy, h.collateral_name, qty),
+    datum: InlineDatum(h.line_id()),
+    reference_script: None,
+  }
+}
+
+fn close_ok() -> Transaction {
+  Transaction {
+    ..h.base(),
+    inputs: [h.line_input(h.line_datum()), rosa_vault()],
+    outputs: [returned(VerificationKey(h.borrower_key), usd(1))],
+    mint: h.mint_one(h.line_id(), -1),
+    extra_signatories: [h.borrower_key],
+  }
+}
+
+const close = CloseLine { owner_out_ix: 0 }
+
+test close_a_paid_line() {
+  run(close, close_ok())
+}
+
+test close_with_debt() fail {
+  run(
+    close,
+    Transaction {
+      ..close_ok(),
+      inputs: [
+        h.line_input(LineDatum { ..h.line_datum(), debt_norm: 1 }),
+        rosa_vault(),
+      ],
+    },
+  )
+}
+
+test close_by_a_card_holder() fail {
+  run(close, Transaction { ..close_ok(), extra_signatories: [h.mother_key] })
+}
+
+test close_returning_the_collateral_to_another_owner() fail {
+  run(
+    close,
+    Transaction {
+      ..close_ok(),
+      outputs: [returned(VerificationKey(h.stranger_key), usd(1))],
+    },
+  )
+}
+
+test close_without_burning_the_nft() fail {
+  run(close, Transaction { ..close_ok(), mint: assets.zero })
+}
+
+test close_leaving_the_vault_behind() fail {
+  run(
+    close,
+    Transaction {
+      ..close_ok(),
+      inputs: [
+        h.line_input(h.line_datum()),
+        h.collateral_input(h.borrower_key, usd(1)),
+      ],
+    },
+  )
+}
+
+test close_with_a_vault_of_another_line() fail {
+  run(
+    close,
+    Transaction {
+      ..close_ok(),
+      inputs: [
+        h.line_input(h.line_datum()),
+        rosa_vault(),
+        h.vault_input(usd(1), other_line_id(), "other"),
+      ],
+      outputs: [returned(VerificationKey(h.borrower_key), usd(2))],
     },
   )
 }
 
 // --------------------------------------------------------------- Liquidate
-// The demo loan a year later (debt 64,800, reserve 480), the price at 1,600.
+// Rosa owes 1,000 against 1 tXAU. At 1,240 the line is past the threshold
+// (1,000 > 1,240 x 80%): the sale is 1,178, the pool gets 1,000, Rosa 178.
+
+fn underwater() -> LineDatum {
+  LineDatum { ..h.line_datum(), debt_norm: usd(1_000) }
+}
 
 fn liquidate_tx(
   price: Int,
   pool_out: Output,
   borrower_out: Output,
-  mint: Assets,
+  vaults: List<Input>,
 ) -> Transaction {
   Transaction {
     ..h.base(),
     inputs: [
-      h.pool_input(usd(40_100), h.lent_pool()),
-      h.loan_input(h.loan_datum()),
+      h.pool_input(usd(99_100), pool_with(usd(1_000))),
+      h.line_input(underwater()),
       wallet_input(h.liquidator_key, "liquidator"),
+      ..vaults
     ],
     reference_inputs: [h.market_ref(h.settings()), h.price_ref(price)],
     outputs: [pool_out, borrower_out],
-    mint,
+    mint: h.mint_one(h.line_id(), -1),
   }
 }
 
-fn liquidated(cash: Int, reserve: Int) -> Output {
-  h.pool_output(cash, PoolDatum { ..accrued_pool(), borrowed_norm: 0, reserve })
+fn liquidated(cash: Int) -> Output {
+  h.pool_output(cash, pool_with(0))
 }
 
+/// The surplus and the line's 4 ADA back to Rosa.
 fn surplus(qty: Int) -> Output {
-  h.payout(h.wallet(h.borrower_key), qty, h.loan_id())
+  Output {
+    ..h.payout(h.wallet(h.borrower_key), qty, h.line_id()),
+    value: assets.from_lovelace(4_000_000)
+      |> assets.add(h.stable_policy, h.stable_name, qty),
+  }
 }
 
 const liquidate = Liquidate { pool_out_ix: 0, borrower_out_ix: 1 }
 
 fn liquidate_ok() -> Transaction {
   liquidate_tx(
-    1_600_000_000,
-    liquidated(usd(104_900), usd(480)),
-    surplus(usd(11_200)),
-    h.mint_one(h.loan_id(), -1),
+    1_240_000_000,
+    liquidated(usd(100_100)),
+    surplus(usd(178)),
+    [rosa_vault()],
   )
 }
 
-test liquidate_with_a_surplus_for_the_borrower() {
+test liquidate_a_line_past_the_threshold() {
   run(liquidate, liquidate_ok())
 }
 
-test liquidate_with_a_shortfall_the_reserve_absorbs_first() {
+test liquidate_with_a_shortfall() {
+  // At 1,000 the sale is 950: the pool takes it all, 50 is bad debt.
   run(
     liquidate,
     liquidate_tx(
-      1_200_000_000,
-      liquidated(usd(97_100), 0),
+      1_000_000_000,
+      liquidated(usd(100_050)),
       surplus(0),
-      h.mint_one(h.loan_id(), -1),
+      [rosa_vault()],
     ),
   )
 }
 
-test liquidate_a_loan_under_the_threshold() fail {
+test liquidate_a_healthy_line() fail {
   run(
     liquidate,
     liquidate_tx(
       math.demo_price,
-      liquidated(usd(104_900), usd(480)),
-      surplus(usd(30_200)),
-      h.mint_one(h.loan_id(), -1),
+      liquidated(usd(100_100)),
+      surplus(usd(900)),
+      [rosa_vault()],
     ),
   )
 }
 
-test liquidate_paying_the_pool_one_unit_less() fail {
+/// At 1,400 the cards stop, but nothing is sold: 1,000 <= 1,400 x 80%.
+test liquidate_at_the_price_that_only_stops_the_cards() fail {
   run(
     liquidate,
-    Transaction {
-      ..liquidate_ok(),
-      outputs: [liquidated(usd(104_900) - 1, usd(480)), surplus(usd(11_200))],
-    },
+    liquidate_tx(
+      1_400_000_000,
+      liquidated(usd(100_100)),
+      surplus(usd(330)),
+      [rosa_vault()],
+    ),
   )
 }
 
@@ -1665,19 +2200,29 @@ test liquidate_short_of_the_surplus() fail {
     liquidate,
     Transaction {
       ..liquidate_ok(),
-      outputs: [liquidated(usd(104_900), usd(480)), surplus(usd(11_200) - 1)],
+      outputs: [liquidated(usd(100_100)), surplus(usd(178) - 1)],
     },
   )
 }
 
-test liquidate_surplus_without_the_loan_id() fail {
+test liquidate_paying_the_pool_one_unit_less() fail {
+  run(
+    liquidate,
+    Transaction {
+      ..liquidate_ok(),
+      outputs: [liquidated(usd(100_100) - 1), surplus(usd(178))],
+    },
+  )
+}
+
+test liquidate_keeping_the_borrowers_lovelace() fail {
   run(
     liquidate,
     Transaction {
       ..liquidate_ok(),
       outputs: [
-        liquidated(usd(104_900), usd(480)),
-        h.payout(h.wallet(h.borrower_key), usd(11_200), #""),
+        liquidated(usd(100_100)),
+        h.payout(h.wallet(h.borrower_key), usd(178), h.line_id()),
       ],
     },
   )
@@ -1689,8 +2234,8 @@ test liquidate_surplus_to_someone_else() fail {
     Transaction {
       ..liquidate_ok(),
       outputs: [
-        liquidated(usd(104_900), usd(480)),
-        h.payout(h.wallet(h.stranger_key), usd(11_200), h.loan_id()),
+        liquidated(usd(100_100)),
+        Output { ..surplus(usd(178)), address: h.wallet(h.stranger_key) },
       ],
     },
   )
@@ -1700,38 +2245,29 @@ test liquidate_without_burning_the_nft() fail {
   run(liquidate, Transaction { ..liquidate_ok(), mint: assets.zero })
 }
 
-test liquidate_keeping_the_reserve_after_a_shortfall() fail {
+test liquidate_leaving_the_vault_behind() fail {
   run(
     liquidate,
-    liquidate_tx(
-      1_200_000_000,
-      liquidated(usd(97_100), usd(480)),
-      surplus(0),
-      h.mint_one(h.loan_id(), -1),
-    ),
+    liquidate_tx(1_240_000_000, liquidated(usd(100_100)), surplus(usd(178)), []),
   )
 }
 
-test liquidate_at_an_old_price() fail {
+test liquidate_with_a_vault_of_another_line() fail {
   run(
     liquidate,
-    Transaction {
-      ..liquidate_ok(),
-      reference_inputs: [
-        h.market_ref(h.settings()),
-        h.oracle_ref(1_600_000_000, h.now - 2 * h.hour, h.now + h.hour),
-      ],
-    },
+    liquidate_tx(
+      1_240_000_000,
+      liquidated(usd(100_100)),
+      surplus(usd(178)),
+      [rosa_vault(), h.vault_input(usd(1), other_line_id(), "other")],
+    ),
   )
 }
 
 test liquidate_naming_the_pool_as_the_borrower_output() fail {
   run(
     Liquidate { pool_out_ix: 0, borrower_out_ix: 0 },
-    Transaction {
-      ..liquidate_ok(),
-      outputs: [liquidated(usd(104_900), usd(480))],
-    },
+    Transaction { ..liquidate_ok(), outputs: [liquidated(usd(100_100))] },
   )
 }
 

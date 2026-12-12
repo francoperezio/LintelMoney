@@ -1,5 +1,7 @@
 //// Test fixtures for the `market` validator: the demo market of the spec
-//// (`spec/lending.md`, "Demo values"), in base units with 6 decimals.
+//// (`spec/lending.md` and `spec/card.md`, "Demo values"), in base units with
+//// 6 decimals. Rosa (`borrower_key`) owns the line; her mother and her
+//// brother hold cards on it.
 
 use aiken/cbor
 use aiken/crypto.{blake2b_256}
@@ -12,8 +14,8 @@ use cardano/transaction.{
 use contracts_library/settings/types.{SettingsDatum} as settings_types
 use stocky/math
 use stocky/types.{
-  GenericData, LoanDatum, MarketConfig, MarketSettings, OracleDatum, PoolDatum,
-  SharedData,
+  Card, GenericData, LineDatum, MarketConfig, MarketSettings, OracleDatum,
+  PoolDatum, SharedData,
 }
 
 pub const market_hash =
@@ -54,6 +56,12 @@ pub const treasury_key =
 
 pub const stranger_key =
   #"50505050505050505050505050505050505050505050505050505050"
+
+pub const mother_key =
+  #"60606060606060606060606060606060606060606060606060606060"
+
+pub const brother_key =
+  #"70707070707070707070707070707070707070707070707070707070"
 
 pub const usd = 1_000_000
 
@@ -96,7 +104,7 @@ pub fn pool_address() -> Address {
   Address(Script(market_hash), None)
 }
 
-pub fn loan_address() -> Address {
+pub fn vault_address() -> Address {
   Address(Script(plb), Some(Inline(Script(market_hash))))
 }
 
@@ -210,41 +218,78 @@ pub fn pool_input(cash: Int, datum: PoolDatum) -> Input {
   Input { output_reference: pool_ref(), output: pool_output(cash, datum) }
 }
 
-// -------------------------------------------------------------------- loan
+// -------------------------------------------------------------------- line
 
-pub fn loan_id() -> ByteArray {
-  id_of(pool_ref())
+/// The first input of the demo OpenLine: the line id is its hash.
+pub fn open_ref() -> OutputReference {
+  ref("open", 0)
 }
 
-/// The demo loan: 60,000 USDrf against 50 tXAU.
-pub fn loan_datum() -> LoanDatum {
-  LoanDatum {
-    id: loan_id(),
-    borrower: wallet(borrower_key),
-    owner: VerificationKey(borrower_key),
-    debt_norm: 60_000 * usd,
-    collateral_qty: 50 * usd,
-    lovelace: 2_000_000,
+pub fn line_id() -> ByteArray {
+  id_of(open_ref())
+}
+
+pub const period_ms = 2_592_000_000
+
+pub fn card(key: ByteArray, limit: Int) -> Card {
+  Card {
+    holder: VerificationKey(key),
+    limit: limit * usd,
+    spent: 0,
+    period_start: now,
+    frozen: False,
   }
 }
 
-pub fn loan_value(qty: Int) -> Assets {
-  assets.from_lovelace(2_000_000)
-    |> assets.add(market_hash, loan_id(), 1)
-    |> assets.add(collateral_policy, collateral_name, qty)
+/// Mother 500, brother 200, Rosa 300 a month.
+pub fn cards() -> List<Card> {
+  [card(mother_key, 500), card(brother_key, 200), card(borrower_key, 300)]
 }
 
-pub fn loan_output(datum: LoanDatum) -> Output {
+/// Rosa's line as opened: 1,000 USDrf against 1 tXAU, no debt.
+pub fn line_datum() -> LineDatum {
+  LineDatum {
+    id: line_id(),
+    owner: VerificationKey(borrower_key),
+    borrower: wallet(borrower_key),
+    debt_norm: 0,
+    collateral_qty: usd,
+    credit_limit: 1_000 * usd,
+    period_ms,
+    cards: cards(),
+    lovelace: 4_000_000,
+  }
+}
+
+pub fn line_value(id: ByteArray) -> Assets {
+  assets.from_lovelace(2_000_000) |> assets.add(market_hash, id, 1)
+}
+
+pub fn line_output(datum: LineDatum) -> Output {
   Output {
-    address: loan_address(),
-    value: loan_value(datum.collateral_qty),
+    address: pool_address(),
+    value: line_value(datum.id),
     datum: InlineDatum(datum),
     reference_script: None,
   }
 }
 
-pub fn loan_input(datum: LoanDatum) -> Input {
-  Input { output_reference: ref("loan", 0), output: loan_output(datum) }
+pub fn line_input(datum: LineDatum) -> Input {
+  Input { output_reference: ref("line", 0), output: line_output(datum) }
+}
+
+pub fn vault_output(qty: Int, id: ByteArray) -> Output {
+  Output {
+    address: vault_address(),
+    value: assets.from_lovelace(2_000_000)
+      |> assets.add(collateral_policy, collateral_name, qty),
+    datum: InlineDatum(id),
+    reference_script: None,
+  }
+}
+
+pub fn vault_input(qty: Int, id: ByteArray, name: ByteArray) -> Input {
+  Input { output_reference: ref(name, 0), output: vault_output(qty, id) }
 }
 
 /// Collateral at the PLB owned by `key`.

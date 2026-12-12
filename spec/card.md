@@ -163,12 +163,13 @@ pub type Action {
 
 ### Rules for every action
 
-1. A **pool input** is an input at the market's payment credential holding the pool NFT. A **line input** is an input at the market's payment credential holding exactly one market NFT other than `pool`, whose inline datum parses as `LineDatum` with `id` equal to that NFT's name. A **vault input** is an input at the vault address. At most one pool input and one line input.
-2. Every vault input's datum is the id of the transaction's line input. A transaction without a line input has no vault input.
-3. A **line output** for a line is at `Address(Script(market), None)`, holds only lovelace and that line's NFT, has an inline usable `LineDatum` with that `id`, and no reference script. Usable: `credit_limit >= 0`, `period_ms > 0`, at most `max_cards` cards, and every card has `limit >= 0` and `spent >= 0`.
+1. A **pool input** is an input at the market's payment credential holding the pool NFT. A **line input** is an input at the market's payment credential holding exactly one market token, of quantity one and a 32-byte name (so never `pool` nor `share`: a share token is a market token anyone can hold), whose inline datum parses as `LineDatum` with `id` equal to that name. Every other input at the market's payment credential fails the transaction: a UTxO sent there without a line NFT is never spendable. A **vault input** is an input at the vault address. At most one pool input and one line input.
+2. Every vault input's datum is the id of the transaction's line input. A transaction without a line input has no vault input, and neither have ManageLine, Spend and Repay (their row in the table below says none): a card holder or a payer never moves collateral.
+3. A **line output** for a line is at `Address(Script(market), None)`, holds only lovelace and that line's NFT, has an inline usable `LineDatum` with that `id`, and no reference script. Usable: `credit_limit >= 0`, `period_ms > 0`, at most `max_cards` cards, and every card has `limit >= 0` and `spent >= 0`. A line that continues (every action but OpenLine, CloseLine and Liquidate) keeps the line input's value exactly.
 4. A **vault output** for a line is at the vault address, holds only lovelace and the collateral token, has the line id as inline datum and no reference script.
-5. Rules 3, 6 and 7 of `synthetic-markets` (exact mint, id datum on payment outputs, validity range at most 10 minutes) apply. Accrual uses the lower bound; price freshness the upper bound.
+5. Rules 3, 6, 7 and 8 of `synthetic-markets` (exact mint; the pool accrued to `lower` in a validity range at most 10 minutes wide; usable settings and a fresh price where the price is read; rate and fee synced where the settings are read) apply. Accrual uses the lower bound; price freshness the upper bound.
 6. `vault_in` is the collateral summed over the vault inputs. It can exceed `collateral_qty` only if someone sent collateral to a vault address with this line's id; that extra follows the vault.
+7. Where a vault output continues a line (AddCollateral, WithdrawCollateral), its lovelace plus the line's is at least the line's `lovelace`, so a liquidation can always return it.
 
 | Action | Pool | Line | Vault | Reads | Mint | Authorized by |
 |---|---|---|---|---|---|---|
@@ -183,7 +184,7 @@ pub type Action {
 
 **OpenLine.** No pool, line or vault input. `id = blake2b_256(cbor(first input's reference))`; exactly that line NFT is minted. The output at `vault_out_ix` is a vault output with collateral above zero. The output at `line_out_ix` is a line output with `debt_norm == 0`, `collateral_qty` equal to the vault output's collateral, every card with `spent == 0` and `period_start == lower`, and `lovelace` equal to the lovelace of both outputs. `owner` is authorized. The owner's consent to move the collateral is the CIP-113 spend of it; the token's transfer logic checks the market may hold it.
 
-**ManageLine.** The output at `line_out_ix` is a line output with the same value as the line input and the same datum except `credit_limit`, `period_ms` and `cards`, which the owner sets freely: add, remove, change a limit, freeze, unfreeze. Lowering `credit_limit` under the current debt is allowed; it stops spending until the debt comes down.
+**ManageLine.** Reads no time. The output at `line_out_ix` is a line output with the same value as the line input and the same datum except `credit_limit`, `period_ms` and `cards`, which the owner sets freely: add, remove, change a limit, freeze, unfreeze. Lowering `credit_limit` under the current debt is allowed; it stops spending until the debt comes down.
 
 **Spend.**
 
@@ -199,13 +200,13 @@ Where the `amount` of USDrf goes is the card holder's choice: the holder signed 
 
 **Repay.** As Repay today, on the line: `0 < amount <= debt`, the pool gets `amount`, the line output keeps everything but `debt_norm`. Repaying the whole debt leaves the line open with `debt_norm == 0`. No settings, no price.
 
-**AddCollateral.** The vault output holds at least `vault_in` and more than `collateral_qty`. The line output keeps everything but `collateral_qty`, which equals the vault output's collateral.
+**AddCollateral.** The vault output holds at least `vault_in` and more than `collateral_qty`. Reads no time. The line output keeps everything but `collateral_qty`, which equals the vault output's collateral.
 
 **WithdrawCollateral.** `qty > 0`. The vault output holds `vault_in - qty`, above zero. The line output keeps everything but `collateral_qty`, equal to the vault output's collateral. Borrowable at the current debt (index from the pool as a reference input, accrued to `lower`) with the new quantity. Collateral leaves to wherever the owner sends it, inside the CIP-113 rules.
 
-**CloseLine.** `debt_norm == 0`. The line NFT is burned. The output at `owner_out_ix` is at `Address(Script(plb), Some(Inline(owner)))` with at least `vault_in` of collateral and the line id as inline datum.
+**CloseLine.** `debt_norm == 0`. The line NFT is burned. `vault_in >= collateral_qty`, so no vault is left behind with no line to spend it. The output at `owner_out_ix` is at `Address(Script(plb), Some(Inline(owner)))` with at least `vault_in` of collateral and the line id as inline datum. Reads no time, no settings and no price.
 
-**Liquidate.** As Liquidate today, on the line: liquidatable at `collateral_qty`, sale and split by the same formulas, the pool gets `to_pool`, the reserve absorbs the shortfall, the line NFT is burned, the output at `borrower_out_ix` goes to `borrower` with at least `lovelace` and at least `surplus` of USDrf. The collateral, including any extra in the vaults, goes wherever the liquidator sends it, inside the CIP-113 rules.
+**Liquidate.** As Liquidate today, on the line: `vault_in >= collateral_qty`; liquidatable at `collateral_qty`, sale and split by the same formulas, the pool gets `to_pool`, the reserve absorbs the shortfall, the line NFT is burned, the output at `borrower_out_ix` goes to `borrower` with at least `lovelace` and at least `surplus` of USDrf. The collateral, including any extra in the vaults, goes wherever the liquidator sends it, inside the CIP-113 rules.
 
 ### Formulas
 

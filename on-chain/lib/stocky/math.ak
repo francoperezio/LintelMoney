@@ -6,7 +6,8 @@
 
 use aiken/fuzz
 use aiken/math
-use stocky/types.{MarketSettings, PoolDatum}
+use cardano/address.{VerificationKey}
+use stocky/types.{Card, MarketSettings, PoolDatum}
 
 pub const year_ms = 31_536_000_000
 
@@ -148,6 +149,21 @@ pub fn absorb(reserve: Int, shortfall: Int) -> Int {
   math.max(0, reserve - shortfall)
 }
 
+// ------------------------------------------------------------------ cards
+
+/// Most cards a line may hold.
+pub const max_cards = 8
+
+/// `(spent_base, period_start')` of a card spending at `lower`: a new period
+/// starts, from zero, once the last one has run `period_ms`.
+pub fn card_period(card: Card, period_ms: Int, lower: Int) -> (Int, Int) {
+  if lower >= card.period_start + period_ms {
+    (0, lower)
+  } else {
+    (card.spent, card.period_start)
+  }
+}
+
 // ------------------------------------------------------------------ tests
 // The demo table of the spec, in base units (6 decimals). tXAU at 2,000.
 
@@ -273,6 +289,26 @@ test the_liquidation_threshold_is_exclusive() {
     demo_price,
     s,
   )
+}
+
+test card_period_resets_exactly_when_the_period_ends() {
+  let card = Card {
+    holder: VerificationKey(#""),
+    limit: 500 * usd,
+    spent: 35 * usd,
+    period_start: 0,
+    frozen: False,
+  }
+  and {
+    card_period(card, 30 * day_ms, 30 * day_ms - 1) == (35 * usd, 0),
+    card_period(card, 30 * day_ms, 30 * day_ms) == (0, 30 * day_ms),
+  }
+}
+
+/// 225 spent, 30 days at 8%: about 226.48 owed.
+test demo_thirty_days_of_interest_on_a_line() {
+  let p = PoolDatum { ..demo_pool(), borrowed_norm: 225 * usd, last_accrual: 0 }
+  debt_of(225 * usd, accrue(p, 30 * day_ms).index) == 226_479_453
 }
 
 test accrue_does_nothing_at_or_before_the_last_accrual() {

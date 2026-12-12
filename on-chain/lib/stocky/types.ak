@@ -1,6 +1,6 @@
 //// Types shared by the `rwa` token module, the mock oracle and the `market`
 //// validator. Field order is the on-chain encoding: the off-chain library
-//// mirrors it. Spec: `spec/lending.md`.
+//// mirrors it. Spec: `spec/lending.md`, `spec/card.md`.
 
 use aiken/crypto.{ScriptHash}
 use cardano/address.{Address, Credential}
@@ -42,7 +42,7 @@ pub type MarketSettings {
 pub type PoolDatum {
   /// Shares in circulation plus the seed shares, which have no token.
   total_shares: Int,
-  /// Sum of every open loan's `debt_norm`.
+  /// Sum of every open line's `debt_norm`.
   borrowed_norm: Int,
   /// Borrow index, `ray` at creation.
   index: Int,
@@ -54,15 +54,35 @@ pub type PoolDatum {
   fee_bps: Int,
 }
 
-pub type LoanDatum {
+/// One card of a line: who may spend, and how much per period.
+pub type Card {
+  holder: Credential,
+  /// USDrf base units per period.
+  limit: Int,
+  /// Spent in the period that started at `period_start`.
+  spent: Int,
+  period_start: Int,
+  frozen: Bool,
+}
+
+/// A credit line: one UTxO at the market's address with its line NFT. The
+/// collateral sits apart, in vaults at the PLB whose datum is `id`.
+pub type LineDatum {
   id: ByteArray,
-  /// Receives a liquidation's surplus.
-  borrower: Address,
-  /// Authorizes collateral withdrawals and owns the collateral on full repayment.
+  /// Authorizes every change to the line and owns the collateral on close.
   owner: Credential,
+  /// Receives a liquidation's surplus and `lovelace`.
+  borrower: Address,
   /// Debt divided by the index.
   debt_norm: Int,
+  /// The collateral in the vault: the source of truth for every price check.
   collateral_qty: Int,
+  /// The most the line may owe, set by the owner.
+  credit_limit: Int,
+  period_ms: Int,
+  /// At most `max_cards`.
+  cards: List<Card>,
+  /// Lovelace of the line and the vault at opening.
   lovelace: Int,
 }
 
@@ -71,10 +91,13 @@ pub type Action {
   Create { pool_out_ix: Int }
   Deposit { amount: Int, pool_out_ix: Int }
   Withdraw { shares: Int, pool_out_ix: Int }
-  Borrow { amount: Int, pool_out_ix: Int, loan_out_ix: Int }
-  Repay { amount: Int, pool_out_ix: Int, loan_out_ix: Int }
-  AddCollateral { loan_out_ix: Int }
-  WithdrawCollateral { qty: Int, loan_out_ix: Int }
+  OpenLine { line_out_ix: Int, vault_out_ix: Int }
+  ManageLine { line_out_ix: Int }
+  Spend { card_ix: Int, amount: Int, pool_out_ix: Int, line_out_ix: Int }
+  Repay { amount: Int, pool_out_ix: Int, line_out_ix: Int }
+  AddCollateral { line_out_ix: Int, vault_out_ix: Int }
+  WithdrawCollateral { qty: Int, line_out_ix: Int, vault_out_ix: Int }
+  CloseLine { owner_out_ix: Int }
   Liquidate { pool_out_ix: Int, borrower_out_ix: Int }
   Sync { pool_out_ix: Int }
   Collect { amount: Int, pool_out_ix: Int, treasury_out_ix: Int }
