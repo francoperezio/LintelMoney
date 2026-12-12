@@ -67,8 +67,8 @@ The owner states the line they want. The app reads the wallet and, for every col
 
 ### What the owner and the members see
 
-- **Owner screen** (`/app/family`): the plan; the line (collateral, debt, available, stop and liquidation prices); the cards (holder, limit, spent this period, frozen); repay; add or take collateral; close.
-- **Card screen** (`/app/card`): what this card can spend now, pay by scanning a local QR (through the payment partner), and its own movements. Built for a phone and for someone who has never used a wallet.
+- **User screen, owner part** (`/app/user`, shown when the wallet owns a line): the plan; the line (collateral, debt, available, stop and liquidation prices); the cards (holder, limit, spent this period, frozen); repay; add or take collateral; close.
+- **User screen, member part** (`/app/user`, shown when the wallet holds a card; the copy says "allowance", never "card"): what this card can spend now, pay by scanning a local QR (through the payment partner), and its own movements. Built for a phone and for someone who has never used a wallet.
 - **Provider screen**: unchanged from `synthetic-markets` (deposit, withdraw, share value, APY).
 - **Admin screen**: unchanged (settings, mock price, liquidations, reserve).
 
@@ -306,7 +306,7 @@ Audit of branch `synthetic-markets` at `deb5e3f`, read 2026-12-12. The work happ
 | `off-chain/src/quote.ts` | loan quote and health | `plan()`, `cardAvailable()`, `stopPrice()`, `liquidationPrice()`, with cases in `quote.test.ts` matching the demo values |
 | `off-chain/src/cli.ts` | borrow, repay, collateral, liquidate | `line-open`, `line-manage`, `spend`, `repay`, `collateral-add`, `collateral-take`, `line-close`, `liquidate` |
 | `off-chain/src/lending.integration.test.ts` | market round trip | open a line with two cards, spend from each, one over its limit fails, repay, close; a second line liquidated after a price drop |
-| `frontend/lib/actions.ts` | views `user`, `provider`, `issuer`, `admin` | `user` becomes `family` (owner tasks) and `card` (member tasks). A member's tasks come from the lines that name the wallet on a card |
+| `frontend/lib/actions.ts` | views `user`, `provider`, `issuer`, `admin` | `user` keeps one screen: the owner's tasks, then the member's tasks. A member's tasks come from the lines that name the wallet on a card |
 | `frontend/lib/market.ts` | loans in the snapshot | lines and their cards in the snapshot |
 | `frontend/app/app/session.tsx` | borrow, repay, collateral cards | plan, open line, cards (issue, limit, freeze), spend, statement, repay, collateral, close |
 | `deployments/preprod.json` | the tXAU market of the branch | a new market (the script hash changes): new seed, `Create`, reference script. Core, token, issuer settings, market settings and oracle are reused |

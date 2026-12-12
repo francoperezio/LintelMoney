@@ -25,8 +25,9 @@ against: if the code and the spec disagree, one of them is wrong.
   The family card for migrants: an owner locks CIP-113 collateral once, gets a
   USDrf credit line, and issues cards that spend from it. Product, protocol
   and the code changes it needs.
-- [`lending.md`](lending.md): the Stocky lending protocol: one isolated market
-  per synthetic asset, a shared USDrf pool with share tokens, open-ended loans
-  on a borrow index, CIP-113 collateral priced by an oracle feed.
+- [`lending.md`](lending.md): the Stocky protocol as implemented: one isolated
+  market per collateral token, a shared USDrf pool with share tokens, credit
+  lines whose cards (allowances, in the product) draw from the pool on a
+  borrow index, CIP-113 collateral in vaults priced by an oracle feed.
 - [`pledge.md`](pledge.md): history. Pledge mode for the earlier per-lender
   protocol: collateral that stays at its owner's address. Not implemented.
