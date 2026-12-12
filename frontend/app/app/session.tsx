@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MAX_CARDS, suggestions, type CardRef, type Suggestion, type View } from "../../lib/actions";
-import { formatUnits, parseUnits, short } from "../../lib/assets";
+import { formatUnits, marketHoldings, parseUnits, short } from "../../lib/assets";
 import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketSettings, type MarketSnapshot, type Token } from "../../lib/market";
 import { maxWithdrawCollateral, planOptions, sharesFor, splitLiquidation, sale, stopPrice, withdrawalFor } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
@@ -115,7 +115,6 @@ function Family({ s }: { s: MarketSnapshot }) {
   const t = s.tokens, me = s.wallet, line = myLine(s);
   const dash = (q: bigint | undefined) => (line && q !== undefined ? whole(q, t.stable) : "—");
   const ada = wallet.holdings.find((h) => h.unit === "lovelace");
-  const known = new Set([t.stable.unit, t.collateral.unit, t.share.unit, "lovelace"]);
   return (
     <>
       <header className="title"><h1>My family line</h1>{line && <Health state={line.state} />}</header>
@@ -138,7 +137,6 @@ function Family({ s }: { s: MarketSnapshot }) {
             <h2>Assets</h2>
             <TokenRow name={t.collateral.ticker} qty={`${line ? whole(line.collateralQty, t.collateral) : 0} locked · ${whole(me.collateral, t.collateral)} free`}
               role={!me.roles.holder ? "Not enabled by the issuer yet" : s.price ? `${line ? "Backs the line" : "Can back a line"} · ${whole(perToken(s, s.price.price), t.stable)} each` : "No price yet"} tone="accent" />
-            {wallet.holdings.filter((h) => !known.has(h.unit)).map((h) => <TokenRow key={h.unit} name={h.name} qty={`${h.display} free`} role="No market yet" />)}
           </section>
         </div>
       )}
@@ -529,14 +527,15 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
   const noPool = <p className="card note">The operator has not created the market&apos;s pool yet.</p>;
   if (item.card === "assets") {
     const known = new Map([[t.stable.unit, t.stable], [t.collateral.unit, t.collateral], [t.share.unit, t.share]]);
+    const held = marketHoldings(wallet.holdings, [...known.keys()]);
     return (
       <section className="card">
         <h3>What your wallet holds</h3>
-        {wallet.holdings.length === 0 && !me ? <p className="hint">{wallet.status === "connected" ? "Nothing on this network." : "Connect Lace to list what your wallet holds."}</p> : (
+        {held.length === 0 && !me ? <p className="hint">{wallet.status === "connected" ? "Nothing on this network." : "Connect Lace to list what your wallet holds."}</p> : (
           <table>
             <thead><tr><th>Asset</th><th className="num">Amount</th><th>Policy</th></tr></thead>
             <tbody>
-              {wallet.holdings.map((h) => { const k = known.get(h.unit); return <tr key={h.unit}><td>{k?.ticker ?? h.name}</td><td className="num">{k ? formatUnits(h.quantity, k.decimals) : h.display}</td><td className="mono">{h.policyId ? short(h.policyId, 8, 6) : "native"}</td></tr>; })}
+              {held.map((h) => { const k = known.get(h.unit); return <tr key={h.unit}><td>{k?.ticker ?? h.name}</td><td className="num">{k ? formatUnits(h.quantity, k.decimals) : h.display}</td><td className="mono">{h.policyId ? short(h.policyId, 8, 6) : "native"}</td></tr>; })}
               {me && <tr><td>{t.collateral.ticker} (at the PLB, not listed by Lace)</td><td className="num">{whole(me.collateral, t.collateral)}</td><td className="mono">{short(t.collateral.unit, 8, 6)}</td></tr>}
             </tbody>
           </table>

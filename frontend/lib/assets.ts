@@ -56,6 +56,11 @@ export function toHoldings(assets: Asset[]): Holding[] {
     .sort((a, b) => (a.policyId === "" ? -1 : b.policyId === "" ? 1 : a.name.localeCompare(b.name)));
 }
 
+/** Only what the market knows (ada and the given units): any other token in the wallet is never shown. */
+export function marketHoldings(holdings: Holding[], units: string[]): Holding[] {
+  return holdings.filter((h) => h.unit === "lovelace" || units.includes(h.unit));
+}
+
 export function short(value: string, head = 10, tail = 6): string {
   return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
 }

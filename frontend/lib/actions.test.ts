@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { suggestions, type SessionState } from "./actions";
-import { formatUnits, parseUnits, toHoldings } from "./assets";
+import { formatUnits, marketHoldings, parseUnits, toHoldings } from "./assets";
 
 const POLICY = "ab".repeat(28);
 const base: SessionState = { view: "family", installed: true, connected: true, networkId: 0, market: true, pool: true, holder: false, hasStable: false, hasCollateral: false, hasShares: false, ticker: "tXAU", free: "0", line: null, cards: [] };
@@ -75,6 +75,11 @@ describe("holdings", () => {
     const [first, second] = toHoldings([token, ada]);
     expect([first.name, first.display]).toEqual(["ADA", "1,250.5"]);
     expect([second.display, second.policyId]).toEqual(["100,000", POLICY]);
+  });
+  it("shows only ada and the tokens the market knows", () => {
+    const other = { unit: POLICY + "4c544c", quantity: "5" };
+    const shown = marketHoldings(toHoldings([token, other, ada]), [token.unit]);
+    expect(shown.map((h) => h.unit)).toEqual(["lovelace", token.unit]);
   });
   it("formats and parses amounts", () => {
     expect(formatUnits(1n, 6)).toBe("0.000001");
