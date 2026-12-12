@@ -23,7 +23,7 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Show the network, the deployment, the market and the loans.
+# Show the network, the deployment, the market, its lines and their cards.
 dev: _install
     npx tsx src/cli.ts status
 
@@ -68,16 +68,25 @@ deposit amount: _install
     npx tsx src/cli.ts deposit {{amount}}
 withdraw shares: _install
     npx tsx src/cli.ts withdraw {{shares}}
-borrow collateralQty amount: _install
-    npx tsx src/cli.ts borrow {{collateralQty}} {{amount}}
-repay loanRef amount: _install
-    npx tsx src/cli.ts repay {{loanRef}} {{amount}}
-add-collateral loanRef qty: _install
-    npx tsx src/cli.ts add-collateral {{loanRef}} {{qty}}
-withdraw-collateral loanRef qty: _install
-    npx tsx src/cli.ts withdraw-collateral {{loanRef}} {{qty}}
-liquidate loanRef: _install
-    npx tsx src/cli.ts liquidate {{loanRef}}
+# A line is named by its current <txHash>#<index> or a prefix of its id (see status).
+# Cards are holder=limit,holder=limit; holder is "me", a key hash or script:<hash>.
+line-open collateralQty creditLimit cards days="30": _install
+    npx tsx src/cli.ts line-open {{collateralQty}} {{creditLimit}} {{cards}} {{days}}
+# what: limit <amount> | days <n> | card <holder=limit> | freeze <ix> | unfreeze <ix> | remove <ix>
+line-manage line what value: _install
+    npx tsx src/cli.ts line-manage {{line}} {{what}} {{value}}
+spend line cardIx amount to="": _install
+    npx tsx src/cli.ts spend {{line}} {{cardIx}} {{amount}} {{to}}
+repay line amount: _install
+    npx tsx src/cli.ts repay {{line}} {{amount}}
+collateral-add line qty: _install
+    npx tsx src/cli.ts collateral-add {{line}} {{qty}}
+collateral-take line qty: _install
+    npx tsx src/cli.ts collateral-take {{line}} {{qty}}
+line-close line: _install
+    npx tsx src/cli.ts line-close {{line}}
+liquidate line: _install
+    npx tsx src/cli.ts liquidate {{line}}
 sync: _install
     npx tsx src/cli.ts sync
 collect amount="": _install

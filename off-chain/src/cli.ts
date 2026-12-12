@@ -2,7 +2,7 @@
 // Issuer commands sign with ISSUER_MNEMONIC; every other with MNEMONIC (the operator).
 import { readFileSync } from "node:fs";
 
-import { type Credential, type IssuerKyc, type MarketSettings, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
+import { type Credential, DAY_MS, type IssuerKyc, type LineCard, type MarketSettings, type OutRef, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
 import { actors, type Actors, loadEnv, readDeployment, run, runParts, stockyFor, topupOnDevnet, writeDeployment } from "./node.js";
 import * as setup from "./setup.js";
 
@@ -23,6 +23,19 @@ function credArg(s: string): Credential {
   return { kind, hash: hash! } as Credential;
 }
 type Ref = { txHash: string; outputIndex: number };
+/** A line by its current `<txHash>#<index>` or by a prefix of its id (lines move on every transaction; the id stays). */
+async function lineArg(s: Stocky, a: string): Promise<OutRef> {
+  if (a.includes("#")) return parseRef(a);
+  const found = (await s.lines()).filter((l) => l.datum.id.startsWith(a));
+  if (found.length !== 1) throw new Error(`${found.length} lines with an id starting ${a}`);
+  return found[0]!.utxo.input;
+}
+/** `holder=limit`, holder "me" for the signing wallet. */
+const cardArg = (me: string) => (a: string) => {
+  const [h, l] = a.split("=");
+  if (!h || !l) throw new Error(`Expected <holder>=<limit>, got ${a}`);
+  return { holder: h === "me" ? { kind: "key" as const, hash: me } : credArg(h), limit: units(l) };
+};
 /** Coin selection that leaves these seeds alone. */
 const besides = (...rs: Ref[]) => (u: Ref) => !rs.some((r) => u.txHash === r.txHash && u.outputIndex === r.outputIndex);
 
@@ -63,7 +76,11 @@ async function main() {
           console.log("market settings", v.settings.current, v.settings.next ? `pending, applies after ${new Date(v.settings.nextApply!).toISOString()}` : "");
           console.log(`price ${show(v.price)} ${v.fresh ? "fresh" : "STALE"}${v.feed ? ` (created ${new Date(v.feed.created).toISOString()})` : ""}`);
           console.log(`pool cash ${show(v.pool.cash)} shares ${show(p.totalShares)} share ${show(v.shareValue)} reserve ${show(p.reserve)} rate ${pct(p.rateBpsYear)} utilization ${pct(v.utilizationBps)} supply APY ${pct(v.supplyRateBps)}`);
-          for (const l of v.loans) console.log(`loan ${l.ref} debt ${show(l.debt)} collateral ${show(l.datum.collateralQty)} ltv ${pct(l.ltvBps)} liquidation below ${show(l.liquidationPrice)}${l.liquidatable ? " LIQUIDATABLE" : ""}`);
+          for (const l of v.lines) {
+            const d = l.datum;
+            console.log(`line ${d.id.slice(0, 16)} at ${l.ref} owner ${d.owner.hash.slice(0, 12)} debt ${show(l.debt)} of ${show(d.creditLimit)} collateral ${show(d.collateralQty)} ltv ${pct(l.ltvBps)} cards stop below ${show(l.stopPrice)} liquidation below ${show(l.liquidationPrice)}${l.liquidatable ? " LIQUIDATABLE" : ""}`);
+            l.cards.forEach((c, i) => console.log(`  card ${i} ${c.holder.kind}:${c.holder.hash.slice(0, 12)} spent ${show(c.spentNow)} of ${show(c.limit)} available ${show(c.available)}${c.frozen ? " FROZEN" : ""}`));
+          }
         }
       }
       const mine = await a.provider.fetchAddressUTxOs(opKey.address);
@@ -231,11 +248,45 @@ async function main() {
     }
     case "deposit": { const s = op(); await run(s, "deposit", s.deposit(units(arg(0, "amount")))); return; }
     case "withdraw": { const s = op(); await run(s, "withdraw", s.withdraw(units(arg(0, "shares")))); return; }
-    case "borrow": { const s = op(); await run(s, "borrow", s.borrow(units(arg(0, "collateralQty")), units(arg(1, "amount")))); return; }
-    case "repay": { const s = op(); await run(s, "repay", s.repay(parseRef(arg(0, "loanRef")), arg(1, "amount|all") === "all" ? "all" : units(args[1]!))); return; }
-    case "add-collateral": { const s = op(); await run(s, "add-collateral", s.addCollateral(parseRef(arg(0, "loanRef")), units(arg(1, "qty")))); return; }
-    case "withdraw-collateral": { const s = op(); await run(s, "withdraw-collateral", s.withdrawCollateral(parseRef(arg(0, "loanRef")), units(arg(1, "qty")))); return; }
-    case "liquidate": { const s = op(); await run(s, "liquidate", s.liquidate(parseRef(arg(0, "loanRef")))); return; }
+    case "line-open": {
+      // line-open <collateralQty> <creditLimit> <holder=limit,holder=limit> [days]
+      const s = op();
+      const cards = arg(2, "holder=limit,…").split(",").map(cardArg(opKey.keyHash));
+      await run(s, "line-open", s.openLine({ collateralQty: units(arg(0, "collateralQty")), creditLimit: units(arg(1, "creditLimit")), cards, periodMs: BigInt(args[3] ?? 30) * DAY_MS }));
+      return;
+    }
+    case "line-manage": {
+      // line-manage <line> limit <amount> | days <n> | card <holder=limit> | freeze <ix> | unfreeze <ix> | remove <ix>
+      const s = op(), ref = await lineArg(s, arg(0, "line"));
+      const d = (await s.lines()).find((l) => l.utxo.input.txHash === ref.txHash && l.utxo.input.outputIndex === ref.outputIndex)!.datum;
+      const what = arg(1, "limit|days|card|freeze|unfreeze|remove"), v = arg(2, "value");
+      const at = (f: (c: LineCard) => LineCard | null) => d.cards.flatMap((c, i) => (i === Number(v) ? [f(c)].filter((x): x is LineCard => x !== null) : [c]));
+      const next = what === "limit" ? { creditLimit: units(v) }
+        : what === "days" ? { periodMs: BigInt(v) * DAY_MS }
+        : what === "freeze" ? { cards: at((c) => ({ ...c, frozen: true })) }
+        : what === "unfreeze" ? { cards: at((c) => ({ ...c, frozen: false })) }
+        : what === "remove" ? { cards: at(() => null) }
+        : what === "card" ? (() => {
+          // Same holder: change its limit. New holder: a new card, its period starting at its first spend.
+          const c = cardArg(opKey.keyHash)(v);
+          const i = d.cards.findIndex((x) => x.holder.hash === c.holder.hash);
+          return { cards: i >= 0 ? d.cards.map((x, j) => (j === i ? { ...x, limit: c.limit } : x)) : [...d.cards, { ...c, spent: 0n, periodStart: 0n, frozen: false }] };
+        })()
+        : (() => { throw new Error(`Unknown line-manage ${what}`); })();
+      await run(s, "line-manage", s.manageLine(ref, next));
+      return;
+    }
+    case "spend": {
+      // spend <line> <cardIx> <amount> [address]
+      const s = op();
+      await run(s, "spend", s.spend(await lineArg(s, arg(0, "line")), Number(arg(1, "cardIx")), units(arg(2, "amount")), args[3]));
+      return;
+    }
+    case "repay": { const s = op(); await run(s, "repay", s.repay(await lineArg(s, arg(0, "line")), arg(1, "amount|all") === "all" ? "all" : units(args[1]!))); return; }
+    case "collateral-add": { const s = op(); await run(s, "collateral-add", s.addCollateral(await lineArg(s, arg(0, "line")), units(arg(1, "qty")))); return; }
+    case "collateral-take": { const s = op(); await run(s, "collateral-take", s.withdrawCollateral(await lineArg(s, arg(0, "line")), units(arg(1, "qty")))); return; }
+    case "line-close": { const s = op(); await run(s, "line-close", s.closeLine(await lineArg(s, arg(0, "line")))); return; }
+    case "liquidate": { const s = op(); await run(s, "liquidate", s.liquidate(await lineArg(s, arg(0, "line")))); return; }
     case "sync": { const s = op(); await run(s, "sync", s.sync()); return; }
     case "collect": { const s = op(); await run(s, "collect", s.collect(args[0] ? units(args[0]) : undefined)); return; }
     default:

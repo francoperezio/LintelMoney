@@ -1,7 +1,7 @@
 // The Stocky lending market: scripts derived from a deployment record, datum
 // codecs matching on-chain/lib/stocky/types.ak, chain readers and one builder
 // per protocol action. Framework-agnostic: works with a MeshWallet in Node and
-// a CIP-30 wallet in the browser. Spec: spec/lending.md.
+// a CIP-30 wallet in the browser. Spec: spec/lending.md, spec/card.md (wins).
 import {
   addressToData,
   applyScript,
@@ -157,7 +157,10 @@ export function derive(dep: Deployment) {
       poolAddress: scriptAddressOf(s.hash, n),
       poolUnit: s.hash + POOL_NAME,
       shareUnit: s.hash + SHARE_NAME,
-      loanAddress: scriptAddressOf(plb, n, { hash: s.hash, isScript: true }),
+      /** Lines sit at the pool's address: the market's payment credential, no stake. */
+      lineAddress: scriptAddressOf(s.hash, n),
+      /** Vaults: the market's collateral at the PLB, datum the line id. */
+      vaultAddress: scriptAddressOf(plb, n, { hash: s.hash, isScript: true }),
     };
   }
   if (dep.issuer) world.issuer = issuerOf(dep.issuer);
@@ -182,7 +185,7 @@ export function summarize(w: World): Record<string, string> {
   if (w.oracle) Object.assign(s, { oraclePolicy: w.oracle.policy, oracleUnit: w.oracle.unit, oracleAddress: w.oracle.address });
   if (w.market) Object.assign(s, {
     marketSettingsPolicy: w.market.settings.policy, marketSettingsAddress: w.market.settings.address,
-    market: w.market.hash, poolAddress: w.market.poolAddress, shareUnit: w.market.shareUnit, loanAddress: w.market.loanAddress,
+    market: w.market.hash, poolAddress: w.market.poolAddress, shareUnit: w.market.shareUnit, vaultAddress: w.market.vaultAddress,
   });
   return s;
 }
@@ -191,7 +194,12 @@ export function summarize(w: World): Record<string, string> {
 
 export type { MarketSettings, PoolDatum };
 export type IssuerKyc = { holders: Credential[] };
-export type LoanDatum = { id: string; borrower: string; owner: Credential; debtNorm: bigint; collateralQty: bigint; lovelace: bigint };
+/** A card of a line: quote.ts's Card plus who may spend it. */
+export type LineCard = q.Card & { holder: Credential };
+export type LineDatum = {
+  id: string; owner: Credential; borrower: string; debtNorm: bigint; collateralQty: bigint;
+  creditLimit: bigint; periodMs: bigint; cards: LineCard[]; lovelace: bigint;
+};
 export type Settings<T> = { utxo: UTxO; current: T; next: T | null; nextApply: number | null };
 /** The feed's datum in Charli3's format: price times the market's scale, POSIX ms. */
 export type Price = { price: bigint; created: number; expiry: number };
@@ -203,8 +211,11 @@ export const marketSettingsToData = (m: MarketSettings): Data =>
   mConStr0([m.rateBpsYear, m.feeBps, m.maxLtvBps, m.liquidationThresholdBps, m.liquidationDiscountBps, m.oraclePolicy, m.oracleName, m.oracleScale, m.oracleMaxAgeMs]);
 export const poolDatumToData = (p: PoolDatum): Data =>
   mConStr0([p.totalShares, p.borrowedNorm, p.index, p.lastAccrual, p.reserve, p.rateBpsYear, p.feeBps]);
-export const loanDatumToData = (l: LoanDatum): Data =>
-  mConStr0([l.id, addressToData(l.borrower), credentialToData(l.owner), l.debtNorm, l.collateralQty, l.lovelace]);
+const boolToData = (b: boolean) => (b ? mConStr1([]) : mConStr0([]));
+export const cardToData = (c: LineCard): Data =>
+  mConStr0([credentialToData(c.holder), c.limit, c.spent, c.periodStart, boolToData(c.frozen)]);
+export const lineDatumToData = (l: LineDatum): Data =>
+  mConStr0([l.id, credentialToData(l.owner), addressToData(l.borrower), l.debtNorm, l.collateralQty, l.creditLimit, l.periodMs, l.cards.map(cardToData), l.lovelace]);
 /** Charli3: 121([_ 123([_ {_ 0: price, 1: created, 2: expiry }])]) */
 export const priceToData = (p: Price): Data =>
   mConStr0([{ alternative: 2, fields: [new Map<Data, Data>([[0, p.price], [1, p.created], [2, p.expiry]])] } as Data]);
@@ -214,13 +225,16 @@ export const action = {
   create: (poolOutIx: number) => con(0, [poolOutIx]),
   deposit: (amount: bigint, poolOutIx: number) => con(1, [amount, poolOutIx]),
   withdraw: (shares: bigint, poolOutIx: number) => con(2, [shares, poolOutIx]),
-  borrow: (amount: bigint, poolOutIx: number, loanOutIx: number) => con(3, [amount, poolOutIx, loanOutIx]),
-  repay: (amount: bigint, poolOutIx: number, loanOutIx: number) => con(4, [amount, poolOutIx, loanOutIx]),
-  addCollateral: (loanOutIx: number) => con(5, [loanOutIx]),
-  withdrawCollateral: (qty: bigint, loanOutIx: number) => con(6, [qty, loanOutIx]),
-  liquidate: (poolOutIx: number, borrowerOutIx: number) => con(7, [poolOutIx, borrowerOutIx]),
-  sync: (poolOutIx: number) => con(8, [poolOutIx]),
-  collect: (amount: bigint, poolOutIx: number, treasuryOutIx: number) => con(9, [amount, poolOutIx, treasuryOutIx]),
+  openLine: (lineOutIx: number, vaultOutIx: number) => con(3, [lineOutIx, vaultOutIx]),
+  manageLine: (lineOutIx: number) => con(4, [lineOutIx]),
+  spend: (cardIx: number, amount: bigint, poolOutIx: number, lineOutIx: number) => con(5, [cardIx, amount, poolOutIx, lineOutIx]),
+  repay: (amount: bigint, poolOutIx: number, lineOutIx: number) => con(6, [amount, poolOutIx, lineOutIx]),
+  addCollateral: (lineOutIx: number, vaultOutIx: number) => con(7, [lineOutIx, vaultOutIx]),
+  withdrawCollateral: (qty: bigint, lineOutIx: number, vaultOutIx: number) => con(8, [qty, lineOutIx, vaultOutIx]),
+  closeLine: (ownerOutIx: number) => con(9, [ownerOutIx]),
+  liquidate: (poolOutIx: number, borrowerOutIx: number) => con(10, [poolOutIx, borrowerOutIx]),
+  sync: (poolOutIx: number) => con(11, [poolOutIx]),
+  collect: (amount: bigint, poolOutIx: number, treasuryOutIx: number) => con(12, [amount, poolOutIx, treasuryOutIx]),
 };
 
 // ------------------------------------------------------------------ decoders
@@ -248,9 +262,16 @@ export function poolDatumFromJson(j: J): PoolDatum {
   const [s, b, i, t, r, rate, fee] = fieldsOf(j).map(int);
   return { totalShares: s!, borrowedNorm: b!, index: i!, lastAccrual: t!, reserve: r!, rateBpsYear: rate!, feeBps: fee! };
 }
-export function loanDatumFromJson(j: J, networkId: 0 | 1): LoanDatum {
+export function cardFromJson(j: J): LineCard {
   const f = fieldsOf(j);
-  return { id: bytes(f[0]), borrower: serializeAddressObj(f[1], networkId), owner: credOf(f[2]), debtNorm: int(f[3]), collateralQty: int(f[4]), lovelace: int(f[5]) };
+  return { holder: credOf(f[0]), limit: int(f[1]), spent: int(f[2]), periodStart: int(f[3]), frozen: conOf(f[4]) === 1 };
+}
+export function lineDatumFromJson(j: J, networkId: 0 | 1): LineDatum {
+  const f = fieldsOf(j);
+  return {
+    id: bytes(f[0]), owner: credOf(f[1]), borrower: serializeAddressObj(f[2], networkId), debtNorm: int(f[3]), collateralQty: int(f[4]),
+    creditLimit: int(f[5]), periodMs: int(f[6]), cards: f[7].list.map(cardFromJson), lovelace: int(f[8]),
+  };
 }
 export function priceFromJson(j: J): Price {
   const generic = fieldsOf(j)[0];
@@ -276,6 +297,40 @@ export const parseRef = (s: string): OutRef => {
 export const qtyOf = (u: UTxO, unit: string) => BigInt(u.output.amount.find((a) => a.unit === unit)?.quantity ?? 0);
 export const lovelaceOf = (u: UTxO) => qtyOf(u, "lovelace");
 const SENTINEL = "ff".repeat(30);
+/** Ledger order of inputs: by transaction hash, then index. */
+export const cmpRef = (a: OutRef, b: OutRef) => (a.txHash === b.txHash ? a.outputIndex - b.outputIndex : a.txHash < b.txHash ? -1 : 1);
+const maxOf = (a: bigint, b: bigint) => (a > b ? a : b);
+const assetsOf = (u: UTxO) => Object.fromEntries(u.output.amount.map((a) => [a.unit, BigInt(a.quantity)])) as Record<string, bigint>;
+
+/** `max_cards` of math.ak. */
+export const MAX_CARDS = 8;
+export const PERIOD_MS = 30n * q.DAY_MS;
+
+/** Why `amount` cannot be spent on card `cardIx` at `now`, or null. The checks of the validator's Spend. */
+export function spendProblem(d: LineDatum, cardIx: number, amount: bigint, now: bigint, index: bigint, price: bigint, s: MarketSettings, cash: bigint): string | null {
+  const card = d.cards[cardIx];
+  if (!card) return `The line has no card ${cardIx}`;
+  if (card.frozen) return "The card is frozen";
+  if (amount <= 0n) return "The amount must be above zero";
+  if (amount > cash) return "The pool does not hold that much USDrf";
+  const { spentBase } = q.cardPeriod(card, d.periodMs, now);
+  if (spentBase + amount > card.limit) return `Over the card's limit: ${card.limit - spentBase} left this period`;
+  const debt = q.debtOf(d.debtNorm + q.normOfBorrow(amount, index), index);
+  if (debt > d.creditLimit) return "Over the line's credit limit";
+  if (!q.borrowable(debt, d.collateralQty, price, s)) return "The debt would be above the borrow limit for this collateral";
+  return null;
+}
+
+/** The line after card `cardIx` spends `amount` at `now`: what Spend's line output must be. */
+export function afterSpend(d: LineDatum, cardIx: number, amount: bigint, now: bigint, index: bigint): { datum: LineDatum; norm: bigint } {
+  const norm = q.normOfBorrow(amount, index);
+  const cards = d.cards.map((c, i) => {
+    if (i !== cardIx) return c;
+    const { spentBase, periodStart } = q.cardPeriod(c, d.periodMs, now);
+    return { ...c, spent: spentBase + amount, periodStart };
+  });
+  return { datum: { ...d, debtNorm: d.debtNorm + norm, cards }, norm };
+}
 
 /** Payment key hash and change address of a wallet. */
 export async function walletKey(wallet: { getChangeAddress(): Promise<string> }) {
@@ -288,7 +343,8 @@ type Redeemer = Data | ((tx: Ctx) => Data);
 const w0 = (s: PlutusScript | { reference: UTxO }, data: Redeemer, label?: string) =>
   withdrawal.plutus({ script: s as never, redeemer: { data: data as never }, amount: 0n, label });
 
-const LOAN_LOVELACE = 3_000_000n;
+const LINE_LOVELACE = 5_000_000n; // enough for a datum with MAX_CARDS cards
+const VAULT_LOVELACE = 2_000_000n;
 const PAYOUT_LOVELACE = 1_500_000n;
 const WINDOW_MS = 300_000; // validity window, under the validator's 10 minutes
 const LAG_MS = 60_000; // lower bound behind the wall clock, for a node that lags
@@ -302,7 +358,9 @@ export type Wallet = {
 
 /** The pool as the screens and the builders read it. */
 export type Pool = { utxo: UTxO; datum: PoolDatum; cash: bigint };
-export type Loan = { ref: string; utxo: UTxO; datum: LoanDatum };
+export type Line = { ref: string; utxo: UTxO; datum: LineDatum };
+/** A card of some line, with its index there. */
+export type HeldCard = { line: Line; cardIx: number; card: LineCard };
 
 /** A market read at `now`, every derived number from quote.ts. */
 export type MarketView = Awaited<ReturnType<Stocky["marketView"]>>;
@@ -353,17 +411,35 @@ export class Stocky {
     const utxo = await this.utxoWith(m.poolAddress, m.poolUnit);
     return { utxo, datum: poolDatumFromJson(datumOf(utxo)), cash: qtyOf(utxo, this.w.usdrf.unit) };
   }
-  async listLoans(): Promise<Loan[]> {
+  /** Every line of the market: a UTxO at the line address with one 32-byte market token and its datum. */
+  async lines(): Promise<Line[]> {
     const m = this.market;
-    const us = await this.provider.fetchAddressUTxOs(m.loanAddress);
+    const us = await this.provider.fetchAddressUTxOs(m.lineAddress);
     return us.flatMap((u) => {
-      if (!u.output.amount.some((a) => a.unit.startsWith(m.hash)) || !u.output.plutusData) return [];
-      return [{ ref: refKey(refOf(u)), utxo: u, datum: loanDatumFromJson(datumOf(u), this.w.networkId) }];
+      const own = u.output.amount.filter((a) => a.unit.startsWith(m.hash));
+      if (own.length !== 1 || own[0]!.unit.length !== 56 + 64 || !u.output.plutusData) return [];
+      try {
+        const datum = lineDatumFromJson(datumOf(u), this.w.networkId);
+        return datum.id === own[0]!.unit.slice(56) ? [{ ref: refKey(refOf(u)), utxo: u, datum }] : [];
+      } catch { return []; }
     });
   }
-  /** Settings, price, the pool accrued to `now` and every loan with its debt and risk. */
+  async linesOwnedBy(keyHash: string): Promise<Line[]> {
+    return (await this.lines()).filter((l) => l.datum.owner.hash === keyHash);
+  }
+  /** Every card whose holder is `keyHash`, on any line. */
+  async cardsHeldBy(keyHash: string): Promise<HeldCard[]> {
+    return (await this.lines()).flatMap((line) => line.datum.cards.flatMap((card, cardIx) => (card.holder.hash === keyHash ? [{ line, cardIx, card }] : [])));
+  }
+  /** The vaults of line `id` that hold only lovelace and the collateral: the ones a transaction can carry on. */
+  async vaultsOf(id: string): Promise<UTxO[]> {
+    const m = this.market, unit = this.issuer.unit;
+    const us = await this.provider.fetchAddressUTxOs(m.vaultAddress);
+    return us.filter((u) => u.output.plutusData && datumOf(u)?.bytes === id && u.output.amount.every((a) => a.unit === "lovelace" || a.unit === unit));
+  }
+  /** Settings, price, the pool accrued to `now` and every line with its debt, risk and cards. */
   async marketView(now = Date.now()) {
-    const [settings, pool, loans] = await Promise.all([this.readMarket(), this.readPool(), this.listLoans()]);
+    const [settings, pool, lines] = await Promise.all([this.readMarket(), this.readPool(), this.lines()]);
     const s = settings.current;
     const feed = await this.readPrice(s).catch(() => null);
     const price = feed?.price ?? 0n;
@@ -374,17 +450,24 @@ export class Stocky {
       shareValue: q.shareValue(p, pool.cash),
       utilizationBps: q.utilizationBps(p, pool.cash),
       supplyRateBps: q.supplyRateBps(p, pool.cash),
-      loans: loans.map((l) => {
-        const debt = q.debtOf(l.datum.debtNorm, p.index);
-        const { toPool, surplus, shortfall } = q.splitLiquidation(q.sale(l.datum.collateralQty, price, s), debt);
+      lines: lines.map((l) => {
+        const d = l.datum;
+        const debt = q.debtOf(d.debtNorm, p.index);
+        const { toPool, surplus, shortfall } = q.splitLiquidation(q.sale(d.collateralQty, price, s), debt);
         return {
           ...l, debt,
-          value: q.valueOf(l.datum.collateralQty, price, s),
-          ltvBps: q.ltvBps(debt, l.datum.collateralQty, price, s),
-          liquidationPrice: q.liquidationPrice(debt, l.datum.collateralQty, s),
-          liquidatable: price > 0n && q.liquidatable(debt, l.datum.collateralQty, price, s),
-          freeCollateral: q.maxWithdrawCollateral(debt, l.datum.collateralQty, price, s),
+          value: q.valueOf(d.collateralQty, price, s),
+          ltvBps: q.ltvBps(debt, d.collateralQty, price, s),
+          stopPrice: q.stopPrice(debt, d.collateralQty, s),
+          liquidationPrice: q.liquidationPrice(debt, d.collateralQty, s),
+          liquidatable: price > 0n && q.liquidatable(debt, d.collateralQty, price, s),
+          freeCollateral: q.maxWithdrawCollateral(debt, d.collateralQty, price, s),
           liquidation: { sale: toPool + surplus, toPool, surplus, shortfall },
+          cards: d.cards.map((c) => ({
+            ...c,
+            spentNow: q.cardPeriod(c, d.periodMs, BigInt(now)).spentBase,
+            available: fresh ? q.cardAvailable(c, d.periodMs, BigInt(now), { debt, creditLimit: d.creditLimit, collateralQty: d.collateralQty }, price, s, pool.cash) : 0n,
+          })),
         };
       }),
     };
@@ -499,13 +582,39 @@ export class Stocky {
     if (upper > feed.expiry || BigInt(upper - feed.created) > s.oracleMaxAgeMs) throw new Error("The price feed is stale: publish a new price first");
     return { s, price: feed.price, parts: [referenceInput({ utxo: settings.utxo }), referenceInput({ utxo: feed.utxo })] };
   }
-  private loanOut(d: LoanDatum, label = "loan") {
-    const m = this.market;
-    return output({ label, address: m.loanAddress, value: { lovelace: d.lovelace, [this.issuer.unit]: d.collateralQty, [m.hash + d.id]: 1n }, datum: { type: "inline", data: loanDatumToData(d) } });
+  /** The line output at the line address, labelled "line". */
+  private lineOut(value: Record<string, bigint>, d: LineDatum) {
+    return output({ label: "line", address: this.market.lineAddress, value, datum: { type: "inline", data: lineDatumToData(d) } });
   }
-  private async loan(loanRef: OutRef): Promise<Loan> {
-    const utxo = await this.fetchRef(loanRef);
-    return { ref: refKey(loanRef), utxo, datum: loanDatumFromJson(datumOf(utxo), this.w.networkId) };
+  private lineSpend(l: Line) {
+    return spend.plutus({ utxo: l.utxo, script: this.marketScript() as never, datum: "inline", redeemer: { data: unitData } });
+  }
+  /** Spends the line and sends it on with the same value and `d`. */
+  private lineParts(l: Line, d: LineDatum) {
+    return [
+      this.lineSpend(l),
+      this.lineOut(assetsOf(l.utxo), d),
+    ];
+  }
+  /** A vault output for line `id`, labelled "vault". */
+  private vaultOut(id: string, qty: bigint, lovelace: bigint) {
+    return output({ label: "vault", address: this.market.vaultAddress, value: { lovelace, [this.issuer.unit]: qty }, datum: { type: "inline", data: id } });
+  }
+  private async line(lineRef: OutRef): Promise<Line> {
+    const utxo = await this.fetchRef(lineRef);
+    return { ref: refKey(lineRef), utxo, datum: lineDatumFromJson(datumOf(utxo), this.w.networkId) };
+  }
+  /** The line, its vaults and what they hold together. */
+  private async lineWithVaults(lineRef: OutRef) {
+    const l = await this.line(lineRef);
+    const vaults = await this.vaultsOf(l.datum.id);
+    const held = vaults.reduce((t, u) => t + qtyOf(u, this.issuer.unit), 0n);
+    const lovelace = vaults.reduce((t, u) => t + lovelaceOf(u), 0n);
+    return { l, vaults, held, lovelace };
+  }
+  private ownerKey(d: LineDatum) {
+    if (d.owner.kind !== "key") throw new Error("A script-owned line acts through its owner script");
+    return d.owner.hash;
   }
   /** The wallet's collateral UTxOs that cover `qty`, largest first, and the change. */
   private async pickCollateral(keyHash: string, qty: bigint) {
@@ -559,83 +668,129 @@ export class Stocky {
     ]);
   }
 
-  // ------------------------------------------------------------- loans
+  // ------------------------------------------------------------- lines
 
-  /** Locks `collateralQty` of the wallet's collateral and borrows `amount`. */
-  async borrow(collateralQty: bigint, amount: bigint): Promise<BuiltTx> {
+  /**
+   * Locks `collateralQty` of the wallet's collateral in a vault and opens a line
+   * owned by the wallet, with `cards` (holder and limit per period).
+   */
+  async openLine(o: { collateralQty: bigint; creditLimit: bigint; cards: { holder: Credential; limit: bigint }[]; periodMs?: bigint; borrower?: string }): Promise<BuiltTx> {
+    if (o.collateralQty <= 0n) throw new Error("Lock some collateral");
+    if (o.creditLimit < 0n) throw new Error("The credit limit cannot be negative");
+    if (o.cards.length > MAX_CARDS) throw new Error(`At most ${MAX_CARDS} cards`);
+    if (o.cards.some((c) => c.limit < 0n)) throw new Error("A card limit cannot be negative");
     await this.loadRef();
-    const [pool, p] = await Promise.all([this.readPool(), this.payer()]);
+    const p = await this.payer();
+    const { lower, upper } = this.bounds();
+    const { picked, change } = await this.pickCollateral(p.keyHash, o.collateralQty);
+    // The id is the hash of the transaction's first input: make it an input we choose, and select none before it.
+    const seed = [...p.utxos, ...picked].sort((a, b) => cmpRef(a.input, b.input))[0]!;
+    const id = nftNameFromRef(seed.input);
+    const line: LineDatum = {
+      id, owner: key(p.keyHash), borrower: o.borrower ?? p.address, debtNorm: 0n, collateralQty: o.collateralQty,
+      creditLimit: o.creditLimit, periodMs: o.periodMs ?? PERIOD_MS,
+      cards: o.cards.map((c) => ({ holder: c.holder, limit: c.limit, spent: 0n, periodStart: BigInt(lower), frozen: false })),
+      lovelace: LINE_LOVELACE + VAULT_LOVELACE,
+    };
+    return this.build("line-open", [
+      guard.pubKey({ keyHash: p.keyHash }),
+      ...(picked.includes(seed) ? [] : [spend.pubKey({ utxo: seed })]),
+      ...(await this.cip113Parts(picked, (tx: Ctx) => action.openLine(tx.output("line"), tx.output("vault")))),
+      this.mintMarket({ [id]: 1n }),
+      this.lineOut({ lovelace: LINE_LOVELACE, [this.market.hash + id]: 1n }, line),
+      this.vaultOut(id, o.collateralQty, VAULT_LOVELACE),
+      ...change,
+      validity({ from: lower, until: upper }),
+    ], (u) => cmpRef(u, seed.input) >= 0);
+  }
+
+  /** The owner sets the credit limit, the period and the cards: add, remove, change a limit, freeze. */
+  async manageLine(lineRef: OutRef, next: Partial<Pick<LineDatum, "creditLimit" | "periodMs" | "cards">>): Promise<BuiltTx> {
+    await this.loadRef();
+    const l = await this.line(lineRef);
+    const d = { ...l.datum, ...next };
+    if (d.cards.length > MAX_CARDS) throw new Error(`At most ${MAX_CARDS} cards`);
+    if (d.creditLimit < 0n || d.periodMs <= 0n || d.cards.some((c) => c.limit < 0n || c.spent < 0n)) throw new Error("Limits are at least zero and the period above zero");
+    return this.build("line-manage", [
+      guard.pubKey({ keyHash: this.ownerKey(l.datum) }),
+      ...this.lineParts(l, d),
+      w0(this.marketScript(), (tx: Ctx) => action.manageLine(tx.output("line"))),
+    ]);
+  }
+
+  /** The wallet, holder of card `cardIx`, draws `amount` USDrf from the pool to `to` (default the wallet). */
+  async spend(lineRef: OutRef, cardIx: number, amount: bigint, to?: string): Promise<BuiltTx> {
+    await this.loadRef();
+    const [pool, l, p] = await Promise.all([this.readPool(), this.line(lineRef), this.payer()]);
+    const card = l.datum.cards[cardIx];
+    if (!card) throw new Error(`The line has no card ${cardIx}`);
+    if (card.holder.kind !== "key" || card.holder.hash !== p.keyHash) throw new Error("The wallet does not hold this card");
     const { lower, upper } = this.bounds();
     const { s, price, parts } = await this.priced(upper);
     const a = q.sync(q.accrue(pool.datum, BigInt(lower)), s);
-    const problem = q.borrowProblem(amount, collateralQty, price, s, a, pool.cash);
+    const problem = spendProblem(l.datum, cardIx, amount, BigInt(lower), a.index, price, s, pool.cash);
     if (problem) throw new Error(problem);
-    const norm = q.normOfBorrow(amount, a.index);
-    const { picked, change } = await this.pickCollateral(p.keyHash, collateralQty);
-    const id = nftNameFromRef(pool.utxo.input);
-    const loan: LoanDatum = { id, borrower: p.address, owner: key(p.keyHash), debtNorm: norm, collateralQty, lovelace: LOAN_LOVELACE };
-    return this.build("borrow", [
+    const { datum, norm } = afterSpend(l.datum, cardIx, amount, BigInt(lower), a.index);
+    return this.build("spend", [
       guard.pubKey({ keyHash: p.keyHash }),
       ...this.poolParts(pool, -amount, { ...a, borrowedNorm: a.borrowedNorm + norm }),
-      ...(await this.cip113Parts(picked, (tx: Ctx) => action.borrow(amount, tx.output("pool"), tx.output("loan")))),
-      this.mintMarket({ [id]: 1n }),
-      this.loanOut(loan),
-      output({ address: p.address, value: { lovelace: PAYOUT_LOVELACE, [this.w.usdrf.unit]: amount } }),
-      ...change,
+      ...this.lineParts(l, datum),
+      w0(this.marketScript(), (tx: Ctx) => action.spend(cardIx, amount, tx.output("pool"), tx.output("line"))),
+      output({ address: to ?? p.address, value: { lovelace: PAYOUT_LOVELACE, [this.w.usdrf.unit]: amount } }),
       ...parts,
       validity({ from: lower, until: upper }),
     ]);
   }
 
-  /** Repays `amount`, or the whole debt with "all", which returns the collateral. */
-  async repay(loanRef: OutRef, amount: bigint | "all"): Promise<BuiltTx> {
+  /** Anyone repays `amount` of the line's debt, or all of it. The line stays open. */
+  async repay(lineRef: OutRef, amount: bigint | "all"): Promise<BuiltTx> {
     await this.loadRef();
-    const [pool, l] = await Promise.all([this.readPool(), this.loan(loanRef)]);
+    const [pool, l] = await Promise.all([this.readPool(), this.line(lineRef)]);
     const { lower, upper } = this.bounds();
     const a = q.accrue(pool.datum, BigInt(lower));
     const debt = q.debtOf(l.datum.debtNorm, a.index);
     const pay = amount === "all" ? debt : amount;
     if (pay <= 0n || pay > debt) throw new Error(`Repay between 1 and ${debt}`);
-    const full = pay === debt;
-    const reduce = full ? l.datum.debtNorm : q.normOfRepay(pay, a.index);
+    const reduce = pay === debt ? l.datum.debtNorm : q.normOfRepay(pay, a.index);
     if (reduce <= 0n) throw new Error("The payment is too small to reduce the debt");
-    return this.build(full ? "repay-all" : "repay", [
+    return this.build("repay", [
       ...this.poolParts(pool, pay, { ...a, borrowedNorm: a.borrowedNorm - reduce }),
-      ...(await this.cip113Parts([l.utxo], (tx: Ctx) => action.repay(pay, tx.output("pool"), tx.output("loan")), [this.market.hash])),
-      ...(full ? [
-        this.mintMarket({ [l.datum.id]: -1n }),
-        output({ label: "loan", address: this.w.plbAddress(l.datum.owner), value: { lovelace: l.datum.lovelace, [this.issuer.unit]: l.datum.collateralQty }, datum: { type: "inline", data: l.datum.id } }),
-      ] : [this.loanOut({ ...l.datum, debtNorm: l.datum.debtNorm - reduce })]),
+      ...this.lineParts(l, { ...l.datum, debtNorm: l.datum.debtNorm - reduce }),
+      w0(this.marketScript(), (tx: Ctx) => action.repay(pay, tx.output("pool"), tx.output("line"))),
       validity({ from: lower, until: upper }),
     ]);
   }
 
-  async addCollateral(loanRef: OutRef, qty: bigint): Promise<BuiltTx> {
+  /** The wallet adds `qty` of its collateral to the line's vault. */
+  async addCollateral(lineRef: OutRef, qty: bigint): Promise<BuiltTx> {
+    if (qty <= 0n) throw new Error("Add some collateral");
     await this.loadRef();
-    const [l, p] = await Promise.all([this.loan(loanRef), this.payer()]);
+    const [{ l, vaults, held, lovelace }, p] = await Promise.all([this.lineWithVaults(lineRef), this.payer()]);
     const { picked, change } = await this.pickCollateral(p.keyHash, qty);
-    return this.build("add-collateral", [
+    const next = held + qty;
+    return this.build("collateral-add", [
       guard.pubKey({ keyHash: p.keyHash }),
-      ...(await this.cip113Parts([l.utxo, ...picked], (tx: Ctx) => action.addCollateral(tx.output("loan")), [this.market.hash])),
-      this.loanOut({ ...l.datum, collateralQty: l.datum.collateralQty + qty }),
+      ...this.lineParts(l, { ...l.datum, collateralQty: next }),
+      ...(await this.cip113Parts([...vaults, ...picked], (tx: Ctx) => action.addCollateral(tx.output("line"), tx.output("vault")))),
+      this.vaultOut(l.datum.id, next, maxOf(lovelace, l.datum.lovelace - lovelaceOf(l.utxo))),
       ...change,
     ]);
   }
 
-  /** Takes `qty` of collateral back to the owner's PLB address; the loan must stay borrowable. */
-  async withdrawCollateral(loanRef: OutRef, qty: bigint): Promise<BuiltTx> {
+  /** The owner takes `qty` of collateral to their PLB address; the line must stay borrowable. */
+  async withdrawCollateral(lineRef: OutRef, qty: bigint): Promise<BuiltTx> {
     await this.loadRef();
-    const [pool, l] = await Promise.all([this.readPool(), this.loan(loanRef)]);
+    const [pool, { l, vaults, held, lovelace }] = await Promise.all([this.readPool(), this.lineWithVaults(lineRef)]);
     const { lower, upper } = this.bounds();
     const { s, price, parts } = await this.priced(upper);
     const debt = q.debtOf(l.datum.debtNorm, q.accrue(pool.datum, BigInt(lower)).index);
-    const free = q.maxWithdrawCollateral(debt, l.datum.collateralQty, price, s);
-    if (qty <= 0n || qty > free) throw new Error(`At most ${free} of the collateral can be withdrawn at this price`);
-    if (l.datum.owner.kind !== "key") throw new Error("A script-owned loan withdraws through its owner script");
-    return this.build("withdraw-collateral", [
-      guard.pubKey({ keyHash: l.datum.owner.hash }),
-      ...(await this.cip113Parts([l.utxo], (tx: Ctx) => action.withdrawCollateral(qty, tx.output("loan")), [this.market.hash])),
-      this.loanOut({ ...l.datum, collateralQty: l.datum.collateralQty - qty }),
+    const left = held - qty;
+    if (qty <= 0n || left <= 0n || !q.borrowable(debt, left, price, s)) throw new Error(`At most ${q.maxWithdrawCollateral(debt, held, price, s)} of the collateral can be withdrawn at this price`);
+    return this.build("collateral-take", [
+      guard.pubKey({ keyHash: this.ownerKey(l.datum) }),
+      ...this.lineParts(l, { ...l.datum, collateralQty: left }),
+      ...(await this.cip113Parts(vaults, (tx: Ctx) => action.withdrawCollateral(qty, tx.output("line"), tx.output("vault")))),
+      this.vaultOut(l.datum.id, left, maxOf(lovelace, l.datum.lovelace - lovelaceOf(l.utxo))),
       output({ address: this.w.plbAddress(l.datum.owner), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: qty } }),
       referenceInput({ utxo: pool.utxo }),
       ...parts,
@@ -643,24 +798,41 @@ export class Stocky {
     ]);
   }
 
-  /** The wallet buys the whole collateral at the discount. It must be an enabled holder. */
-  async liquidate(loanRef: OutRef): Promise<BuiltTx> {
+  /** The owner closes a line with no debt: the NFT burns, the collateral goes back to the owner's PLB address. */
+  async closeLine(lineRef: OutRef): Promise<BuiltTx> {
     await this.loadRef();
-    const [pool, l, p, kyc] = await Promise.all([this.readPool(), this.loan(loanRef), this.payer(), this.readIssuer()]);
+    const { l, vaults, held } = await this.lineWithVaults(lineRef);
+    if (l.datum.debtNorm !== 0n) throw new Error("Repay the whole debt first");
+    if (held < l.datum.collateralQty) throw new Error("The vaults hold less than the line's collateral");
+    return this.build("line-close", [
+      guard.pubKey({ keyHash: this.ownerKey(l.datum) }),
+      this.lineSpend(l),
+      ...(await this.cip113Parts(vaults, (tx: Ctx) => action.closeLine(tx.output("owner")))),
+      this.mintMarket({ [l.datum.id]: -1n }),
+      output({ label: "owner", address: this.w.plbAddress(l.datum.owner), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: held }, datum: { type: "inline", data: l.datum.id } }),
+    ]);
+  }
+
+  /** The wallet buys the whole collateral at the discount. It must be an enabled holder. */
+  async liquidate(lineRef: OutRef): Promise<BuiltTx> {
+    await this.loadRef();
+    const [pool, { l, vaults, held }, p, kyc] = await Promise.all([this.readPool(), this.lineWithVaults(lineRef), this.payer(), this.readIssuer()]);
     if (!kyc.current.holders.some((h) => h.hash === p.keyHash)) throw new Error("The wallet is not an enabled holder: the collateral cannot land there");
+    if (held < l.datum.collateralQty) throw new Error("The vaults hold less than the line's collateral");
     const { lower, upper } = this.bounds();
     const { s, price, parts } = await this.priced(upper);
     const a = q.sync(q.accrue(pool.datum, BigInt(lower)), s);
     const debt = q.debtOf(l.datum.debtNorm, a.index);
-    if (!q.liquidatable(debt, l.datum.collateralQty, price, s)) throw new Error("The loan is under the liquidation threshold");
+    if (!q.liquidatable(debt, l.datum.collateralQty, price, s)) throw new Error("The line is under the liquidation threshold");
     const { toPool, surplus, shortfall } = q.splitLiquidation(q.sale(l.datum.collateralQty, price, s), debt);
     return this.build("liquidate", [
       guard.pubKey({ keyHash: p.keyHash }),
       ...this.poolParts(pool, toPool, { ...a, borrowedNorm: a.borrowedNorm - l.datum.debtNorm, reserve: q.absorb(a.reserve, shortfall) }),
-      ...(await this.cip113Parts([l.utxo], (tx: Ctx) => action.liquidate(tx.output("pool"), tx.output("borrower")), [this.market.hash])),
+      this.lineSpend(l),
+      ...(await this.cip113Parts(vaults, (tx: Ctx) => action.liquidate(tx.output("pool"), tx.output("borrower")))),
       this.mintMarket({ [l.datum.id]: -1n }),
       output({ label: "borrower", address: l.datum.borrower, value: { lovelace: l.datum.lovelace, ...(surplus > 0n ? { [this.w.usdrf.unit]: surplus } : {}) }, datum: { type: "inline", data: l.datum.id } }),
-      output({ address: this.w.plbAddress(key(p.keyHash)), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: l.datum.collateralQty } }),
+      output({ address: this.w.plbAddress(key(p.keyHash)), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: held } }),
       ...parts,
       validity({ from: lower, until: upper }),
     ]);

@@ -27,7 +27,7 @@ const besides = (...rs: OutRef[]) => (u: OutRef) => !rs.some((r) => u.txHash ===
 const log = (...a: unknown[]) => console.log("  ·", ...a);
 
 describe.skipIf(!canRun)("market on a Yaci devnet", () => {
-  it("create, deposit, borrow, accrue, rate change, repay, collateral, liquidate, collect, withdraw", async () => {
+  it("create, deposit, open a line with two cards, spend, accrue, rate change, freeze, repay, collateral, close, liquidate, collect, withdraw", async () => {
     const provider = createProvider({ kind: "yaci", url: indexerUrl, adminUrl });
     const yaci = provider as YaciProvider;
     // Validity ranges start a minute in the past: wait until the chain is older than that.
@@ -68,7 +68,7 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     const keep = besides(oracleSeed!, settingsSeed!, poolSeed!);
     const market = S().market.hash;
 
-    // ---- issuer: KYC holders are both wallets and the market (it owns the loans)
+    // ---- issuer: KYC holders are both wallets and the market (it owns the vaults)
     await parts(I(), "issuer-launch", setup.launchIssuerParts(I(), { holders: [{ kind: "key", hash: is.keyHash }, { kind: "key", hash: op.keyHash }, { kind: "script", hash: market }] }), besides(dep.issuer.settings.seed));
     await parts(I(), "token-stakes", setup.registerRwaParts(I()));
     await parts(I(), "token-register", setup.insertNodeParts(I()));
@@ -93,17 +93,27 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     const shares = (await provider.fetchAddressUTxOs(op.address)).reduce((t, u) => t + qtyOf(u, S().market.shareUnit), 0n);
     expect(shares).toBe(100_000n * USD);
 
-    // ---- borrow 60,000 against 50 tXAU; over the limit is refused
-    await expect(S().borrow(50n * USD, 70_001n * USD)).rejects.toThrow(/limit/);
-    await send(S(), "borrow", S().borrow(50n * USD, 60_000n * USD));
+    // ---- a line on 50 tXAU with two cards: the operator's (500) and the issuer's (200)
+    const opCred = { kind: "key" as const, hash: op.keyHash }, isCred = { kind: "key" as const, hash: is.keyHash };
+    await send(S(), "line-open", S().openLine({ collateralQty: 50n * USD, creditLimit: 60_000n * USD, cards: [{ holder: opCred, limit: 500n * USD }, { holder: isCred, limit: 200n * USD }] }));
+    const [line] = await S().linesOwnedBy(op.keyHash);
+    expect(line!.datum.collateralQty).toBe(50n * USD);
+    const id = line!.datum.id;
+    const at = async () => (await S().lines()).find((l) => l.datum.id === id)!.utxo.input;
+    expect(await S().cardsHeldBy(is.keyHash)).toHaveLength(1);
+
+    // ---- each card spends; the issuer's card is refused over its limit
+    await send(S(), "spend-op", S().spend(await at(), 0, 35n * USD));
+    await send(I(), "spend-issuer", I().spend(await at(), 1, 190n * USD));
+    await expect(I().spend(await at(), 1, 20n * USD)).rejects.toThrow(/limit/);
     v = await S().marketView();
-    expect(v.loans).toHaveLength(1);
-    expect(v.pool.cash).toBe(40_100n * USD);
+    expect(v.lines[0]!.debt).toBeGreaterThanOrEqual(225n * USD);
+    expect(v.pool.cash).toBe(100_100n * USD - 225n * USD);
 
     // ---- accrual: the debt grows with time
     await sleep(5000);
     v = await S().marketView();
-    expect(v.loans[0]!.debt).toBeGreaterThan(60_000n * USD);
+    expect(v.lines[0]!.debt).toBeGreaterThan(225n * USD);
 
     // ---- rate change: propose, apply, sync; the pool moves to 1000% a year
     await parts(S(), "market-propose", setup.proposeMarketParts(S(), { ...settings, rateBpsYear: 100_000n }));
@@ -115,37 +125,40 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     expect(v.pool.datum.rateBpsYear).toBe(100_000n);
     expect(v.pool.datum.reserve).toBeGreaterThan(0n);
 
-    // ---- repay a part, then all of it: the collateral comes back
-    const loan1 = v.loans[0]!.utxo.input;
-    await send(S(), "repay", S().repay(loan1, 10_000n * USD));
+    // ---- the owner freezes the issuer's card
+    const d = (await S().lines())[0]!.datum;
+    await send(S(), "line-manage", S().manageLine(await at(), { cards: d.cards.map((c, i) => (i === 1 ? { ...c, frozen: true } : c)) }));
+    await expect(I().spend(await at(), 1, 1n * USD)).rejects.toThrow(/frozen/);
+
+    // ---- repay a part, then all of it: the line stays open with no debt
+    await send(S(), "repay", S().repay(await at(), 100n * USD));
+    await send(S(), "repay-all", S().repay(await at(), "all"));
     v = await S().marketView();
-    const loan1b = v.loans[0]!.utxo.input;
-    await send(S(), "repay-all", S().repay(loan1b, "all"));
-    v = await S().marketView();
-    expect(v.loans).toHaveLength(0);
+    expect(v.lines).toHaveLength(1);
+    expect(v.lines[0]!.datum.debtNorm).toBe(0n);
     expect(v.pool.datum.borrowedNorm).toBe(0n);
-    expect((await S().collateralOf({ kind: "key", hash: op.keyHash })).qty).toBe(200n * USD);
 
-    // ---- a second loan: add collateral, take some back
-    await send(S(), "borrow-2", S().borrow(50n * USD, 60_000n * USD));
-    let loan = (await S().marketView()).loans[0]!;
-    await send(S(), "add-collateral", S().addCollateral(loan.utxo.input, 10n * USD));
-    loan = (await S().marketView()).loans[0]!;
-    expect(loan.datum.collateralQty).toBe(60n * USD);
-    await send(S(), "withdraw-collateral", S().withdrawCollateral(loan.utxo.input, 5n * USD));
-    loan = (await S().marketView()).loans[0]!;
-    expect(loan.datum.collateralQty).toBe(55n * USD);
-    await expect(I().liquidate(loan.utxo.input)).rejects.toThrow(/threshold/);
+    // ---- collateral: add 10, take 5 back, then close: all of it comes home
+    await send(S(), "collateral-add", S().addCollateral(await at(), 10n * USD));
+    await send(S(), "collateral-take", S().withdrawCollateral(await at(), 5n * USD));
+    expect((await S().lines())[0]!.datum.collateralQty).toBe(55n * USD);
+    await send(S(), "line-close", S().closeLine(await at()));
+    expect(await S().lines()).toHaveLength(0);
+    expect((await S().collateralOf(opCred)).qty).toBe(200n * USD);
 
-    // ---- the price drops to 1,300: the issuer (an enabled holder) liquidates
+    // ---- a second line drawn to 60,000; the price drops to 1,300 and the issuer (an enabled holder) liquidates
+    await send(S(), "line-open-2", S().openLine({ collateralQty: 50n * USD, creditLimit: 60_000n * USD, cards: [{ holder: opCred, limit: 60_000n * USD }] }));
+    const second = (await S().lines())[0]!;
+    await send(S(), "spend-2", S().spend(second.utxo.input, 0, 60_000n * USD));
+    await expect(I().liquidate((await S().lines())[0]!.utxo.input)).rejects.toThrow(/threshold/);
     await parts(S(), "oracle-publish", setup.publishPriceParts(S(), setup.priceFrom(1300, 1_000_000n)));
-    loan = (await S().marketView()).loans[0]!;
-    expect(loan.liquidatable).toBe(true);
+    const doomed = (await S().marketView()).lines[0]!;
+    expect(doomed.liquidatable).toBe(true);
     await send(I(), "faucet-usdrf-liquidator", I().mintUsdrf(100_000n * USD));
-    await send(I(), "liquidate", I().liquidate(loan.utxo.input));
+    await send(I(), "liquidate", I().liquidate(doomed.utxo.input));
     v = await S().marketView();
-    expect(v.loans).toHaveLength(0);
-    expect((await I().collateralOf({ kind: "key", hash: is.keyHash })).qty).toBe(55n * USD);
+    expect(v.lines).toHaveLength(0);
+    expect((await I().collateralOf(isCred)).qty).toBe(50n * USD);
 
     // ---- the treasury collects the reserve; the provider withdraws more than it deposited
     const reserve = v.pool.accrued.reserve;
