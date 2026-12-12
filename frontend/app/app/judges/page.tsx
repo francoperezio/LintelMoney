@@ -1,18 +1,31 @@
 "use client";
 
 import { useApp } from "../shell";
-import { DropViz, LoanViz, MoneyViz, PoolsViz, PriceAgeViz, RateViz } from "./charts";
+import { ArchViz, CardsViz, DropViz, MoneyViz, PlanViz, PriceAgeViz } from "./charts";
 
-// The lending model in financial terms, for the jury. Copy and figures follow spec/lending.md
-// ("State", "Formulas", "Threat model") with the demo values; update both together. Pictures live in charts.tsx.
+// The family card for the jury. Copy and figures follow spec/card.md ("Part 1", "Invariants",
+// "Threat model", "Measured", "Demo values"); update both together. Pictures live in charts.tsx.
 
-const PARAMETERS: [string, string][] = [
-  ["Borrow limit", "70% of collateral"],
-  ["Liquidation line", "80% of collateral"],
-  ["Rate", "Set by the operator per market"],
-  ["Term", "None: repay any time"],
-  ["Protocol fee", "10% of interest"],
-  ["Liquidation discount", "5%"],
+const STEPS: [string, string][] = [
+  ["Plan", "Rosa asks for a 1,000 USDrf line. The app answers: lock 1 tXAU (gold at 2,000). Cards stop at a 28.6% fall; liquidation at 37.5%."],
+  ["Lock", "She signs once. The tXAU moves into the line's vault; the debt is zero."],
+  ["Give cards", "Mother 500 a month, brother 200, herself 300 for a trip. Each card is a key the app keeps on the member's phone."],
+  ["Spend and repay", "Her mother pays 35 at the pharmacy: 35 USDrf leave the pool for the local payment partner and the debt is 35. Rosa repays monthly from her salary; the line stays open."],
+];
+
+const CHECKS: [string, string][] = [
+  ["Spend", "Signed by the card's holder (is_authorized); card not frozen; within the card's period limit; debt within the line's credit limit; line still borrowable at 70% at a fresh oracle price; pool has the cash"],
+  ["ManageLine", "Owner only: add, remove, change, freeze cards; the line's value and debt cannot change"],
+  ["Repay", "Anyone, no price or settings needed: a stale feed never blocks paying back"],
+  ["Collateral", "Leaves the vault only on close at zero debt (to the owner), on a withdrawal that stays borrowable, or in a liquidation that pays the pool and returns the surplus"],
+  ["Lines and vaults", "A line UTxO needs its line NFT, minted only by OpenLine; a vault must carry the id of the line spent with it; a UTxO sent to the market without an NFT can never be spent"],
+  ["Collateral holder", "The vault never leaves the CIP-113 address, and only a holder the issuer enabled can receive the token"],
+];
+
+const MEASURED: [string, string, string][] = [
+  ["Spend, 2 cards", "1,348", "389M"],
+  ["OpenLine (CIP-113 transfer)", "6,075", "428M"],
+  ["Liquidate (CIP-113 transfer)", "6,017", "567M"],
 ];
 
 export default function Judges() {
@@ -21,49 +34,50 @@ export default function Judges() {
     <article className="thread judges">
       <header className="greeting">
         <p className="hint mono">For judges</p>
-        <h1>How the lending works</h1>
-        <p className="hint">Dollar loans against tokenized gold, in six pictures. Numbers are the demo values.</p>
+        <h1>A family card backed by savings</h1>
+        <p className="hint">A credit line on Cardano for migrants, spent by cards their family holds. Numbers are Rosa&apos;s demo line, computed with the protocol&apos;s own formulas.</p>
       </header>
 
       <section className="card">
-        <h3>1. One market per asset, one pool per market</h3>
-        <p>We create one market for each synthetic asset. Providers deposit dollars (USDrf) into its single pool and receive shares of it; borrowers lock the asset and borrow from the pool.</p>
-        <PoolsViz />
-        <p className="hint">The shape of Aave and Compound: shares and a borrow index. Markets are isolated, so a loss in one never touches another.</p>
+        <h3>1. The problem</h3>
+        <p>Latin Americans working in Australia save in AUD and send money home every month. Each transfer costs: the World Bank&apos;s average remittance cost is around 6% (to confirm against <em>Remittance Prices Worldwide</em>). On a temporary visa they have no Australian credit history, so no bank lends to them.</p>
+        <p>The family card: lock part of the savings, held as a tokenized asset, and get a dollar line. The family spends on it directly. Nothing is sent, the savings stay invested, and the owner sees and limits every payment.</p>
       </section>
 
       <section className="card">
-        <h3>2. A loan is at most 70% of the collateral</h3>
-        <p>The collateral is tXAU, a test stand-in for tokenized gold, priced by a feed in Charli3&apos;s format. The loan stays open until it is repaid; pay any amount at any time and the collateral returns when the debt is zero.</p>
-        <LoanViz />
-        <div className="stats">
-          {PARAMETERS.map(([label, value]) => <div key={label} className="stat"><span>{label}</span><strong>{value}</strong></div>)}
-        </div>
+        <h3>2. How it works, in Rosa&apos;s numbers</h3>
+        <table><tbody>{STEPS.map(([k, v], i) => <tr key={k}><td><strong>{i + 1}. {k}</strong></td><td>{v}</td></tr>)}</tbody></table>
+        <PlanViz />
+        <CardsViz />
       </section>
 
       <section className="card">
-        <h3>3. The rate can change</h3>
-        <p>The operator sets each market&apos;s rate. Every open loan pays the new rate from the moment it changes; interest already accrued stays.</p>
-        <RateViz />
+        <h3>3. Architecture</h3>
+        <p>One Aiken <code>market</code> script per collateral token. Its single pool UTxO holds the providers&apos; USDrf and a borrow index. Each line is a UTxO at the same script, with its cards (holder, limit, spent, period, frozen) in the datum. The collateral sits apart, in a vault UTxO at the CIP-113 programmable address, owned by the market.</p>
+        <ArchViz />
+        <p><strong>Why the vault is split from the line.</strong> Every payment updates the line&apos;s debt. If the collateral lived in the line, every payment would be a CIP-113 transfer (registry proofs, the token&apos;s transfer logic) and the card list would press on the programmable address&apos;s datum limit. Split, Spend touches two plain UTxOs:</p>
+        <table><tbody>
+          <tr><td><strong>Transaction</strong></td><td><strong>Bytes · CPU steps</strong></td></tr>
+          {MEASURED.map(([k, b, s]) => <tr key={k}><td>{k}</td><td>{b} · {s}</td></tr>)}
+        </tbody></table>
+        <p className="hint">Measured on a Yaci devnet, every redeemer summed. Scaffolded with cardano-init (Aiken, MeshJS, Yaci DevKit, Next.js, one blueprint between them). From ContractsLibrary: <code>is_authorized</code> for owners and card holders (key or script), and Settings instances for the market&apos;s rate, risk and oracle, and for the issuer&apos;s KYC list, each change behind an on-chain delay.</p>
       </section>
 
       <section className="card">
-        <h3>4. If the price drops</h3>
-        <p>Past 80% of the collateral&apos;s value, any approved buyer may take all the collateral at 5% under the feed price. The debt goes to the pool; the rest goes back to the borrower.</p>
+        <h3>4. Security</h3>
+        <p>What the validator checks, action by action:</p>
+        <table><tbody>{CHECKS.map(([k, v]) => <tr key={k}><td><strong>{k}</strong></td><td>{v}</td></tr>)}</tbody></table>
+        <p>Debt grows only by a Spend from an unfrozen card on that line. A card holder can only spend; the owner alone changes cards and takes collateral. If gold falls, cards stop well before anything is sold:</p>
         <DropViz />
-      </section>
-
-      <section className="card">
-        <h3>5. Where the money goes</h3>
-        <p>The demo loan a year later, at 8%: a debt of 64,800, ending three ways.</p>
-        <MoneyViz />
-      </section>
-
-      <section className="card">
-        <h3>6. The price has an expiry</h3>
-        <p>A price older than an hour is stale. Only buyers the issuer verified can take collateral, and the operator changes rates and risk only after an announced delay.</p>
         <PriceAgeViz />
-        <p className="hint">On the test network both tokens are test tokens with no value, and the price feed is ours. Nobody can seize or freeze collateral in this demo.</p>
+        <p><strong>Honest limits.</strong> Every payment, repayment and deposit of a market spends its one pool UTxO: one per block per market, about one every 20 seconds for every family on that collateral. A batcher or several pool UTxOs lift it; both are later work. A stolen card spends up to its period limit until the owner freezes it. The oracle and the operator&apos;s risk settings are trusted; on the test network the price feed is ours.</p>
+      </section>
+
+      <section className="card">
+        <h3>5. Business</h3>
+        <p>Providers deposit USDrf and earn the interest the lines pay. We keep <code>fee_bps</code> of that interest as the market&apos;s reserve; later, a share of the local payment partner&apos;s spread. Users pay interest only on what their family spent, only until they repay.</p>
+        <MoneyViz />
+        <p className="hint">Assumptions to test with interviews: migrants hold dollar or gold savings, send money monthly, and would lock part of it. The first corridor, payment partner and AUD on-ramp are still open.</p>
       </section>
 
       <section className="card note">
