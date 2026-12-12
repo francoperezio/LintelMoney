@@ -25,10 +25,10 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-in">
-            <h1>Your savings back a dollar allowance for your family back home.</h1>
+            <h1>Spend in dollars without selling your savings.</h1>
             <p className="lp-lead">
-              Working in Australia? Lock part of your savings, held as tokenized gold, and give your family allowances that spend in
-              dollars. No remittance to send, a limit per person, and your savings stay yours.
+              Lock part of your savings, held as tokenized gold, and get a dollar line. Split it into allowances with a monthly
+              limit each. Your savings stay yours.
             </p>
             <div className="lp-row">
               <OpenApp look="big" />
@@ -39,7 +39,7 @@ export default function Landing() {
 
         <dl className="lp-stats" aria-label="Example line">
           <div><dt>Rosa locks <small>1 gold token at 2,000</small></dt><dd>2,000</dd></div>
-          <div><dt>Her family line <small>dollars, three allowances</small></dt><dd>1,000</dd></div>
+          <div><dt>Her line <small>dollars, three allowances</small></dt><dd>1,000</dd></div>
           <div><dt>Her mother spends <small>at the pharmacy</small></dt><dd>35</dd></div>
           <div><dt>Gold can fall <small>before anything is sold</small></dt><dd>37.5%</dd></div>
         </dl>
@@ -49,14 +49,14 @@ export default function Landing() {
             <div className="lp-panel">
               <span className="lp-eyebrow">How it works</span>
               <h2>Lock, give allowances, repay.</h2>
-              <p className="lp-lead">Your savings stay invested. You only owe what your family spends.</p>
+              <p className="lp-lead">Your savings stay invested. You only owe what is spent.</p>
               <OpenApp />
             </div>
             <div className="lp-cards">
-              <article><span className="lp-eyebrow">01</span><h3>Lock</h3><p>Say how much your family may spend. The app tells you how much gold to lock, and at what price spending would stop.</p></article>
+              <article><span className="lp-eyebrow">01</span><h3>Lock</h3><p>Say how much you want to spend. The app tells you how much gold to lock, and at what price spending would stop.</p></article>
               <article><span className="lp-eyebrow">02</span><h3>Give allowances</h3><p>One allowance for your mother, one for your brother, one for your trip. Each with its own monthly limit, which you change or freeze any time.</p></article>
               <article><span className="lp-eyebrow">03</span><h3>Repay</h3><p>Every month you see what each allowance spent and repay from your salary. The line stays open and the gold stays yours.</p></article>
-              <article><span className="lp-eyebrow">Family</span><h3>An allowance, no bank.</h3><p>Your family opens their screen, sees what they can spend and pays. Nothing to install but the wallet.</p><Link className="lp-more" href="/app/user">Open my allowance →</Link></article>
+              <article><span className="lp-eyebrow">Spend</span><h3>An allowance, no bank.</h3><p>Open the app, see what you can spend and pay. Nothing to install but the wallet.</p><Link className="lp-more" href="/app/user">Open my allowance →</Link></article>
             </div>
           </div>
         </section>
@@ -78,10 +78,10 @@ export default function Landing() {
           <div className="lp-in lp-sides">
             <div>
               <h2>Two sides of one market</h2>
-              <p className="lp-lead">Give your family an allowance backed by your savings, or provide the dollars the allowances spend.</p>
+              <p className="lp-lead">Spend in dollars backed by your savings, or provide the dollars the allowances spend.</p>
             </div>
-            <article className="dark"><span className="lp-eyebrow">Migrants</span><h3>Keep your savings.</h3><p>Latin Americans working in Australia who support a family at home and would rather not sell their savings or pay for every transfer.</p><OpenApp look="light" /></article>
-            <article><span className="lp-eyebrow">Providers</span><h3>Earn the interest.</h3><p>Holders of dollar stablecoins who deposit into a market&apos;s pool and earn the interest the family lines pay. Withdraw whenever the pool has cash.</p><OpenApp look="line" /></article>
+            <article className="dark"><span className="lp-eyebrow">Migrants</span><h3>Keep your savings.</h3><p>Latin Americans working in Australia who send money home and would rather not sell their savings or pay for every transfer.</p><OpenApp look="light" /></article>
+            <article><span className="lp-eyebrow">Providers</span><h3>Earn the interest.</h3><p>Holders of dollar stablecoins who deposit into a market&apos;s pool and earn the interest the lines pay. Withdraw whenever the pool has cash.</p><OpenApp look="line" /></article>
           </div>
         </section>
       </main>

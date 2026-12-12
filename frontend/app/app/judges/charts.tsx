@@ -150,7 +150,7 @@ function monthOfInterest() {
   return { interest: usd(interest), reserve: usd(p.reserve) };
 }
 
-/** Sending 1,000 home vs the family spending 1,000 from the line and Rosa repaying a month later. */
+/** Sending 1,000 home vs spending 1,000 from the line and Rosa repaying a month later. */
 export function MoneyViz() {
   const { interest, reserve } = monthOfInterest();
   const remit = 60; // ~6% of 1,000, the World Bank's average; to confirm

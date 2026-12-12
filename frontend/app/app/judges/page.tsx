@@ -3,7 +3,7 @@
 import { useApp } from "../shell";
 import { ArchViz, CardsViz, DropViz, MoneyViz, PlanViz, PriceAgeViz } from "./charts";
 
-// The family card for the jury. Copy and figures follow spec/card.md ("Part 1", "Invariants",
+// The allowance product for the jury. Copy and figures follow spec/card.md ("Part 1", "Invariants",
 // "Threat model", "Measured", "Demo values"); update both together. Pictures live in charts.tsx.
 
 const STEPS: [string, string][] = [
@@ -34,14 +34,14 @@ export default function Judges() {
     <article className="page judges">
       <header className="greeting">
         <p className="hint mono">For judges</p>
-        <h1>A family allowance backed by savings</h1>
-        <p className="hint">A credit line on Cardano for migrants, spent through allowances their family holds. Numbers are Rosa&apos;s demo line, computed with the protocol&apos;s own formulas.</p>
+        <h1>Dollar allowances backed by savings</h1>
+        <p className="hint">A credit line on Cardano for migrants, spent through allowances with a monthly limit each. Numbers are Rosa&apos;s demo line, computed with the protocol&apos;s own formulas.</p>
       </header>
 
       <section className="card">
         <h3>1. The problem</h3>
         <p>Latin Americans working in Australia save in AUD and send money home every month. Each transfer costs: the World Bank&apos;s average remittance cost is around 6% (to confirm against <em>Remittance Prices Worldwide</em>). On a temporary visa they have no Australian credit history, so no bank lends to them.</p>
-        <p>The family allowance: lock part of the savings, held as a tokenized asset, and get a dollar line. The family spends on it directly. Nothing is sent, the savings stay invested, and the owner sees and limits every payment.</p>
+        <p>Lock part of the savings, held as a tokenized asset, and get a dollar line. Each allowance spends on it directly. Nothing is sent, the savings stay invested, and the owner sees and limits every payment.</p>
       </section>
 
       <section className="card">
@@ -70,12 +70,12 @@ export default function Judges() {
         <p>Debt grows only by a Spend from an unfrozen allowance on that line. An allowance holder can only spend; the owner alone changes allowances and takes collateral. If gold falls, spending stops well before anything is sold:</p>
         <DropViz />
         <PriceAgeViz />
-        <p><strong>Honest limits.</strong> Every payment, repayment and deposit of a market spends its one pool UTxO: one per block per market, about one every 20 seconds for every family on that collateral. A batcher or several pool UTxOs lift it; both are later work. A stolen allowance key spends up to its period limit until the owner freezes it. The oracle and the operator&apos;s risk settings are trusted; on the test network the price feed is ours.</p>
+        <p><strong>Honest limits.</strong> Every payment, repayment and deposit of a market spends its one pool UTxO: one per block per market, about one every 20 seconds for every line on that collateral. A batcher or several pool UTxOs lift it; both are later work. A stolen allowance key spends up to its period limit until the owner freezes it. The oracle and the operator&apos;s risk settings are trusted; on the test network the price feed is ours.</p>
       </section>
 
       <section className="card">
         <h3>5. Business</h3>
-        <p>Providers deposit USDrf and earn the interest the lines pay. We keep <code>fee_bps</code> of that interest as the market&apos;s reserve; later, a share of the local payment partner&apos;s spread. Users pay interest only on what their family spent, only until they repay.</p>
+        <p>Providers deposit USDrf and earn the interest the lines pay. We keep <code>fee_bps</code> of that interest as the market&apos;s reserve; later, a share of the local payment partner&apos;s spread. Users pay interest only on what was spent, only until they repay.</p>
         <MoneyViz />
         <p className="hint">Assumptions to test with interviews: migrants hold dollar or gold savings, send money monthly, and would lock part of it. The first corridor, payment partner and AUD on-ramp are still open.</p>
       </section>

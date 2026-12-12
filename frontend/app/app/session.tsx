@@ -15,8 +15,8 @@ import { amount, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from
 // by the browser from the market snapshot.
 
 const SCREEN: Record<View, { ask: string; lead: string }> = {
-  user: { ask: "What do you want to do for your family?", lead: "Lock part of your savings, get a line in dollars, and give your family allowances that spend from it. Or spend the allowance someone gave you, up to its monthly limit." },
-  provider: { ask: "What do you want to do with your dollars?", lead: "Deposit USDrf into the market's pool, earn the interest family lines pay, withdraw any time there is cash." },
+  user: { ask: "How much do you want to spend?", lead: "Lock part of your savings and get a dollar line. Split it into allowances with a monthly limit each." },
+  provider: { ask: "What do you want to do with your dollars?", lead: "Deposit USDrf into the market's pool, earn the interest the lines pay, withdraw any time there is cash." },
   issuer: { ask: "What do you want to review as the issuer?", lead: "Who may hold tXAU, and who receives it." },
   admin: { ask: "What do you want to run in the market?", lead: "The rate and risk settings, the price feed, liquidations and the protocol's fee." },
 };
@@ -64,7 +64,7 @@ function LineChart({ line, s }: { line: Line; s: MarketSnapshot }) {
 
 const KEY = /^[0-9a-f]{56}$/;
 const ADDRESS = /^addr_test1[0-9a-z]+$/;
-/** A family member as an address (or a key hash); the card is bound to its payment key. */
+/** An allowance holder as an address (or a key hash); the card is bound to its payment key. */
 const holderOk = (text: string) => KEY.test(text.trim()) || ADDRESS.test(text.trim());
 async function holderOf(text: string): Promise<Credential> {
   const t = text.trim();
@@ -99,7 +99,7 @@ function PriceStat({ s }: { s: MarketSnapshot }) {
 
 /** Collateral the line can take out and still lend its whole credit limit at today's price. */
 const takeOut = (s: MarketSnapshot, line: Line) => (s.price ? maxWithdrawCollateral(line.creditLimit, line.collateralQty, s.price.price, s.settings.current) : 0n);
-/** The first line the wallet owns: the family screen is about one line. */
+/** The first line the wallet owns: the user screen is about one line. */
 const myLine = (s: MarketSnapshot) => s.lines.find((line) => line.ownerKey === s.wallet?.keyHash);
 
 /** A token and what it does for you, one row of the money and assets cards. */
@@ -108,12 +108,12 @@ const TokenRow = ({ name, qty, role, tone }: { name: string; qty: ReactNode; rol
 );
 
 /** The line's owner: its health, the money (the line and the dollars in the wallet) apart from the assets. */
-function Family({ s }: { s: MarketSnapshot }) {
+function Owner({ s }: { s: MarketSnapshot }) {
   const t = s.tokens, me = s.wallet, line = myLine(s);
   const dash = (q: bigint | undefined) => (line && q !== undefined ? whole(q, t.stable) : "—");
   return (
     <>
-      <header className="title"><h1>My family line</h1>{line && <Health state={line.state} />}</header>
+      <header className="title"><h1>My line</h1>{line && <Health state={line.state} />}</header>
       {line && line.state !== "healthy" && <p className="alert" role="alert"><strong>{line.state === "liquidatable" ? "The collateral can be sold." : "Spending stopped."}</strong> {t.collateral.ticker} fell. Repay a part or add collateral{line.state === "liquidatable" ? " before someone buys it at a discount" : " and spending works again"}.</p>}
       {!me ? <p className="hint">Connect Lace to see your line, your money and your assets.</p> : (
         <div className="duo">
@@ -185,7 +185,7 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
     const held = me ? cardsOf(s, me.keyHash) : [];
     return (
       <>
-        {(myLine(s) || !held.length) && <Family s={s} />}
+        {(myLine(s) || !held.length) && <Owner s={s} />}
         {held.length > 0 && (
           <Stats>
             {held.map(({ line, ix, card }) => (
@@ -254,7 +254,7 @@ function Plan({ s, open }: { s: MarketSnapshot; open: (ref: CardRef, said: strin
   return (
     <section className="card">
       <h3>Plan a line</h3>
-      <p>Say how much your family may spend in total. We work out how much {t.collateral.ticker} to lock so it is safe: half its value backs the line.</p>
+      <p>Say how much you want to spend in total. We work out how much {t.collateral.ticker} to lock so it is safe: half its value backs the line.</p>
       <div className="fields"><Field label={`Line (${t.stable.ticker})`} value={form.line} set={set("line")} /></div>
       {line > 0n && (
         <>
@@ -280,7 +280,7 @@ function CardRows({ rows, setRows, t, line, only }: { rows: Row[]; setRows: (r: 
   return (
     <div className="sub">
       <h4>Allowances</h4>
-      <p className="hint">One per family member: paste the address they copy from their Lace (Settings, Copy my address). The limit renews every 30 days.</p>
+      <p className="hint">One per person: paste the address they copy from their Lace (Settings, Copy my address). The limit renews every 30 days.</p>
       {only !== undefined && !rows.some((r) => r.was === only) && <p className="hint">Removed: save to take it off the line.</p>}
       {rows.map((r, i) => {
         if (only !== undefined && r.was !== only) return null;
