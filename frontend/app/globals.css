@@ -87,6 +87,9 @@ main { min-width: 0; padding: 0 var(--s5); }
 .duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s3); }
 .duo .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
 .duo .stat { border: 0; padding: 0; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.trio .card { gap: var(--s2); align-content: start; }
+.chart .track.thin { height: 6px; }
 .item { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .item b { font-weight: 500; }
 .item small { color: var(--muted); font-size: .82rem; }
@@ -126,7 +129,7 @@ main { min-width: 0; padding: 0 var(--s5); }
 .list li:last-child { border-bottom: 0; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); }
 .fields label { display: grid; gap: var(--s1); color: var(--muted); font-size: .9rem; }
-.fields input { font: inherit; color: var(--ink); min-height: 44px; min-width: 0; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); font-variant-numeric: tabular-nums; }
+.fields input, .fields select { font: inherit; color: var(--ink); min-height: 44px; min-width: 0; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); font-variant-numeric: tabular-nums; }
 
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-size: .68rem; font-weight: 400; }
@@ -230,6 +233,7 @@ th.num { text-align: right; }
   .page { padding-top: var(--s5); }
   .greeting { margin-top: var(--s4); }
   .row { grid-template-columns: 1fr auto; }
+  .trio { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 150ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0ms !important; }

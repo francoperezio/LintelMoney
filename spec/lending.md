@@ -54,7 +54,7 @@ One issuer issues any number of assets with these three scripts, all on the one 
 - **Create.** Two issuer-signed transactions: register the new `rwa_issuance` and `rwa_transfer` stake credentials (`rwa_third_party` has no parameters and is already registered), then insert the asset's registry node (`globalStateCs` = the issuer settings policy) and, in the same transaction, a **catalog record**: an output at the core's always-fail script staked to the issuer settings policy (`issuer.catalog`), inline datum = the `asset` parameter. Nothing can spend it.
 - **Discovery.** `Stocky.assets()` reads the catalog address, derives each record's policy from (issuer key, record) and keeps it only if the registry has a node with that key. Only the issuer can register a policy of its `rwa_issuance`, so a record posted by anyone else derives to an unregistered policy and is dropped; a record cannot lie about decimals, since they are part of the derivation. The collateral comes from the deployment file and is always listed first.
 - **Supply** is read from the provider's per-policy asset list (Blockfrost `assets/policy`); when the provider has none, it shows as unknown.
-- **Mint and transfer** are the collateral's builders with the asset as an argument: `mintCollateralParts(s, owner, qty, asset)` and `transferCollateral(to, qty, asset)`, which runs that asset's `rwa_transfer`. Only the collateral backs lines.
+- **Mint and transfer** are the collateral's builders with the asset as an argument: `mintCollateralParts(s, owner, qty, asset)` and `transferCollateral(to, qty, asset)`, which runs that asset's `rwa_transfer`. An asset backs lines only in its own market (see *Markets of a deployment*).
 
 ## Price: the oracle feed
 
@@ -81,6 +81,24 @@ pub type MarketConfig {
 
 `seed` is spent by Create, so a market has exactly one pool; both seeds are one-shot, so two markets never share a script hash.
 
+### Markets of a deployment
+
+One market per collateral token, isolated: its own pool, share token, settings instance and feed. `collateral` is a parameter of `market`, so a second collateral is a second `market` script and needs no validator change. All markets share the core, the issuer (one holder list: each `market` script must be enabled as a holder before lines can lock its collateral) and USDrf.
+
+`deployments/<network>.json` keeps the first market (tXAU) at the top level, as before, so its hashes never change. Every later market is an entry of `markets`, with the same keys as the top level for what differs:
+
+```json
+"markets": [{
+  "collateral": { "name": "tXAG", "ticker": "tXAG", "decimals": 6, "param": "0674584147" },
+  "oracle": { "key": "…", "seed": { "txHash": "…", "outputIndex": 0 } },
+  "market": { "seed": …, "settings": { "seed": …, "key": "…", "applyDelay": 60000 }, "treasury": "…", "refScript": … },
+  "txs": { "oracle-launch": "…", "market-create": "…" },
+  "summary": { "market": "…", "poolAddress": "…" }
+}]
+```
+
+`collateral.param` is the asset's `rwa_issuance` parameter (`assetParam`); without it, the bare name (tXAU). An oracle without `source` takes only fixed prices. A later market's `summary` lists only what differs from the top level's. `marketsOf(dep)` returns every market as a deployment of its own, the first first; `new Stocky({ deployment: marketsOf(dep)[i], … })` reads and builds in market `i`. The CLI picks a market with `MARKET=<ticker>` (`market-add <ticker>` lists one, `markets` reads them all) and keeps every seed of every market out of seed and coin selection.
+
 The market Settings instance, run by the operator, holds what can change (`MarketSettings` in `types.ak`):
 
 | Field | Meaning | Demo value |
@@ -93,6 +111,8 @@ The market Settings instance, run by the operator, holds what can change (`Marke
 | `oracle_policy`, `oracle_name` | The feed NFT | the mock feed |
 | `oracle_scale` | Divisor of the feed's price | 1,000,000 |
 | `oracle_max_age_ms` | Oldest price accepted | 1 hour |
+
+The tUSTB market lends more against a token that barely moves: `max_ltv_bps` 9000, `liquidation_threshold_bps` 9500, `liquidation_discount_bps` 200; the rest as above (`RISK` in `cli.ts`).
 
 **Usable** only if `0 <= rate_bps_year <= 100_000`, `0 <= fee_bps <= 10_000`, `0 < max_ltv_bps < liquidation_threshold_bps <= 10_000`, `0 <= liquidation_discount_bps < 10_000`, `oracle_scale > 0`, `oracle_max_age_ms > 0`. Checked every time the settings are read. Every change waits the instance's `apply_delay`.
 
@@ -313,7 +333,7 @@ Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machine
 - **Liquidators must be enabled holders.** If no enabled holder has USDrf, nothing can be liquidated.
 - **Nobody can seize.** `rwa_third_party` always fails. A token whose third-party logic can seize could take collateral out of a vault, so the operator launches markets only for acceptable tokens.
 - **If the operator closes the market settings,** Create, Spend, WithdrawCollateral, Liquidate and Sync stop.
-- **Market identity** is the `market` script hash. The frontend lists only the market in `deployments/`.
+- **Market identity** is the `market` script hash. The frontend lists only the markets in `deployments/`.
 - **Test setup.** The CIP-113 core on preprod is our own deployment, its upgrade multisig the operator key. Anyone can mint the preprod USDrf. ContractsLibrary v0.2.0 is not audited; CIP-113 is not final.
 
 ## CIP-113 notes

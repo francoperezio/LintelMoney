@@ -326,6 +326,18 @@ Added 2026-12-12. The screen manages every asset of the deployment's one issuer;
 | `frontend/lib/market.ts` | the snapshot carries the assets with supply and what the wallet holds |
 | `frontend/app/app/session.tsx` | the list of assets and the holder list on top; cards for create (two signatures: scripts, then registry and record), mint, transfer |
 
+### Several markets and the Liquidity screen (`/app/provider`)
+
+Added 2026-12-12. One market per collateral token (tXAU, tXAG, tUSTB on preprod); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. My line and Manage market stay on the first market (tXAU).
+
+| File | Change |
+|---|---|
+| `off-chain/src/lending.ts` | `Deployment.markets`, `collateral.param`, `marketsOf(dep)` |
+| `off-chain/src/node.ts`, `cli.ts` | `MARKET=<ticker>` picks a market, `writeDeployment` folds it back; `market-add`, `markets`; seeds of every market reserved |
+| `frontend/lib/market.ts` | `stockyFor(wallet, market)`; the snapshot carries `markets`: ticker, pool, the wallet's shares |
+| `frontend/lib/actions.ts` | provider tasks: Get test USDrf, Deposit USDrf, Withdraw my USDrf. Deposit needs a pool and USDrf; withdraw needs shares of any market |
+| `frontend/app/app/session.tsx` | a "Markets" row, one column per market: deposit APY, borrow rate, lent of total with a thin bar, cash available, share value, your position when you hold shares. Deposit and withdraw ask which market (deposit starts on the first, withdraw on the first you hold shares of) |
+
 ### Order of implementation
 
 1. `types.ak`, `math.ak` (`card_period`), `market.ak` with every action and its tests. `aiken check` green.

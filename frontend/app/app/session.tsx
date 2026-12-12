@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MAX_CARDS, suggestions, type CardRef, type View } from "../../lib/actions";
 import { formatUnits, marketHoldings, parseUnits, short } from "../../lib/assets";
-import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketSettings, type MarketSnapshot, type Stocky, type Token } from "../../lib/market";
+import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketColumn, type MarketSettings, type MarketSnapshot, type Stocky, type Token } from "../../lib/market";
 import { maxWithdrawCollateral, planOptions, sharesFor, splitLiquidation, sale, stopPrice, withdrawalFor } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
 import { Icon } from "./icons";
@@ -16,7 +16,7 @@ import { amount, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from
 
 const SCREEN: Record<View, { ask: string; lead: string }> = {
   user: { ask: "How much do you want to spend?", lead: "Lock part of your savings and get a dollar line. Split it into allowances with a monthly limit each." },
-  provider: { ask: "What do you want to do with your dollars?", lead: "Deposit USDrf into the market's pool, earn the interest the lines pay, withdraw any time there is cash." },
+  provider: { ask: "What do you want to do with your dollars?", lead: "Deposit USDrf into a market's pool, earn the interest its lines pay, withdraw any time there is cash." },
   issuer: { ask: "What do you want to do as the issuer?", lead: "Create an asset, mint it, send it, and choose who may hold it. One holder list covers every asset." },
   admin: { ask: "What do you want to run in the market?", lead: "The rate and risk settings, the price feed, liquidations and the protocol's fee." },
 };
@@ -139,6 +139,31 @@ function Owner({ s }: { s: MarketSnapshot }) {
   );
 }
 
+/** One market of the Liquidity screen: one datum per line. */
+function MarketCol({ m, t }: { m: MarketColumn; t: Token }) {
+  const p = m.pool;
+  const item = (label: string, value: ReactNode) => <div className="item"><small>{label}</small><b>{value}</b></div>;
+  return (
+    <section className="card" aria-label={`${m.ticker} market`}>
+      <h3>{m.ticker}</h3>
+      {!p ? <p className="hint">No pool yet</p> : <>
+        {item("Deposit APY", percent(p.supplyRateBps))}
+        {item("Borrow rate", percent(p.rateBpsYear))}
+        {item("Lent", `${whole(p.borrowed, t)} of ${whole(p.cash + p.borrowed, t)}`)}
+        <div className="chart" role="img" aria-label={`${percent(p.utilizationBps)} lent`}><div className="track thin"><i className="accent" style={{ width: `${Number(p.utilizationBps) / 100}%` }} /></div></div>
+        {item("Cash available", whole(p.cash, t))}
+        {item("Share value", whole(p.shareValue, t))}
+        {m.shares > 0n && item("Your position", `${whole(m.shares, m.share)} shares · ${whole(withdrawalFor(m.shares, p.datum, p.cash), t)} ${t.ticker}`)}
+      </>}
+    </section>
+  );
+}
+
+/** The market a deposit or withdrawal acts on. */
+function MarketPick({ s, value, set }: { s: MarketSnapshot; value: string; set: (v: string) => void }) {
+  return <label>Market<select value={value} onChange={(e) => set(e.target.value)}>{s.markets.map((m, i) => <option key={m.ticker} value={i} disabled={!m.pool}>{m.ticker}</option>)}</select></label>;
+}
+
 /** One pill per card on the line; each opens that card. */
 function CardPills({ open }: { open: (ref: CardRef, said: string) => void }) {
   const { market } = useApp();
@@ -199,12 +224,10 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
   }
   if (view === "provider") {
     return (
-      <Stats>
-        <Stat label={`Your ${t.stable.ticker}`} value={me ? whole(me.stable, t.stable) : "—"} caption={me ? "In your wallet" : "Connect Lace on Preprod to see it"} />
-        <Stat label="Your deposit" value={me && p ? whole(withdrawalFor(me.shares, p.datum, p.cash), t.stable) : "—"} caption={me ? `${whole(me.shares, t.share)} shares` : undefined} />
-        <Stat label="Deposit APY" value={p ? percent(p.supplyRateBps) : "—"} caption={p ? `Borrowers pay ${percent(p.rateBpsYear)}, ${percent(p.utilizationBps)} is lent` : "The market has no pool yet"} />
-        <Stat label="Share value" value={p ? whole(p.shareValue, t.stable) : "—"} caption={`${t.stable.ticker} per share`} />
-      </Stats>
+      <>
+        <header className="title"><h1>Markets</h1>{me && <span className="hint">{amount(me.stable, t.stable)} in your wallet</span>}</header>
+        <div className="trio">{s.markets.map((m) => <MarketCol key={m.ticker} m={m} t={t.stable} />)}</div>
+      </>
     );
   }
   if (view === "issuer") {
@@ -508,7 +531,9 @@ function Pay({ line, ix, s }: { line: Line; ix: number; s: MarketSnapshot }) {
 function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string) => void }) {
   const wallet = useWallet();
   const { market } = useApp();
-  const [form, set] = useForm({ faucet: "100,000", deposit: "10,000", shares: "", holder: "", mintTo: "", mintQty: "100", ticker: "", decimals: "6", sendTo: "", sendQty: "", seed: "100", usd: "", ...Object.fromEntries(SETTINGS.map(([, key]) => [key, ""])) });
+  // Withdraw starts on the first market the wallet holds shares of; deposit on the first market.
+  const held = market.status === "live" ? market.snapshot.markets.findIndex((m) => m.shares > 0n) : -1;
+  const [form, set] = useForm({ market: String(item.card === "withdraw" && held > 0 ? held : 0), faucet: "100,000", deposit: "10,000", shares: "", holder: "", mintTo: "", mintQty: "100", ticker: "", decimals: "6", sendTo: "", sendQty: "", seed: "100", usd: "", ...Object.fromEntries(SETTINGS.map(([, key]) => [key, ""])) });
   const [quote, setQuote] = useState<string | null>(null);
 
   if (market.status !== "live") return <p className="card note">{market.status === "error" ? market.reason : "No market is deployed on preprod, so there is nothing to show yet."}</p>;
@@ -547,48 +572,33 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
         </section>
       );
     }
-    case "market": {
-      if (!p) return noPool;
-      return (
-        <section className="card">
-          <h3>The {t.collateral.ticker} market</h3>
-          <p>One pool of {t.stable.ticker} for every provider. Lines pay the operator&apos;s rate on what their allowances spend; providers earn it on what is lent, less the protocol&apos;s {percent(p.feeBps)}.</p>
-          <Bar token={t.stable} parts={[{ name: "Lent out", value: p.borrowed, tone: "accent" }, { name: "Cash", value: p.cash, tone: "soft" }]} />
-          <Stats>
-            <Stat label="Deposit APY" value={percent(p.supplyRateBps)} caption="at today's rate and use" />
-            <Stat label="Borrow rate" value={percent(p.rateBpsYear)} caption="a year" />
-            <Stat label="Share value" value={amount(p.shareValue, t.stable)} caption="grows as interest accrues" />
-            <Stat label="Shares" value={whole(p.totalShares, t.share)} caption={`${percent(p.utilizationBps)} of the pool is lent`} />
-          </Stats>
-        </section>
-      );
-    }
     case "deposit": {
-      if (!p) return noPool;
+      const ix = Number(form.market), mp = s.markets[ix]?.pool;
+      if (!mp) return noPool;
       const qty = units(form.deposit, t.stable);
-      const shares = qty > 0n ? sharesFor(qty, p.datum, p.cash) : 0n;
+      const shares = qty > 0n ? sharesFor(qty, mp.datum, mp.cash) : 0n;
       return (
         <section className="card">
           <h3>Deposit {t.stable.ticker}</h3>
-          <div className="fields"><Field label={`Amount (${t.stable.ticker})`} value={form.deposit} set={set("deposit")} /></div>
-          <Sign label="Deposit" problem={qty <= 0n ? "Type an amount" : me && qty > me.stable ? `You hold ${amount(me.stable, t.stable)}` : shares <= 0n ? "Too small to buy a share" : null}
-            summary={shares > 0n && <>Sends {amount(qty, t.stable)} to the pool and about {amount(shares, t.share)} shares to your wallet, at {amount(p.shareValue, t.stable)} a share. They earn {percent(p.supplyRateBps)} a year at today&apos;s rate.</>}
+          <div className="fields"><MarketPick s={s} value={form.market} set={set("market")} /><Field label={`Amount (${t.stable.ticker})`} value={form.deposit} set={set("deposit")} /></div>
+          <Sign label="Deposit" market={ix} problem={qty <= 0n ? "Type an amount" : me && qty > me.stable ? `You hold ${amount(me.stable, t.stable)}` : shares <= 0n ? "Too small to buy a share" : null}
+            summary={shares > 0n && <>Sends {amount(qty, t.stable)} to the {s.markets[ix].ticker} pool for about {whole(shares, t.share)} shares at {amount(mp.shareValue, t.stable)} each. {percent(mp.supplyRateBps)} a year at today&apos;s rate.</>}
             build={(st) => st.deposit(qty)} />
         </section>
       );
     }
     case "withdraw": {
-      if (!p) return noPool;
-      const held = me?.shares ?? 0n;
-      const shares = form.shares.trim() ? units(form.shares, t.share) : held;
-      const paid = shares > 0n ? withdrawalFor(shares, p.datum, p.cash) : 0n;
+      const ix = Number(form.market), col = s.markets[ix], mp = col?.pool;
+      if (!mp) return noPool;
+      const held = col.shares;
+      const shares = form.shares.trim() ? units(form.shares, col.share) : held;
+      const paid = shares > 0n ? withdrawalFor(shares, mp.datum, mp.cash) : 0n;
       return (
         <section className="card">
           <h3>Withdraw {t.stable.ticker}</h3>
-          <Stats><Stat label="Your shares" value={whole(held, t.share)} caption={`Worth ${amount(withdrawalFor(held, p.datum, p.cash), t.stable)}`} /><Stat label="Cash in the pool" value={amount(p.cash, t.stable)} caption="the most anyone can withdraw now" /></Stats>
-          <div className="fields"><Field label="Shares to burn (blank: all)" value={form.shares} set={set("shares")} /></div>
-          <Sign label="Withdraw" problem={shares <= 0n ? "You hold no shares" : shares > held ? `You hold ${whole(held, t.share)}` : paid > p.cash ? "The pool has less cash than that: wait for repayments" : null}
-            summary={paid > 0n && <>Burns {amount(shares, t.share)} and sends you about {amount(paid, t.stable)}.</>}
+          <div className="fields"><MarketPick s={s} value={form.market} set={set("market")} /><Field label="Shares to burn (blank: all)" value={form.shares} set={set("shares")} /></div>
+          <Sign label="Withdraw" market={ix} problem={shares <= 0n ? "You hold no shares of this market" : shares > held ? `You hold ${whole(held, col.share)}` : paid > mp.cash ? "The pool has less cash than that: wait for repayments" : null}
+            summary={paid > 0n && <>Burns {whole(shares, col.share)} shares and sends you about {amount(paid, t.stable)}. Cash in the pool: {amount(mp.cash, t.stable)}.</>}
             build={(st) => st.withdraw(shares)} />
         </section>
       );
@@ -837,8 +847,10 @@ export function Session({ view }: { view: View }) {
   const line = snapshot && me ? myLine(snapshot) : undefined;
   const tk = snapshot?.tokens;
   const list = suggestions({
-    view, installed: wallet.installed, connected, networkId, market: snapshot !== null, pool: Boolean(snapshot?.pool),
-    holder: Boolean(me?.roles.holder), issuer: Boolean(me?.roles.issuer), assets: snapshot?.assets.map(({ asset }) => ({ unit: asset.unit, ticker: asset.ticker })) ?? [], hasStable: Boolean(me && me.stable > 0n), hasCollateral: Boolean(me && me.collateral > 0n), hasShares: Boolean(me && me.shares > 0n),
+    view, installed: wallet.installed, connected, networkId, market: snapshot !== null,
+    // Liquidity spans every market; the other screens act on the first.
+    pool: view === "provider" ? Boolean(snapshot?.markets.some((m) => m.pool)) : Boolean(snapshot?.pool),
+    holder: Boolean(me?.roles.holder), issuer: Boolean(me?.roles.issuer), assets: snapshot?.assets.map(({ asset }) => ({ unit: asset.unit, ticker: asset.ticker })) ?? [], hasStable: Boolean(me && me.stable > 0n), hasCollateral: Boolean(me && me.collateral > 0n), hasShares: Boolean(snapshot?.markets.some((m) => m.shares > 0n)),
     ticker: tk?.collateral.ticker ?? "", free: tk && me ? whole(me.collateral, tk.collateral) : "0",
     line: line && snapshot && tk ? {
       id: line.id, state: line.state, debt: line.debt > 0n, owed: whole(line.debt, tk.stable), limit: whole(line.creditLimit, tk.stable),

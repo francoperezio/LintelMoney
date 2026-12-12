@@ -23,8 +23,8 @@ type App = {
   networkId: number | null;
   block: (need?: Need) => Block;
   reload: () => void;
-  /** Builds with the wallet, signs in Lace and submits; `step` reports progress. Returns the hash. */
-  sign: (build: Build, step: (text: string) => void) => Promise<string>;
+  /** Builds with the wallet in `market` (default the first), signs in Lace and submits; `step` reports progress. Returns the hash. */
+  sign: (build: Build, step: (text: string) => void, market?: number) => Promise<string>;
 };
 const AppContext = createContext<App | null>(null);
 
@@ -57,7 +57,7 @@ type Phase = { phase: "idle" } | { phase: "busy"; text: string } | { phase: "sen
  * One action: what will be signed, the button, then the hash and its state.
  * Hidden behind the reason when the wallet may not act; the form above it keeps its values on failure.
  */
-export function Sign({ need = "wallet", label, summary, problem, build }: { need?: Need; label: string; summary?: ReactNode; problem?: string | null; build: Build }) {
+export function Sign({ need = "wallet", label, summary, problem, build, market }: { need?: Need; label: string; summary?: ReactNode; problem?: string | null; build: Build; /** Index of the market `build` acts on. */ market?: number }) {
   const app = useApp();
   const done = useContext(DoneContext);
   const [state, setState] = useState<Phase>({ phase: "idle" });
@@ -66,7 +66,7 @@ export function Sign({ need = "wallet", label, summary, problem, build }: { need
   async function go() {
     setState({ phase: "busy", text: "Building the transaction…" });
     try {
-      const hash = await app.sign(build, (text) => setState({ phase: "busy", text }));
+      const hash = await app.sign(build, (text) => setState({ phase: "busy", text }), market);
       setState({ phase: "sent", hash });
       await waitFor(hash);
       setState({ phase: "done", hash });
@@ -123,8 +123,8 @@ function Frame({ children }: { children: ReactNode }) {
   const app = useMemo<App | null>(() => market && {
     market, connected, networkId: wallet.networkId, reload,
     block: (need = "wallet") => actionBlock(market, { connected, networkId: wallet.networkId }, need),
-    sign: async (build, step) => {
-      const s = await stockyFor(preprod);
+    sign: async (build, step, ix) => {
+      const s = await stockyFor(preprod, ix);
       const built = await build(s, (await import("stocky-off-chain")).setup);
       step("Sign in Lace…");
       const hash = await s.send(built);

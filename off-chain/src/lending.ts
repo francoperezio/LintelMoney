@@ -90,17 +90,30 @@ export type Deployment = {
   core: CoreConfig;
   operator: string;
   usdrf: { tag: string; name: string; decimals: number };
-  /** `ticker` is the name the app shows; `name` is the asset name on-chain. */
-  collateral: { name: string; ticker?: string; decimals: number };
+  /**
+   * `ticker` is the name the app shows; `name` is the asset name on-chain. `param` is `rwa_issuance`'s
+   * `asset` for an asset made with `asset-create` (`assetParam`); without it, the bare name (tXAU's).
+   */
+  collateral: { name: string; ticker?: string; decimals: number; param?: string };
   issuer?: { key: string; settings: SettingsRecord };
   /** The mock feed: a one-shot NFT the operator republishes from `source`. */
-  oracle?: { key: string; seed: OutRef; source: { api: "coingecko"; id: string } };
-  /** One market per synthetic; this deployment has one. */
+  oracle?: { key: string; seed: OutRef; source?: { api: "coingecko"; id: string } };
+  /** The first market: one per collateral token, its own pool, settings and feed. */
   market?: { seed: OutRef; settings: SettingsRecord; treasury: string; refScript?: OutRef };
   txs: Record<string, string>;
   /** Derived hashes and addresses, written for people and explorers. Never read back. */
   summary?: Record<string, string>;
+  /** Every market after the first, on the same core, issuer and USDrf. `marketsOf` lists them all. */
+  markets?: MarketRecord[];
 };
+/** A market beyond the first: its collateral, feed and market, with its own txs and summary (only what differs from the first's). */
+export type MarketRecord = Pick<Deployment, "collateral" | "oracle" | "market" | "txs" | "summary">;
+
+/** Every market of a deployment as a deployment of its own, the first market first. Pure. */
+export function marketsOf(dep: Deployment): Deployment[] {
+  const { markets = [], ...first } = dep;
+  return [first, ...markets.map((m) => ({ ...first, collateral: m.collateral, oracle: m.oracle, market: m.market, txs: m.txs, summary: m.summary }))];
+}
 
 export const hex = (s: string) => Array.from(new TextEncoder().encode(s), (b) => b.toString(16).padStart(2, "0")).join("");
 export const unitData = mConStr0([]);
@@ -147,9 +160,9 @@ export function derive(dep: Deployment) {
       const name = hex(ticker);
       return { param, ticker, decimals, issuance, issuanceMint, transfer, policy, name, unit: policy + name };
     };
-    // The deployment's collateral keeps its first parameter, the bare asset name.
+    // tXAU keeps its first parameter, the bare asset name; a collateral made by asset-create has its `param`.
     const c = dep.collateral;
-    const collateral = { ...assetOf(hex(c.name), c.name, c.decimals), ticker: c.ticker ?? c.name };
+    const collateral = { ...assetOf(c.param ?? hex(c.name), c.name, c.decimals), ticker: c.ticker ?? c.name };
     return {
       key: rec.key, settings, thirdParty, ...collateral, collateral,
       /** An asset created later, from its catalog record (`assetParam`). Throws on a record that is not one. */

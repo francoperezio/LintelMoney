@@ -53,9 +53,9 @@ const ADA2 = { lovelace: 2_000_000n };
 type Ctx = { referenceInput: (u: UTxO) => number; output: (l: string) => number };
 const cmp = (a: OutRef, b: OutRef) => (a.txHash === b.txHash ? a.outputIndex - b.outputIndex : a.txHash < b.txHash ? -1 : 1);
 
-/** Pure-ada UTxOs of the wallet, smallest first: seeds for one-shot policies. */
-export async function seeds(wallet: { getUtxos(): Promise<UTxO[]> }, n: number): Promise<OutRef[]> {
-  const us = (await wallet.getUtxos()).filter((u) => u.output.amount.length === 1).sort((a, b) => Number(lovelaceOf(a) - lovelaceOf(b)));
+/** Pure-ada UTxOs of the wallet, smallest first, none of `taken` (seeds already promised): seeds for one-shot policies. */
+export async function seeds(wallet: { getUtxos(): Promise<UTxO[]> }, n: number, taken: OutRef[] = []): Promise<OutRef[]> {
+  const us = (await wallet.getUtxos()).filter((u) => u.output.amount.length === 1 && notSeed(taken)(refOf(u))).sort((a, b) => Number(lovelaceOf(a) - lovelaceOf(b)));
   if (us.length < n + 1) throw new Error(`Need ${n + 1} pure-ada UTxOs (${n} seeds and fuel), the wallet has ${us.length}`);
   return us.slice(0, n).map(refOf);
 }

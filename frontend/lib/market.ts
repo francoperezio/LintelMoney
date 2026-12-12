@@ -39,6 +39,9 @@ export type Price = { price: bigint; created: number; expiry: number; fresh: boo
 export type Roles = { issuer: boolean; operator: boolean; holder: boolean };
 export type WalletView = { address: string; keyHash: string; roles: Roles; stable: bigint; collateral: bigint; shares: bigint };
 
+/** One market as the Liquidity screen shows it: its collateral's ticker, its pool and the wallet's shares of it. */
+export type MarketColumn = { ticker: string; share: Token; pool: Pool | null; shares: bigint };
+
 /** One asset of the issuer: what was minted (null when the provider cannot say) and what the wallet holds. */
 export type AssetRow = { asset: IssuedAsset; supply: bigint | null; held: bigint };
 
@@ -48,6 +51,8 @@ export type MarketSnapshot = {
   settings: { current: MarketSettings; pending: Pending<MarketSettings> | null };
   /** Null until the operator creates the pool. */
   pool: Pool | null;
+  /** Every market, the first being the one above (tokens, settings, pool, lines). */
+  markets: MarketColumn[];
   price: Price | null;
   lines: Line[];
   holders: { current: string[]; pending: Pending<{ holders: string[] }> | null };
@@ -70,7 +75,17 @@ export type Raw = {
   view: Omit<MarketView, "settings"> | null;
   wallet: { address: string; keyHash: string; stable: bigint; collateral: bigint; shares: bigint } | null;
   assets: AssetRow[];
+  /** Every market, the first one's view being `view`; `shares` are the wallet's. */
+  markets: { ticker: string; share: string; view: PoolView | null; shares: bigint }[];
 };
+type PoolView = Pick<MarketView, "pool" | "shareValue" | "utilizationBps" | "supplyRateBps">;
+
+const poolOf = (v: PoolView): Pool => ({
+  datum: v.pool.accrued,
+  cash: v.pool.cash, borrowed: debtOf(v.pool.accrued.borrowedNorm, v.pool.accrued.index), totalShares: v.pool.accrued.totalShares,
+  reserve: v.pool.accrued.reserve, index: v.pool.accrued.index, rateBpsYear: v.pool.accrued.rateBpsYear, feeBps: v.pool.accrued.feeBps,
+  shareValue: v.shareValue, utilizationBps: v.utilizationBps, supplyRateBps: v.supplyRateBps,
+});
 
 const out = (ref: string): OutRef => ({ txHash: ref.split("#")[0], outputIndex: Number(ref.split("#")[1]) });
 
@@ -104,12 +119,8 @@ export function toSnapshot(raw: Raw): MarketSnapshot {
     settings: { current: s, pending: pending(raw.market, (x) => x) },
     holders: { current: holders(raw.holders.current).holders, pending: pending(raw.holders, holders) },
     assets: raw.assets,
-    pool: v && {
-      datum: v.pool.accrued,
-      cash: v.pool.cash, borrowed: debtOf(v.pool.accrued.borrowedNorm, v.pool.accrued.index), totalShares: v.pool.accrued.totalShares,
-      reserve: v.pool.accrued.reserve, index: v.pool.accrued.index, rateBpsYear: v.pool.accrued.rateBpsYear, feeBps: v.pool.accrued.feeBps,
-      shareValue: v.shareValue, utilizationBps: v.utilizationBps, supplyRateBps: v.supplyRateBps,
-    },
+    pool: v && poolOf(v),
+    markets: raw.markets.map((m) => ({ ticker: m.ticker, share: { ...tokens.share, unit: m.share }, pool: m.view && poolOf(m.view), shares: m.shares })),
     price: v?.feed ? { price: v.price, created: v.feed.created, expiry: v.feed.expiry, fresh: v.fresh } : null,
     lines: (v?.lines ?? []).map((l) => ({
       ref: l.ref, out: out(l.ref), id: l.datum.id, borrower: l.datum.borrower, ownerKey: l.datum.owner.hash, datum: l.datum,
@@ -132,13 +143,15 @@ export function toSnapshot(raw: Raw): MarketSnapshot {
 
 // The library and Mesh load on demand: they are large and only the browser needs them here.
 let lib: Promise<Lib> | null = null;
-let cached: { wallet: Wallet | null; s: Stocky } | null = null;
-/** One Stocky per wallet: deriving the scripts takes a moment. */
-export async function stockyFor(wallet: Wallet | null): Promise<Stocky> {
-  if (cached?.wallet === wallet) return cached.s;
-  const [{ Stocky }, { BlockfrostProvider }] = await Promise.all([(lib ??= import("stocky-off-chain")), import("@meshsdk/core")]);
-  const s = new Stocky({ deployment: DEPLOYMENT, provider: new BlockfrostProvider(`${location.origin}/api/chain`), network: "preprod", wallet: wallet ?? undefined });
-  cached = { wallet, s };
+let cached: { wallet: Wallet | null; s: Map<number, Stocky> } | null = null;
+/** One Stocky per wallet and market (`market` indexes `marketsOf`, 0 the first): deriving the scripts takes a moment. */
+export async function stockyFor(wallet: Wallet | null, market = 0): Promise<Stocky> {
+  if (cached?.wallet !== wallet) cached = { wallet, s: new Map() };
+  const hit = cached.s.get(market);
+  if (hit) return hit;
+  const [{ Stocky, marketsOf }, { BlockfrostProvider }] = await Promise.all([(lib ??= import("stocky-off-chain")), import("@meshsdk/core")]);
+  const s = new Stocky({ deployment: marketsOf(DEPLOYMENT)[market]!, provider: new BlockfrostProvider(`${location.origin}/api/chain`), network: "preprod", wallet: wallet ?? undefined });
+  cached.s.set(market, s);
   return s;
 }
 
@@ -146,15 +159,18 @@ export async function stockyFor(wallet: Wallet | null): Promise<Stocky> {
 export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
   if (!DEPLOYMENT.market || !DEPLOYMENT.issuer) return { status: "none" };
   try {
-    const { walletKey, qtyOf } = await (lib ??= import("stocky-off-chain"));
+    const { walletKey, qtyOf, marketsOf } = await (lib ??= import("stocky-off-chain"));
     const s = await stockyFor(wallet);
+    // Every market with a pool script; the first is `s`.
+    const others = await Promise.all(marketsOf(DEPLOYMENT).map((d, i) => (d.market ? stockyFor(wallet, i) : null)));
+    const all = others.filter((x): x is Stocky => x !== null);
     const now = Date.now();
     const me = async () => {
       if (!wallet) return null;
       const { address, keyHash } = await walletKey(wallet);
       const [utxos, held] = await Promise.all([wallet.getUtxos(), s.heldBy({ kind: "key", hash: keyHash })]);
       const sum = (unit: string) => utxos.reduce((t, u) => t + qtyOf(u, unit), 0n);
-      return { address, keyHash, held, stable: sum(s.w.usdrf.unit), shares: sum(s.market.shareUnit), collateral: held[s.issuer.unit] ?? 0n };
+      return { address, keyHash, held, stable: sum(s.w.usdrf.unit), shares: sum(s.market.shareUnit), collateral: held[s.issuer.unit] ?? 0n, sharesOf: all.map((x) => sum(x.market.shareUnit)) };
     };
     // The issuer's assets, read from chain; the collateral alone if the registry cannot be read.
     const assets = async (held: Promise<Record<string, bigint> | undefined>) => {
@@ -164,9 +180,11 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
     };
     // A market with no pool yet reads as live, with no pool: the admin screen creates it.
     const mine = me();
-    const [holders, market, view, w, rows] = await Promise.all([s.readIssuer(), s.readMarket(), s.marketView(now).catch(() => null), mine, assets(mine.then((x) => x?.held))]);
+    const [holders, market, view, w, rows, pools] = await Promise.all([s.readIssuer(), s.readMarket(), s.marketView(now).catch(() => null), mine, assets(mine.then((x) => x?.held)),
+      Promise.all(all.slice(1).map((x) => x.marketView(now).catch(() => null)))]);
     const mineView = w && { address: w.address, keyHash: w.keyHash, stable: w.stable, shares: w.shares, collateral: w.collateral };
-    return { status: "live", snapshot: toSnapshot({ now, units: { stable: s.w.usdrf.unit, collateral: s.issuer.unit, share: s.market.shareUnit }, holders, market, view, wallet: mineView, assets: rows }) };
+    const markets = all.map((x, i) => ({ ticker: x.issuer.ticker, share: x.market.shareUnit, view: i === 0 ? view : pools[i - 1]!, shares: w?.sharesOf[i] ?? 0n }));
+    return { status: "live", snapshot: toSnapshot({ now, units: { stable: s.w.usdrf.unit, collateral: s.issuer.unit, share: s.market.shareUnit }, holders, market, view, wallet: mineView, assets: rows, markets }) };
   } catch (cause) {
     console.error(cause);
     const probe = await fetch("/api/chain/health").catch(() => null);

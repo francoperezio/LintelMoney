@@ -16,7 +16,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { type Deployment, derive, type OutRef, refKey, Stocky, summarize } from "./lending.js";
+import { type Deployment, derive, marketsOf, type OutRef, refKey, Stocky, summarize } from "./lending.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(here, "..", "..");
@@ -112,10 +112,36 @@ export function readDeployment(network: string): Deployment | null {
   const p = deploymentPath(network);
   return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as Deployment) : null;
 }
+/** A market's view (see `marketDeployment`) and where it writes back. */
+const views = new WeakMap<Deployment, { root: Deployment; i: number }>();
+/**
+ * The market whose collateral ticker is `ticker` (default the first) as a deployment of its own.
+ * The first is `root` itself; any other is a view that `writeDeployment` folds back into `root.markets`.
+ */
+export function marketDeployment(root: Deployment, ticker?: string): Deployment {
+  const all = marketsOf(root);
+  const i = ticker ? all.findIndex((d) => (d.collateral.ticker ?? d.collateral.name) === ticker) : 0;
+  if (i < 0) throw new Error(`No market for ${ticker}: add it with market-add`);
+  if (i === 0) return root; // itself, `markets` included, so writing it keeps them
+  views.set(all[i]!, { root, i: i - 1 });
+  return all[i]!;
+}
 export function writeDeployment(dep: Deployment) {
+  const v = views.get(dep);
+  if (v) {
+    const { collateral, oracle, market, txs } = dep;
+    v.root.markets![v.i] = { collateral, oracle, market, txs };
+    dep = v.root;
+  }
+  const summary = summarize(derive(dep));
+  // Each later market keeps only the hashes and addresses that differ from the first's.
+  const markets = dep.markets?.map((m, i) => {
+    const own = summarize(derive(marketsOf(dep)[i + 1]!));
+    return { ...m, summary: Object.fromEntries(Object.entries(own).filter(([k, x]) => summary[k] !== x)) };
+  });
   const p = deploymentPath(dep.network);
   mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, `${JSON.stringify({ ...dep, summary: summarize(derive(dep)) }, null, 2)}\n`);
+  writeFileSync(p, `${JSON.stringify({ ...dep, summary, ...(markets && { markets }) }, null, 2)}\n`);
 }
 
 // ------------------------------------------------------------------ runner

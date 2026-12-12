@@ -7,7 +7,7 @@ import type { LineState } from "./market";
 export type View = "user" | "provider" | "issuer" | "admin";
 
 export type CardKind =
-  | "assets" | "faucet" | "market" | "deposit" | "withdraw"
+  | "assets" | "faucet" | "deposit" | "withdraw"
   | "plan" | "open" | "line" | "cards" | "repay" | "collateral" | "close" | "pay"
   | "holders" | "asset" | "mint" | "transfer" | "create" | "settings" | "price" | "risk" | "reserve" | "lines" | "activity";
 /** A card a task opens; `id` names the line, `ix` a card on it, `fill` prefills its form. */
@@ -27,7 +27,7 @@ export type SessionState = {
   networkId: number | null;
   /** True once deployments/preprod.json has a market. */
   market: boolean;
-  /** The operator created the market's pool. */
+  /** The operator created the market's pool (on the Liquidity screen: any market's). */
   pool: boolean;
   /** The issuer enabled the wallet as holder. */
   holder: boolean;
@@ -37,7 +37,7 @@ export type SessionState = {
   assets: { unit: string; ticker: string }[];
   hasStable: boolean;
   hasCollateral: boolean;
-  /** The wallet holds the market's share token. */
+  /** The wallet holds the market's share token (on the Liquidity screen: any market's). */
   hasShares: boolean;
   /** The collateral's ticker and how much of it the wallet holds, as shown. */
   ticker: string;
@@ -97,8 +97,7 @@ function tasks(state: SessionState): Suggestion[] {
       return [
         card("Get test USDrf", "faucet"),
         !state.pool ? off("Deposit USDrf", "deposit", noPool) : when(state.hasStable, "Deposit USDrf", "deposit", "Get test USDrf first"),
-        when(state.hasShares, "Withdraw my USDrf", "withdraw", "You hold no shares of the market"),
-        when(state.pool, "Show the market: share value and APY", "market", noPool),
+        when(state.hasShares, "Withdraw my USDrf", "withdraw", "You hold no shares of any market"),
       ];
     case "issuer": {
       // Every task stays visible; only the issuer's key may run them.

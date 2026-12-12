@@ -5,7 +5,7 @@ import { deserializeDatum, serializeData } from "@meshsdk/core";
 import { nftNameFromRef } from "@contracts-library/meshjs";
 
 import {
-  action, afterSpend, assetFromParam, assetParam, derive, type Deployment, cardFromJson, cardToData, kycFromJson, kycToData, type LineDatum, lineDatumFromJson, lineDatumToData, marketSettingsFromJson,
+  action, afterSpend, assetFromParam, assetParam, derive, marketsOf, type Deployment, cardFromJson, cardToData, kycFromJson, kycToData, type LineDatum, lineDatumFromJson, lineDatumToData, marketSettingsFromJson,
   marketSettingsToData, type PoolDatum, poolDatumFromJson, poolDatumToData, priceFromJson, priceToData, spendProblem,
 } from "./lending.js";
 import { DAY_MS, debtOf, RAY } from "./quote.js";
@@ -129,5 +129,17 @@ describe("asset records", () => {
     expect(ag).toMatchObject({ ticker: "tAG", decimals: 2, unit: ag.policy + "744147" });
     expect(new Set([i.policy, ag.policy, ag6.policy]).size).toBe(3);
     expect(ag.transfer.hash).not.toBe(i.transfer.hash);
+  });
+  it("lists every market, the first unchanged, each later one with its own collateral and market script", () => {
+    const dep = JSON.parse(readFileSync(new URL("../../deployments/preprod.json", import.meta.url), "utf8")) as Deployment;
+    const all = marketsOf(dep);
+    expect(all.map((d) => d.collateral.ticker)).toEqual(["tXAU", "tXAG", "tUSTB"]);
+    expect(derive(all[0]!).market!.hash).toBe(dep.summary!.market);
+    for (const [i, m] of dep.markets!.entries()) {
+      const w = derive(all[i + 1]!);
+      expect(w.issuer!.policy).toBe(m.summary!.collateralPolicy);
+      expect(w.issuer!.policy).toBe(derive(dep).issuer!.asset(m.collateral.param!).policy);
+      expect(w.market!.hash).toBe(m.summary!.market);
+    }
   });
 });

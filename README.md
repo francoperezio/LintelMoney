@@ -31,7 +31,7 @@ A user is a wallet: signing in is connecting Lace on preprod; there are no accou
 |---|---|---|
 | `/` | | The landing |
 | `/app/user` | My line | Your line if you own one (plan it, open it, give allowances, repay, add or take out gold, close) and the allowances someone gave you (pay with each) |
-| `/app/provider` | Liquidity | Get test USDrf, deposit, withdraw, the market's share value and APY |
+| `/app/provider` | Liquidity | Every market side by side (deposit APY, borrow rate, lent of total, cash, share value, your position); get test USDrf, deposit into or withdraw from a market |
 | `/app/issuer` | Assets | Every asset of the issuer (policy, decimals, supply, what you hold) and its one holder list; create an asset, enable a holder (KYC), mint or transfer each asset. Tasks run only for the issuer's key; anyone else reads |
 | `/app/admin` | Manage market | Create the market, change the rate or risk, update the mock price, liquidate, sync and collect, every line, latest activity |
 | `/app/judges` | For judges | The story, the on-chain checks and the measured costs |
@@ -85,12 +85,14 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 | Transaction library and CLI (`off-chain/`) | done |
 | End-to-end tests on the devnet | done: `off-chain/src/lending.integration.test.ts` |
 | Frontend with Lace (`frontend/`) | done: My line, Manage market, Liquidity, Assets, For judges |
-| Preprod deployment | done: one tXAU market, a demo deposit, and a demo line that opened, spent and repaid |
+| Preprod deployment | done: three markets (tXAU, tXAG, tUSTB), a demo deposit in each, and a demo line on tXAU that opened, spent and repaid |
 | Family members without a wallet, local payment partner, AUD on-ramp | open: see `[INPUT]` in [`spec/card.md`](spec/card.md) |
 
 ### Deployed on preprod
 
-One market, tXAU against USDrf, created on 2026-12-12. The full record (seeds, keys, every hash) is [`deployments/preprod.json`](deployments/preprod.json).
+Three markets against USDrf, one per collateral token, each with its own pool, settings and mock feed: tXAU (2026-12-12, the one My line and Manage market use), tXAG and tUSTB (2026-12-12, on the Liquidity screen). The full record (seeds, keys, every hash) is [`deployments/preprod.json`](deployments/preprod.json): tXAU at the top level, the others under `markets`.
+
+**tXAU**
 
 | What | Value |
 |---|---|
@@ -107,6 +109,19 @@ One market, tXAU against USDrf, created on 2026-12-12. The full record (seeds, k
 | Demo line opened, spent, repaid (txs) | `1fb557bc648af2cd0fda2c2abd81b6ea01a9d24e1020bf4b1bb98fc94e2f1dcc`, `542ec351594c60f9859c55f83db947692eef6521c3140001642383213f2063b3`, `27beb69dcfaec862bc541a44afd6ae8e13585be287489e54c1805c3b32d5de94` |
 
 The transactions of the earlier market of 2026-12-11 (the loan design) stay in the record under `txau-` keys.
+
+**tXAG and tUSTB.** Same core, issuer, holder list and USDrf. Created with `asset-create`, then with `MARKET=<ticker>`: `oracle-launch <usd>`, `market-deploy`, `market-create 100`, `deposit 300`, `issuer-allow script:<market>`, `issuer-apply`. Each pool holds 400 USDrf (the 100 seed and a 300 deposit).
+
+| What | tXAG (silver) | tUSTB (US T-bills) |
+|---|---|---|
+| Collateral (CIP-113, 6 decimals) | `962e533b8b89f608a951cd196f34630fb3f551dc115a6edf31f3c75074584147` | `e751178e2c5f9af3a91c86198a0f6a0c7af80ab1c82f40f9324390627455535442` |
+| `market` script | `7bb413175a46d5abfdbce09dde36c3b048822154897944821a9fc92c` | `3488b1225f73462940fc2adb8cb5e7b96a336d23a89c566ae16799f8` |
+| Mock feed price | 30 USDrf an ounce (fixed, no source) | 1 USDrf a unit: one unit is one dollar of T-bill face value (fixed, no source) |
+| Risk settings | as tXAU: 8% rate, 10% fee, max LTV 70%, liquidation at 80%, 5% discount | 8% rate, 10% fee, max LTV 90%, liquidation at 95%, 2% discount: T-bills barely move |
+| Market created (tx) | `b2cb197dde948544ff67175ba09fddf9ba7ca5738b282b7b1ee5fc93b7449843` | `4d370a848d4f575518f00bb4269ffb02887379be7bcaa2adf481202ebffdd1d2` |
+| Deposit of 300 (tx) | `7ac4ea764079154e8ea226d2e60f2fc2af0b1f7630a9406db71190bf84ee9275` | `9fe753b4cb927a090fb19c87c7e140ef66b7ef58295c56ce910131ab2da49816` |
+
+The first tXAG market script lost its pool seed before Create (another market's setup took it as a seed), so it was renewed (`market-renew`); its unused reference script stays under `txag-unseeded-`. The CLI now keeps every seed the deployment names out of seed and coin selection.
 
 ## Architecture
 

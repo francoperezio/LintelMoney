@@ -30,6 +30,7 @@ const raw = (lines: ReturnType<typeof line>[], wallet: Raw["wallet"] = null): Ra
   },
   wallet,
   assets: [],
+  markets: [],
 });
 const live = (r: Raw): MarketState => ({ status: "live", snapshot: toSnapshot(r) });
 const lace = { connected: true, networkId: 0 };
@@ -45,6 +46,13 @@ describe("snapshot mapping", () => {
     expect(s.wallet?.roles).toEqual({ issuer: false, operator: false, holder: true });
     expect(s.lines[0].out).toEqual({ txHash: "ff".repeat(32), outputIndex: 0 });
     expect(debtLimit(s, 50n * USD)).toBe(70_000n * USD);
+  });
+  it("maps every market to a column: its pool, or none yet, and the wallet's shares", () => {
+    const r = raw([]);
+    const s = toSnapshot({ ...r, markets: [{ ticker: "tXAU", share: "s", view: r.view, shares: 3n }, { ticker: "tXAG", share: "s2", view: null, shares: 0n }] });
+    expect(s.markets.map((m) => [m.ticker, m.share.unit, m.shares])).toEqual([["tXAU", "s", 3n], ["tXAG", "s2", 0n]]);
+    expect(s.markets[0].pool).toEqual(s.pool);
+    expect(s.markets[1].pool).toBeNull();
   });
   it("what a line can still lend: the credit limit left, then the price limit, then the pool's cash", () => {
     const s = toSnapshot(raw([line(6000n, false)]));

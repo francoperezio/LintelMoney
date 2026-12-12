@@ -1,9 +1,10 @@
 // Stocky CLI. Amounts are whole tokens (6 decimals), days are days.
 // Issuer commands sign with ISSUER_MNEMONIC; every other with MNEMONIC (the operator).
+// Market commands act on the first market; MARKET=<ticker> picks another (see market-add).
 import { readFileSync } from "node:fs";
 
-import { assetParam, type Credential, DAY_MS, type IssuerKyc, type LineCard, type MarketSettings, type OutRef, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
-import { actors, type Actors, loadEnv, readDeployment, run, runParts, stockyFor, topupOnDevnet, writeDeployment } from "./node.js";
+import { assetParam, type Credential, DAY_MS, type IssuerKyc, type LineCard, type MarketSettings, marketsOf, type OutRef, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
+import { actors, type Actors, loadEnv, marketDeployment, readDeployment, run, runParts, stockyFor, topupOnDevnet, writeDeployment } from "./node.js";
 import { registerWithdrawalScript } from "@contracts-library/meshjs";
 import * as setup from "./setup.js";
 
@@ -40,11 +41,16 @@ const cardArg = (me: string) => (a: string) => {
 /** Coin selection that leaves these seeds alone. */
 const besides = (...rs: Ref[]) => (u: Ref) => !rs.some((r) => u.txHash === r.txHash && u.outputIndex === r.outputIndex);
 
-/** The demo values of the spec. The feed is the deployment's mock. */
+/** The demo values of the spec. The feed is the market's mock. */
 const DEMO_SETTINGS = (s: Stocky): MarketSettings => ({
   rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
   oraclePolicy: s.w.oracle!.policy, oracleName: s.w.oracle!.unit.slice(56), oracleScale: SCALE, oracleMaxAgeMs: 3_600_000n,
+  ...RISK[s.issuer.ticker],
 });
+/** Per collateral, where the demo values do not fit: T-bills barely move, so they lend more and sell at a smaller discount. */
+const RISK: Record<string, Partial<MarketSettings>> = {
+  tUSTB: { maxLtvBps: 9000n, liquidationThresholdBps: 9500n, liquidationDiscountBps: 200n },
+};
 const SCALE = 1_000_000n;
 const COLLATERAL = { name: "tXAU", ticker: "tXAU", decimals: DEC };
 
@@ -55,11 +61,21 @@ async function main() {
   const a: Actors = await actors(loaded.env);
   const network = loaded.env.provider.kind === "yaci" ? "devnet" : loaded.env.network;
   const opKey = await walletKey(a.operator);
-  let dep = readDeployment(network);
+  const root = readDeployment(network);
+  let dep = root && marketDeployment(root, process.env.MARKET);
   const need = (): Deployment => { if (!dep) throw new Error(`No deployments/${network}.json: run core-deploy first`); return dep; };
   const op = () => stockyFor(a, need(), a.operator);
   const iss = () => { if (!a.issuer) throw new Error("ISSUER_MNEMONIC missing in .env.local"); return stockyFor(a, need(), a.issuer); };
   if (cmd === "issuer-address") return console.log(a.issuer ? (await walletKey(a.issuer)).address : "no issuer");
+  /** A fixed USD price from the first argument, or the feed source's current one. */
+  const usdArg = async (d: Deployment) => {
+    if (args[0]) return Number(args[0]);
+    if (!d.oracle?.source) throw new Error("This feed has no source: give a USD price");
+    return setup.fetchUsd(d.oracle.source.id, process.env.COINGECKO_API_KEY);
+  };
+  /** Every seed the deployment names, of every market: no seed or coin selection may take one another market still waits on. */
+  const taken = (): Ref[] => (root ? marketsOf(root).flatMap((d) => [d.issuer?.settings.seed, d.oracle?.seed, d.market?.seed, d.market?.settings.seed]).filter((r): r is Ref => !!r) : []);
+  const keep = () => besides(...taken());
   const arg = (i: number, name: string) => { const v = args[i]; if (v === undefined) throw new Error(`usage: ${cmd} … <${name}>`); return v; };
 
   switch (cmd) {
@@ -117,13 +133,13 @@ async function main() {
       if (!a.issuer) throw new Error("ISSUER_MNEMONIC missing");
       const ik = await walletKey(a.issuer);
       if (!d.issuer) {
-        d.issuer = { key: ik.keyHash, settings: { seed: (await setup.seeds(a.issuer, 1))[0]!, key: ik.keyHash, applyDelay: Number(args[0] ?? 60_000) } };
+        d.issuer = { key: ik.keyHash, settings: { seed: (await setup.seeds(a.issuer, 1, taken()))[0]!, key: ik.keyHash, applyDelay: Number(args[0] ?? 60_000) } };
         writeDeployment(d);
       }
       if (d.txs["issuer-launch"]) return console.log("· issuer-launch done");
       const kyc: IssuerKyc = { holders: [{ kind: "key", hash: ik.keyHash }, { kind: "key", hash: opKey.keyHash }] };
       const s = iss();
-      await runParts(s, "issuer-launch", setup.launchIssuerParts(s, kyc), d, besides(d.issuer.settings.seed));
+      await runParts(s, "issuer-launch", setup.launchIssuerParts(s, kyc), d, keep());
       return;
     }
     case "token-register": {
@@ -157,13 +173,35 @@ async function main() {
       const s = iss(), decimals = Number(args[1] ?? DEC);
       const asset = s.issuer.asset(assetParam(arg(0, "ticker"), decimals));
       try {
-        await runParts(s, `asset-stakes-${asset.ticker}`, setup.registerRwaParts(s, [s.issuer.thirdParty.hash], asset));
+        await runParts(s, `asset-stakes-${asset.ticker}`, setup.registerRwaParts(s, [s.issuer.thirdParty.hash], asset), need());
       } catch (e) {
         if (!setup.alreadyRegistered(e).length) throw e;
         console.log("· stakes already registered");
       }
-      await runParts(s, `asset-register-${asset.ticker}`, setup.insertNodeParts(s, asset));
+      await runParts(s, `asset-register-${asset.ticker}`, setup.insertNodeParts(s, asset), need());
       return console.log(`${asset.ticker} (${decimals} decimals) policy ${asset.policy}`);
+    }
+    case "market-add": {
+      // A market for an asset of the issuer: its record, then with MARKET=<ticker>: oracle-launch, market-deploy, issuer-allow, issuer-apply, market-create.
+      const r = root ?? need(), ticker = arg(0, "ticker");
+      if (marketsOf(r).some((d) => (d.collateral.ticker ?? d.collateral.name) === ticker)) return console.log(`· ${ticker} market already listed`);
+      const asset = (await op().assets()).find((x) => x.ticker === ticker);
+      if (!asset) throw new Error(`The issuer has no asset ${ticker}: asset-create first`);
+      (r.markets ??= []).push({ collateral: { name: ticker, ticker, decimals: asset.decimals, param: asset.param }, txs: {} });
+      writeDeployment(r);
+      return console.log(`${ticker} market listed; next: MARKET=${ticker} just oracle-launch <usd>`);
+    }
+    case "markets": {
+      // Every market: its pool and settings, read from chain.
+      for (const d of marketsOf(need())) {
+        const s = stockyFor(a, d, a.operator), t = d.collateral.ticker ?? d.collateral.name;
+        if (!d.market) { console.log(`${t}: no market yet`); continue; }
+        const v = await s.marketView().catch((e: Error) => { console.log(`${t}: ${e.message}`); return null; });
+        if (!v) continue;
+        const m = v.settings.current, p = v.pool.accrued;
+        console.log(`${t} market ${s.market.hash} price ${show(v.price)} ${v.fresh ? "fresh" : "stale"} cash ${show(v.pool.cash)} shares ${show(p.totalShares)} share ${show(v.shareValue)} rate ${pct(m.rateBpsYear)} fee ${pct(m.feeBps)} max LTV ${pct(m.maxLtvBps)} liquidation ${pct(m.liquidationThresholdBps)} discount ${pct(m.liquidationDiscountBps)} deposit APY ${pct(v.supplyRateBps)} lines ${v.lines.length}`);
+      }
+      return;
     }
     case "assets": {
       // Every asset of the issuer, read from chain; holdings of the issuer wallet when ISSUER_MNEMONIC is set.
@@ -219,20 +257,22 @@ async function main() {
     }
     case "oracle-launch": {
       const d = need();
+      // oracle-launch [usd] [coingecko id]: tXAU follows PAX Gold; a feed with no source takes a fixed price.
       if (!d.oracle) {
-        d.oracle = { key: opKey.keyHash, seed: (await setup.seeds(a.operator, 1))[0]!, source: { api: "coingecko", id: "pax-gold" } };
+        const id = args[1] ?? (d.collateral.name === COLLATERAL.name ? "pax-gold" : undefined);
+        d.oracle = { key: opKey.keyHash, seed: (await setup.seeds(a.operator, 1, taken()))[0]!, ...(id && { source: { api: "coingecko" as const, id } }) };
         writeDeployment(d);
       }
       if (d.txs["oracle-launch"]) return console.log("· oracle-launch done");
-      const usd = args[0] ? Number(args[0]) : await setup.fetchUsd(d.oracle.source.id, process.env.COINGECKO_API_KEY);
+      const usd = await usdArg(d);
       const s = op();
-      await runParts(s, "oracle-launch", setup.launchOracleParts(s, setup.priceFrom(usd, SCALE)), d, besides(d.oracle.seed));
+      await runParts(s, "oracle-launch", setup.launchOracleParts(s, setup.priceFrom(usd, SCALE)), d, keep());
       return;
     }
     case "oracle-publish": {
       // A fixed USD price, or the source's current one.
       const d = need(), s = op();
-      const usd = args[0] ? Number(args[0]) : await setup.fetchUsd(d.oracle!.source.id, process.env.COINGECKO_API_KEY);
+      const usd = await usdArg(d);
       const r = await runParts(s, "oracle-publish", setup.publishPriceParts(s, setup.priceFrom(usd, SCALE)));
       return console.log(`published ${usd} USD (${r.hash})`);
     }
@@ -240,17 +280,16 @@ async function main() {
       const d = need();
       if (!d.issuer || !d.oracle) throw new Error("Launch the issuer and the oracle first");
       if (!d.market) {
-        const [settingsSeed, poolSeed] = await setup.seeds(a.operator, 2);
+        const [settingsSeed, poolSeed] = await setup.seeds(a.operator, 2, taken());
         d.market = { seed: poolSeed!, settings: { seed: settingsSeed!, key: opKey.keyHash, applyDelay: Number(args[0] ?? 60_000) }, treasury: opKey.address };
         writeDeployment(d);
         console.log(`market script ${op().market.hash}; the issuer must enable it: issuer-allow script:${op().market.hash}`);
       }
       const s = op();
       const m = d.market;
-      const keep = besides(m.seed, m.settings.seed);
-      if (!d.txs["market-launch"]) await runParts(s, "market-launch", setup.launchMarketParts(s, DEMO_SETTINGS(s)), d, keep);
+      if (!d.txs["market-launch"]) await runParts(s, "market-launch", setup.launchMarketParts(s, DEMO_SETTINGS(s)), d, keep());
       if (!m.refScript) {
-        const r = await runParts(s, "market-ref-script", setup.marketRefScriptParts(s), d, keep);
+        const r = await runParts(s, "market-ref-script", setup.marketRefScriptParts(s), d, keep());
         const ref = (await a.provider.fetchUTxOs(r.hash)).find((u) => u.output.scriptRef);
         m.refScript = { txHash: r.hash, outputIndex: ref!.input.outputIndex };
         writeDeployment(d);
@@ -266,11 +305,11 @@ async function main() {
       if (!d.txs["market-stake"]) {
         const prefix = arg(0, "prefix for the old market's txs");
         for (const k of ["market-ref-script", "market-create", "issuer-allow", "issuer-apply"]) if (d.txs[k]) { d.txs[`${prefix}-${k}`] = d.txs[k]!; delete d.txs[k]; }
-        m.seed = (await setup.seeds(a.operator, 1))[0]!;
+        m.seed = (await setup.seeds(a.operator, 1, taken()))[0]!;
         delete m.refScript;
         writeDeployment(d);
         const s = op();
-        await runParts(s, "market-stake", [registerWithdrawalScript(s.market.script)] as never, d, besides(m.seed));
+        await runParts(s, "market-stake", [registerWithdrawalScript(s.market.script)] as never, d, keep());
       }
       return console.log(`market script ${op().market.hash}; next: market-deploy, issuer-allow script:${op().market.hash}`);
     }
@@ -278,7 +317,7 @@ async function main() {
       // The seed deposit is never withdrawn: it keeps the first share price honest.
       const d = need(), s = op();
       if (d.txs["market-create"]) return console.log("· market-create done");
-      await runParts(s, "market-create", setup.createMarketParts(s, units(args[0] ?? "100")), d, besides(d.market!.seed));
+      await runParts(s, "market-create", setup.createMarketParts(s, units(args[0] ?? "100")), d, keep());
       return;
     }
     case "market-propose": {
@@ -301,7 +340,7 @@ async function main() {
       await runParts(s, "market-apply", setup.applyMarketParts(s), need());
       return;
     }
-    case "deposit": { const s = op(); await run(s, "deposit", s.deposit(units(arg(0, "amount")))); return; }
+    case "deposit": { const s = op(); await run(s, "deposit", s.deposit(units(arg(0, "amount"))), need()); return; } // records the market's latest deposit
     case "withdraw": { const s = op(); await run(s, "withdraw", s.withdraw(units(arg(0, "shares")))); return; }
     case "line-open": {
       // line-open <collateralQty> <creditLimit> <holder=limit,holder=limit> [days]

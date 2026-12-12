@@ -59,10 +59,12 @@ describe("suggestions", () => {
     expect(reason(held, "pay:c1c1c1c1:1")).toBe("Nothing left to spend right now");
     expect(suggestions(held)[1]).toMatchObject({ label: "Pay with allowance 1 of line a7a7a7…", ref: { card: "pay", id: "a7a7a7a7", ix: 0 } });
   });
-  it("provider: faucet always, deposit with USDrf, withdraw with shares, the market once it exists", () => {
-    expect(enabled({ ...base, view: "provider" })).toEqual(["faucet", "market"]);
-    expect(enabled({ ...base, view: "provider", hasStable: true, hasShares: true })).toEqual(["faucet", "deposit", "withdraw", "market"]);
+  it("provider: faucet always, deposit with USDrf once a pool exists, withdraw with shares", () => {
+    expect(ids({ ...base, view: "provider" })).toEqual(["faucet", "deposit", "withdraw"]);
+    expect(enabled({ ...base, view: "provider" })).toEqual(["faucet"]);
+    expect(enabled({ ...base, view: "provider", hasStable: true, hasShares: true })).toEqual(["faucet", "deposit", "withdraw"]);
     expect(enabled({ ...base, view: "provider", pool: false, hasStable: true })).toEqual(["faucet"]);
+    expect(reason({ ...base, view: "provider" }, "withdraw")).toBe("You hold no shares of any market");
   });
   it("admin: its tasks; create only before the pool exists", () => {
     expect(ids({ ...base, view: "admin" })).toEqual(["create", "settings", "price", "risk", "reserve", "lines", "activity"]);

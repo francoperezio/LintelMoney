@@ -52,6 +52,11 @@ asset-mint ticker owner qty: _install
     npx tsx src/cli.ts asset-mint {{ticker}} {{owner}} {{qty}}
 asset-transfer ticker credential qty: _install
     npx tsx src/cli.ts asset-transfer {{ticker}} {{credential}} {{qty}}
+# One market per collateral asset: list one (after asset-create), then run the market recipes with MARKET=<ticker>.
+market-add ticker: _install
+    npx tsx src/cli.ts market-add {{ticker}}
+markets: _install
+    npx tsx src/cli.ts markets
 faucet-usdrf amount="1000000": _install
     npx tsx src/cli.ts faucet-usdrf {{amount}}
 send-ada address ada n="5": _install
