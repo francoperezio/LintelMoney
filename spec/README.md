@@ -31,3 +31,7 @@ against: if the code and the spec disagree, one of them is wrong.
   borrow index, CIP-113 collateral in vaults priced by an oracle feed.
 - [`pledge.md`](pledge.md): history. Pledge mode for the earlier per-lender
   protocol: collateral that stays at its owner's address. Not implemented.
+- [`rates.md`](rates.md): proposal for the earlier per-lender protocol. Rate
+  agents: a lender agent that reprices its pool inside a mandate, a borrower
+  agent that plans the cheapest loan, and an auction where lender agents bid
+  the rate down. Not implemented.
