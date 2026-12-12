@@ -109,10 +109,8 @@ const TokenRow = ({ name, qty, role, tone }: { name: string; qty: ReactNode; rol
 
 /** The line's owner: its health, the money (the line and the dollars in the wallet) apart from the assets. */
 function Family({ s }: { s: MarketSnapshot }) {
-  const wallet = useWallet();
   const t = s.tokens, me = s.wallet, line = myLine(s);
   const dash = (q: bigint | undefined) => (line && q !== undefined ? whole(q, t.stable) : "—");
-  const ada = wallet.holdings.find((h) => h.unit === "lovelace");
   return (
     <>
       <header className="title"><h1>My family line</h1>{line && <Health state={line.state} />}</header>
@@ -127,8 +125,7 @@ function Family({ s }: { s: MarketSnapshot }) {
               <Stat label="Limit" value={dash(line?.creditLimit)} />
             </Stats>
             <div className="sub">
-              <TokenRow name={t.stable.ticker} qty={whole(me.stable, t.stable)} role="In your wallet, to repay" tone="ok" />
-              {ada && <TokenRow name="ADA" qty={ada.display} role="Pays the fees" />}
+              <TokenRow name={t.stable.ticker} qty={whole(me.stable, t.stable)} role="In your wallet" tone="ok" />
             </div>
           </section>
           <section className="card" aria-label="Assets">
