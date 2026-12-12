@@ -26,3 +26,6 @@ against: if the code and the spec disagree, one of them is wrong.
 - [`pledge.md`](pledge.md): pledge mode, specified and not implemented. Collateral that stays at its owner's
   address, pledged to the loan through the token's transfer rule, plus court
   orders through `rwa_third_party`.
+- [`rates.md`](rates.md): proposal. Rate agents: a lender agent that reprices
+  its pool inside a mandate, a borrower agent that plans the cheapest loan, and
+  an auction where lender agents bid the rate down.

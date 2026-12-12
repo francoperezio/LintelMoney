@@ -4,6 +4,8 @@ A USDrf lending market on Cardano with CIP-113 tokenized real-world assets as co
 
 A proposal to keep the collateral at its owner's address as a pledge instead of moving it to the market is in [`pledge.md`](pledge.md).
 
+A proposal for agents that set pool rates and bid them down for each borrower is in [`rates.md`](rates.md).
+
 This is the statement of intent the validators in `on-chain/` are reviewed against. Validators: `on-chain/validators/market.ak`, `rwa.ak`, `test_token.ak`. Types and formulas: `on-chain/lib/stocky/`.
 
 ## The protocol
