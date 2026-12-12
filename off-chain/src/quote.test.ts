@@ -104,3 +104,55 @@ describe("for people", () => {
     expect(q.borrowProblem(0n, 50n * USD, PRICE, S, POOL, CASH)).toMatch(/above zero/);
   });
 });
+
+describe("family card (spec/card.md demo values)", () => {
+  const LINE = 1_000n * USD;
+  const PERIOD = 30n * q.DAY_MS;
+  const card = (limit: bigint, spent = 0n, periodStart = 0n): q.Card => ({ limit: limit * USD, spent, periodStart, frozen: false });
+  const line = (debt: bigint) => ({ debt, creditLimit: LINE, collateralQty: USD });
+
+  it("plans a 1,000 USDrf line at 50% on tXAU at 2,000", () => {
+    const p = q.plan(LINE, PRICE, S);
+    expect(p.qty).toBe(USD);
+    expect(p.stopPrice).toBe(1_428_571_429n);
+    expect(p.liquidationPrice).toBe(1_250_000_000n);
+    expect(p.costYear).toBe(80n * USD);
+    expect(q.borrowable(LINE, p.qty, p.stopPrice, S)).toBe(true);
+    expect(q.borrowable(LINE, p.qty, p.stopPrice - 1n, S)).toBe(false);
+  });
+  it("recommends the cheapest market the wallet holds enough of", () => {
+    const { options, recommended } = q.planOptions(LINE, [
+      { name: "tXAU", held: USD, price: PRICE, settings: S },
+      { name: "cheap", held: 1n, price: PRICE, settings: { ...S, rateBpsYear: 500n } },
+      { name: "dear", held: 10n * USD, price: PRICE, settings: { ...S, rateBpsYear: 1200n } },
+    ]);
+    expect(options.map((o) => o.name)).toEqual(["cheap", "tXAU", "dear"]);
+    expect(recommended?.name).toBe("tXAU");
+  });
+  it("mother spends 35 of 500", () => {
+    expect(q.cardAvailable(card(500n, 35n * USD), PERIOD, 1n, line(35n * USD), PRICE, S, 100_000n * USD)).toBe(465n * USD);
+  });
+  it("brother spends 190 of 200: 20 more fails, 10 is left", () => {
+    const avail = q.cardAvailable(card(200n, 190n * USD), PERIOD, 1n, line(225n * USD), PRICE, S, 100_000n * USD);
+    expect(avail).toBe(10n * USD);
+    expect(20n * USD > avail).toBe(true);
+  });
+  it("30 days at 8% on 225", () => {
+    const pool = { ...POOL, borrowedNorm: 225n * USD };
+    const idx = q.accrue(pool, PERIOD).index;
+    expect(q.debtOf(q.normOfBorrow(225n * USD, q.RAY), idx)).toBe(226_479_453n);
+  });
+  it("at 1,400 with 1,000 owed, spending stops", () => {
+    expect(q.cardAvailable(card(300n), PERIOD, 1n, line(LINE), 1_400_000_000n, S, 100_000n * USD)).toBe(0n);
+    expect(q.borrowable(LINE, USD, 1_400_000_000n, S)).toBe(false);
+  });
+  it("a period resets after 30 days", () => {
+    const c = card(200n, 190n * USD, 0n);
+    expect(q.cardPeriod(c, PERIOD, PERIOD - 1n)).toEqual({ spentBase: 190n * USD, periodStart: 0n });
+    expect(q.cardPeriod(c, PERIOD, PERIOD)).toEqual({ spentBase: 0n, periodStart: PERIOD });
+    expect(q.cardAvailable(c, PERIOD, PERIOD, line(0n), PRICE, S, 100_000n * USD)).toBe(200n * USD);
+  });
+  it("a frozen card spends nothing", () => {
+    expect(q.cardAvailable({ ...card(500n), frozen: true }, PERIOD, 1n, line(0n), PRICE, S, 100_000n * USD)).toBe(0n);
+  });
+});

@@ -131,3 +131,55 @@ export function borrowProblem(amount: bigint, qty: bigint, price: bigint, s: Mar
   if (!borrowable(debtOf(normOfBorrow(amount, p.index), p.index), qty, price, s)) return "The debt would be above the borrow limit for this collateral";
   return null;
 }
+
+// ------------------------------------------------------- the family card
+// spec/card.md: "The plan" and "Formulas".
+
+/** The lowest feed price at which `debt` on `qty` is still borrowable: below it, cards stop. */
+export const stopPrice = (debt: bigint, qty: bigint, s: MarketSettings) =>
+  qty > 0n ? ceilDiv(debt * BPS * s.oracleScale, qty * s.maxLtvBps) : 0n;
+
+/** What to lock for a `line` of USDrf at `targetLtvBps`, and what the line looks like at full use. */
+export function plan(line: bigint, price: bigint, s: MarketSettings, targetLtvBps = 5000n) {
+  const qty = price > 0n && targetLtvBps > 0n ? ceilDiv(line * BPS * s.oracleScale, price * targetLtvBps) : 0n;
+  return {
+    qty,
+    stopPrice: stopPrice(line, qty, s),
+    liquidationPrice: liquidationPrice(line, qty, s),
+    costYear: (line * s.rateBpsYear) / BPS,
+  };
+}
+
+export type Holding = { name: string; held: bigint; price: bigint; settings: MarketSettings };
+
+/** Every held asset's plan, cheapest market first; `recommended` is the cheapest one the wallet holds enough of. */
+export function planOptions(line: bigint, holdings: Holding[], targetLtvBps = 5000n) {
+  const options = holdings
+    .map((h) => {
+      const p = plan(line, h.price, h.settings, targetLtvBps);
+      return { ...h, ...p, enough: p.qty > 0n && p.qty <= h.held };
+    })
+    .sort((a, b) => Number(a.settings.rateBpsYear - b.settings.rateBpsYear));
+  return { options, recommended: options.find((o) => o.enough) ?? null };
+}
+
+export type Card = { limit: bigint; spent: bigint; periodStart: bigint; frozen: boolean };
+
+/** A card's spending this period at `now`: a period that ran out starts again at `now`. */
+export const cardPeriod = (card: Card, periodMs: bigint, now: bigint) =>
+  now >= card.periodStart + periodMs ? { spentBase: 0n, periodStart: now } : { spentBase: card.spent, periodStart: card.periodStart };
+
+/** `floor(collateral_qty * price * max_ltv_bps / (oracle_scale * BPS))` */
+export const maxDebt = (qty: bigint, price: bigint, s: MarketSettings) => (qty * price * s.maxLtvBps) / (s.oracleScale * BPS);
+
+/** Most a card can spend now: its limit left, the line's credit left, the LTV left and the pool's cash. */
+export function cardAvailable(
+  card: Card, periodMs: bigint, now: bigint,
+  line: { debt: bigint; creditLimit: bigint; collateralQty: bigint },
+  price: bigint, s: MarketSettings, cash: bigint,
+): bigint {
+  if (card.frozen) return 0n;
+  const { spentBase } = cardPeriod(card, periodMs, now);
+  const left = [card.limit - spentBase, line.creditLimit - line.debt, maxDebt(line.collateralQty, price, s) - line.debt, cash].reduce(min);
+  return max(0n, left);
+}
