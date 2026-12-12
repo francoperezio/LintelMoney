@@ -17,7 +17,7 @@ export type Suggestion =
   | { id: string; label: string; kind: "connect" }
   | { id: string; label: string; kind: "link"; href: string }
   | { id: string; label: string; kind: "notice" }
-  | { id: string; label: string; kind: "card"; ref: CardRef; disabled?: string };
+  | { id: string; label: string; kind: "card"; ref: CardRef; disabled?: string; note?: string; primary?: boolean };
 
 export type SessionState = {
   view: View;
@@ -35,13 +35,18 @@ export type SessionState = {
   hasCollateral: boolean;
   /** The wallet holds the market's share token. */
   hasShares: boolean;
-  /** The lines the wallet owns. */
-  lines: { id: string; state: LineState; debt: boolean }[];
+  /** The collateral's ticker and how much of it the wallet holds, as shown. */
+  ticker: string;
+  free: string;
+  /** The line the wallet owns, its numbers as shown. `takeOut`: collateral it can take and keep the limit. */
+  line: { id: string; state: LineState; debt: boolean; owed: string; limit: string; cards: number; takeOut: string } | null;
   /** The cards the wallet holds, on any line. */
   cards: { id: string; ix: number; frozen: boolean; available: boolean }[];
 };
 
 export const LACE_URL = "https://www.lace.io";
+/** `max_cards` of math.ak; the library checks it again when it builds. */
+export const MAX_CARDS = 8;
 
 const card = (label: string, kind: CardKind, id?: string, key: string = kind): Suggestion => ({ id: id ? `${key}:${id}` : key, label, kind: "card", ref: id ? { card: kind, id } : { card: kind } });
 const tag = (id: string) => `${id.slice(0, 6)}…`;
@@ -53,23 +58,22 @@ function tasks(state: SessionState): Suggestion[] {
   const noPool = "The operator has not created the market yet";
   switch (state.view) {
     case "family": {
-      // One button per line the wallet owns; with none, one disabled button that says so.
-      const each = (label: string, kind: CardKind, ok: (l: SessionState["lines"][number]) => boolean = () => true, why = "") => {
-        const ls = state.lines.filter(ok);
-        const reason = state.lines.length ? why : "You have no open line";
-        return ls.length ? ls.map((l) => card(`${label} ${tag(l.id)}`, kind, l.id)) : [off(label.replace(/ line$/, " a line"), kind, reason)];
-      };
-      return [
-        card("Get verified and receive tXAU", "verify"),
+      const l = state.line, x = state.ticker;
+      if (!l) return [
+        card(`Get verified and receive ${x}`, "verify"),
         when(state.pool, "Plan a line: what to lock", "plan", noPool),
         !state.pool ? off("Open a line with cards", "open", noPool)
           : when(state.holder && state.hasCollateral, "Open a line with cards", "open", "Get verified first"),
-        ...each("See line", "line"),
-        ...each("Manage the cards of line", "cards"),
-        ...each("Repay line", "repay", (l) => l.debt, "Nothing to repay"),
-        ...each("Add or take collateral on line", "collateral"),
-        ...each("Close line", "close", (l) => !l.debt, "Repay the whole debt first"),
-        card("Show what my wallet holds", "assets"),
+      ];
+      const task = (key: string, label: string, kind: CardKind, note: string, reason: string | false, fill?: Record<string, string>): Extract<Suggestion, { kind: "card" }> =>
+        ({ id: key, label, kind: "card", ref: { card: kind, id: l.id, ...(fill && { fill }) }, ...(reason ? { disabled: reason } : { note }) });
+      return [
+        { ...task("repay", "Repay", "repay", `${l.owed} owed`, !l.debt && "Nothing owed"), primary: l.debt },
+        task("cards", "Give a card", "cards", `${l.cards} of ${MAX_CARDS} used`, l.cards >= MAX_CARDS && `${MAX_CARDS} cards at most`, { give: "1" }),
+        task("collateral", `Lock more ${x}`, "collateral", `${state.free} free in your wallet`, !state.hasCollateral && `No ${x} in your wallet`),
+        task("take", `Take out ${x}`, "collateral", `up to ${l.takeOut} and keep the limit`, l.takeOut === "0" && "All of it backs the limit", { take: l.takeOut }),
+        task("limit", "Change the limit", "cards", `now ${l.limit}`, false),
+        task("close", "Close the line", "close", `your ${x} comes back`, l.debt && "Repay everything first"),
       ];
     }
     case "card": {

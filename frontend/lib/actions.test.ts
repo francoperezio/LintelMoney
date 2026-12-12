@@ -4,7 +4,7 @@ import { suggestions, type SessionState } from "./actions";
 import { formatUnits, parseUnits, toHoldings } from "./assets";
 
 const POLICY = "ab".repeat(28);
-const base: SessionState = { view: "family", installed: true, connected: true, networkId: 0, market: true, pool: true, holder: false, hasStable: false, hasCollateral: false, hasShares: false, lines: [], cards: [] };
+const base: SessionState = { view: "family", installed: true, connected: true, networkId: 0, market: true, pool: true, holder: false, hasStable: false, hasCollateral: false, hasShares: false, ticker: "tXAU", free: "0", line: null, cards: [] };
 const ada = { unit: "lovelace", quantity: "1250500000" };
 const token = { unit: POLICY + "74584155", quantity: "100000" };
 const ids = (state: SessionState) => suggestions(state).map((s) => s.id);
@@ -20,27 +20,32 @@ describe("suggestions", () => {
     expect(ids({ ...base, networkId: 1, hasStable: true })).toEqual(["network"]);
   });
   it("puts connect first and still lists every task with no wallet", () => {
-    expect(ids({ ...base, connected: false })).toEqual(["connect", "verify", "plan", "open", "line", "cards", "repay", "collateral", "close", "assets"]);
+    expect(ids({ ...base, connected: false })).toEqual(["connect", "verify", "plan", "open"]);
   });
   it("family: every task, the ones it cannot do yet disabled with a reason", () => {
-    expect(enabled(base)).toEqual(["verify", "plan", "assets"]);
+    expect(enabled(base)).toEqual(["verify", "plan"]);
     expect(reason(base, "open")).toBe("Get verified first");
-    expect(reason(base, "repay")).toBe("You have no open line");
     expect(reason({ ...base, pool: false, holder: true, hasCollateral: true }, "open")).toMatch(/not created/);
     expect(reason({ ...base, pool: false }, "plan")).toMatch(/not created/);
     expect(ids(base)).not.toContain("faucet");
   });
   it("family with tXAU and enabled: open a line", () => {
-    expect(enabled({ ...base, hasCollateral: true, holder: true })).toEqual(["verify", "plan", "open", "assets"]);
+    expect(enabled({ ...base, hasCollateral: true, holder: true })).toEqual(["verify", "plan", "open"]);
   });
-  it("family with lines: each task per line; repay only with debt, close only without", () => {
-    const state = { ...base, lines: [{ id: "a7a7a7a7", state: "healthy" as const, debt: true }, { id: "b3b3b3b3", state: "liquidatable" as const, debt: false }] };
-    expect(enabled(state)).toEqual([
-      "verify", "plan", "line:a7a7a7a7", "line:b3b3b3b3", "cards:a7a7a7a7", "cards:b3b3b3b3", "repay:a7a7a7a7",
-      "collateral:a7a7a7a7", "collateral:b3b3b3b3", "close:b3b3b3b3", "assets",
-    ]);
-    expect(reason({ ...base, lines: [{ id: "b3b3b3b3", state: "healthy", debt: false }] }, "repay")).toBe("Nothing to repay");
-    expect(reason({ ...base, lines: [{ id: "b3b3b3b3", state: "healthy", debt: true }] }, "close")).toBe("Repay the whole debt first");
+  it("family with a line: the line's tasks, each with its note or why it is off", () => {
+    const line = { id: "a7a7a7a7", state: "healthy" as const, debt: true, owed: "225.74", limit: "1,000", cards: 3, takeOut: "0.28" };
+    const state = { ...base, hasCollateral: true, free: "11", line };
+    expect(ids(state)).toEqual(["repay", "cards", "collateral", "take", "limit", "close"]);
+    expect(enabled(state)).toEqual(["repay", "cards", "collateral", "take", "limit"]);
+    expect(suggestions(state)[0]).toMatchObject({ label: "Repay", note: "225.74 owed", primary: true, ref: { card: "repay", id: "a7a7a7a7" } });
+    expect(suggestions(state)[3]).toMatchObject({ note: "up to 0.28 and keep the limit", ref: { card: "collateral", fill: { take: "0.28" } } });
+    expect(reason(state, "close")).toBe("Repay everything first");
+    const paid = { ...base, line: { ...line, debt: false, cards: 8, takeOut: "0" } };
+    expect(enabled(paid)).toEqual(["limit", "close"]);
+    expect(reason(paid, "repay")).toBe("Nothing owed");
+    expect(reason(paid, "cards")).toBe("8 cards at most");
+    expect(reason(paid, "collateral")).toBe("No tXAU in your wallet");
+    expect(suggestions(paid)[0]).toMatchObject({ primary: false });
   });
   it("card: one pay task per card held; frozen or empty cards stay visible with the reason", () => {
     const card = { ...base, view: "card" as const };

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { suggestions, type CardRef, type Suggestion, type View } from "../../lib/actions";
+import { MAX_CARDS, suggestions, type CardRef, type Suggestion, type View } from "../../lib/actions";
 import { formatUnits, parseUnits, short } from "../../lib/assets";
 import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketSettings, type MarketSnapshot, type Token } from "../../lib/market";
-import { planOptions, sharesFor, splitLiquidation, sale, stopPrice, withdrawalFor } from "../../lib/quote";
+import { maxWithdrawCollateral, planOptions, sharesFor, splitLiquidation, sale, stopPrice, withdrawalFor } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
 import { Icon } from "./icons";
 import { amount, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from "./shell";
@@ -64,8 +64,6 @@ function LineChart({ line, s }: { line: Line; s: MarketSnapshot }) {
   return <Bar token={s.tokens.stable} total={larger(line.value, line.debt)} mark={{ name: "Cards stop past", value: debtLimit(s, line.collateralQty) }} parts={[{ name: "Debt", value: line.debt, tone: line.state === "healthy" ? "accent" : "bad" }]} />;
 }
 
-/** `max_cards` of math.ak; the library checks it again when it builds. */
-const MAX_CARDS = 8;
 const KEY = /^[0-9a-f]{56}$/;
 const ADDRESS = /^addr_test1[0-9a-z]+$/;
 /** A family member as an address (or a key hash); the card is bound to its payment key. */
@@ -101,6 +99,73 @@ function PriceStat({ s }: { s: MarketSnapshot }) {
 
 // What each actor sees above the chat.
 
+/** Collateral the line can take out and still lend its whole credit limit at today's price. */
+const takeOut = (s: MarketSnapshot, line: Line) => (s.price ? maxWithdrawCollateral(line.creditLimit, line.collateralQty, s.price.price, s.settings.current) : 0n);
+/** The first line the wallet owns: the family screen is about one line. */
+const myLine = (s: MarketSnapshot) => s.lines.find((line) => line.ownerKey === s.wallet?.keyHash);
+
+/** A token and what it does for you, one row of the money and assets cards. */
+const TokenRow = ({ name, qty, role, tone }: { name: string; qty: ReactNode; role: string; tone?: string }) => (
+  <div className="item"><span><b>{name}</b> <span className="hint">{qty}</span></span><small className={tone}>{role}</small></div>
+);
+
+/** The line's owner: its health, the money (the line and the dollars in the wallet) apart from the assets. */
+function Family({ s }: { s: MarketSnapshot }) {
+  const wallet = useWallet();
+  const t = s.tokens, me = s.wallet, line = myLine(s);
+  const dash = (q: bigint | undefined) => (line && q !== undefined ? whole(q, t.stable) : "—");
+  const ada = wallet.holdings.find((h) => h.unit === "lovelace");
+  const known = new Set([t.stable.unit, t.collateral.unit, t.share.unit, "lovelace"]);
+  return (
+    <>
+      <header className="title"><h1>My family line</h1>{line && <Health state={line.state} />}</header>
+      {line && line.state !== "healthy" && <p className="alert" role="alert"><strong>{line.state === "liquidatable" ? "The collateral can be sold." : "The cards stopped."}</strong> {t.collateral.ticker} fell. Repay a part or add collateral{line.state === "liquidatable" ? " before someone buys it at a discount" : " and the cards work again"}.</p>}
+      {!me ? <p className="hint">Connect Lace to see your line, your money and your assets.</p> : (
+        <div className="duo">
+          <section className="card" aria-label="Money">
+            <h2>Money</h2>
+            <Stats>
+              <Stat label="Can spend" value={dash(line && lineAvailable(s, line))} />
+              <Stat label="Owed" value={dash(line?.debt)} />
+              <Stat label="Limit" value={dash(line?.creditLimit)} />
+            </Stats>
+            <div className="sub">
+              <TokenRow name={t.stable.ticker} qty={whole(me.stable, t.stable)} role="In your wallet, to repay" tone="ok" />
+              {ada && <TokenRow name="ADA" qty={ada.display} role="Pays the fees" />}
+            </div>
+          </section>
+          <section className="card" aria-label="Assets">
+            <h2>Assets</h2>
+            <TokenRow name={t.collateral.ticker} qty={`${line ? whole(line.collateralQty, t.collateral) : 0} locked · ${whole(me.collateral, t.collateral)} free`}
+              role={!me.roles.holder ? "Not enabled by the issuer yet" : s.price ? `${line ? "Backs the line" : "Can back a line"} · ${whole(perToken(s, s.price.price), t.stable)} each` : "No price yet"} tone="accent" />
+            {wallet.holdings.filter((h) => !known.has(h.unit)).map((h) => <TokenRow key={h.unit} name={h.name} qty={`${h.display} free`} role="No market yet" />)}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** One pill per card on the line; each opens that card. */
+function CardPills({ open }: { open: (ref: CardRef, said: string) => void }) {
+  const { market } = useApp();
+  const s = market.status === "live" ? market.snapshot : null;
+  const line = s && myLine(s);
+  if (!s || !line?.cards.length) return null;
+  const t = s.tokens.stable;
+  return (
+    <Rows title="Cards" items={line.cards} empty="" row={(c) => {
+      const ix = line.cards.indexOf(c);
+      return (
+        <button key={ix} className="row pill" onClick={() => open({ card: "cards", id: line.id, ix }, `Card ${ix + 1}`)}>
+          <span className="mono" title={c.holder.hash}>{short(c.holder.hash, 8, 4)}</span>
+          <span className="hint">{c.frozen ? "Frozen" : `${whole(c.available, t)} of ${whole(c.limit, t)} left`}</span>
+        </button>
+      );
+    }} />
+  );
+}
+
 function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) => void }) {
   const { market } = useApp();
   if (market.status === "none") {
@@ -122,22 +187,7 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
       <Health state={line.state} />
     </button>
   );
-  if (view === "family") {
-    const mine = me ? s.lines.filter((line) => line.ownerKey === me.keyHash) : [];
-    const risky = mine.find((line) => line.state !== "healthy");
-    return (
-      <>
-        {risky && <p className="alert" role="alert"><strong>{lineName(risky)}: {risky.state === "liquidatable" ? "the collateral can be sold." : "the cards stopped."}</strong> {t.collateral.ticker} fell. Repay a part or add collateral{risky.state === "liquidatable" ? " before someone buys it at a discount" : " and the cards work again"}.</p>}
-        <Stats>
-          {me && <Stat label={t.collateral.ticker} value={whole(me.collateral, t.collateral)} caption={me.roles.holder ? `Backs a line up to ${amount(debtLimit(s, me.collateral), t.stable)}` : "Not enabled by the issuer yet"} />}
-          {me && <Stat label={t.stable.ticker} value={whole(me.stable, t.stable)} caption="In your wallet, to repay" />}
-          <Stat label="Interest" value={p ? percent(p.rateBpsYear) : "—"} caption="a year, only on what the cards spent" />
-          <PriceStat s={s} />
-        </Stats>
-        {me && <Rows title="Your lines" items={mine} empty="No line yet." row={openLine} />}
-      </>
-    );
-  }
+  if (view === "family") return <Family s={s} />;
   if (view === "card") {
     if (!me) return <p className="hint">Connect Lace to see your card.</p>;
     const held = cardsOf(s, me.keyHash);
@@ -262,13 +312,15 @@ function Plan({ s, open }: { s: MarketSnapshot; open: (ref: CardRef, said: strin
 type Row = { holder: string; limit: string; frozen: boolean; /** Index in the line's datum; unset for a new card. */ was?: number };
 
 /** The editable card list shared by opening a line and managing it. */
-function CardRows({ rows, setRows, t, line }: { rows: Row[]; setRows: (r: Row[]) => void; t: Token; line?: Line }) {
+function CardRows({ rows, setRows, t, line, only }: { rows: Row[]; setRows: (r: Row[]) => void; t: Token; line?: Line; /** Draw only this card of the line. */ only?: number }) {
   const edit = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <div className="sub">
       <h4>Cards</h4>
       <p className="hint">One per family member: paste the address they copy from their Lace (Settings, Copy my address). The limit renews every 30 days.</p>
+      {only !== undefined && !rows.some((r) => r.was === only) && <p className="hint">Removed: save to take it off the line.</p>}
       {rows.map((r, i) => {
+        if (only !== undefined && r.was !== only) return null;
         const now = r.was !== undefined ? line?.cards[r.was] : undefined;
         return (
           <div className="fields" key={i}>
@@ -280,7 +332,7 @@ function CardRows({ rows, setRows, t, line }: { rows: Row[]; setRows: (r: Row[])
           </div>
         );
       })}
-      <div className="actions"><button disabled={rows.length >= MAX_CARDS} onClick={() => setRows([...rows, { holder: "", limit: "", frozen: false }])}>Add a card</button>{rows.length >= MAX_CARDS && <span className="hint">{MAX_CARDS} cards at most</span>}</div>
+      {only === undefined && <div className="actions"><button disabled={rows.length >= MAX_CARDS} onClick={() => setRows([...rows, { holder: "", limit: "", frozen: false }])}>Add a card</button>{rows.length >= MAX_CARDS && <span className="hint">{MAX_CARDS} cards at most</span>}</div>}
     </div>
   );
 }
@@ -351,20 +403,21 @@ function LineStatus({ line, s }: { line: Line; s: MarketSnapshot }) {
   );
 }
 
-function ManageCards({ line, s }: { line: Line; s: MarketSnapshot }) {
+/** The line's total and its cards; `ix` draws one card only, `give` starts with a new one. */
+function ManageCards({ line, s, ix, give }: { line: Line; s: MarketSnapshot; ix?: number; give?: boolean }) {
   const t = s.tokens, me = s.wallet;
   const dec = t.stable.decimals;
   const [limit, setLimit] = useState(formatUnits(line.creditLimit, dec));
-  const [rows, setRows] = useState<Row[]>(line.cards.map((c, i) => ({ holder: c.holder.hash, limit: formatUnits(c.limit, dec), frozen: c.frozen, was: i })));
+  const [rows, setRows] = useState<Row[]>([...line.cards.map((c, i) => ({ holder: c.holder.hash, limit: formatUnits(c.limit, dec), frozen: c.frozen, was: i })), ...(give && line.cards.length < MAX_CARDS ? [{ holder: "", limit: "", frozen: false }] : [])]);
   const credit = units(limit, t.stable);
   const same = credit === line.creditLimit && rows.length === line.cards.length
     && rows.every((r, i) => r.was === i && units(r.limit, t.stable) === line.cards[i].limit && r.frozen === line.cards[i].frozen);
   const problem = me?.keyHash !== line.ownerKey ? "Only the line's owner changes its cards" : parseUnits(limit, dec) === null ? "Type the line's total" : rowsProblem(rows, t.stable) ?? (same ? "Change something first" : null);
   return (
     <section className="card">
-      <h3>Cards of {lineName(line)}</h3>
-      <div className="fields"><Field label={`Line total (${t.stable.ticker})`} value={limit} set={setLimit} /></div>
-      <CardRows rows={rows} setRows={setRows} t={t.stable} line={line} />
+      <h3>{ix === undefined ? <>Cards of {lineName(line)}</> : `Card ${ix + 1}`}</h3>
+      {ix === undefined && <div className="fields"><Field label={`Line total (${t.stable.ticker})`} value={limit} set={setLimit} /></div>}
+      <CardRows rows={rows} setRows={setRows} t={t.stable} line={line} only={ix} />
       <Sign label="Save the cards" problem={problem}
         summary={!problem && <>Saves {rows.length} card{rows.length === 1 ? "" : "s"} and a line total of {amount(credit, t.stable)}. A frozen card cannot pay until you unfreeze it.</>}
         build={async (st) => st.manageLine(line.out, {
@@ -396,9 +449,9 @@ function Repay({ line, s }: { line: Line; s: MarketSnapshot }) {
   );
 }
 
-function Collateral({ line, s }: { line: Line; s: MarketSnapshot }) {
+function Collateral({ line, s, fill }: { line: Line; s: MarketSnapshot; fill?: Record<string, string> }) {
   const t = s.tokens, me = s.wallet, m = s.settings.current;
-  const [form, set] = useForm({ add: "", take: "" });
+  const [form, set] = useForm({ add: "", take: "", ...fill });
   const add = units(form.add, t.collateral), take = units(form.take, t.collateral);
   const stop = (qty: bigint) => (line.debt ? <> The cards then stop at {amount(perToken(s, stopPrice(line.debt, qty, m)), t.stable)} per {t.collateral.ticker}.</> : null);
   const owner = me?.keyHash === line.ownerKey;
@@ -561,11 +614,11 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
     case "line":
       return line ? <LineStatus line={line} s={s} /> : gone;
     case "cards":
-      return line ? <ManageCards line={line} s={s} /> : gone;
+      return line ? <ManageCards line={line} s={s} ix={item.ix} give={Boolean(item.fill?.give)} /> : gone;
     case "repay":
       return line ? <Repay line={line} s={s} /> : gone;
     case "collateral":
-      return line ? <Collateral line={line} s={s} /> : gone;
+      return line ? <Collateral line={line} s={s} fill={item.fill} /> : gone;
     case "close":
       return line ? <Close line={line} s={s} /> : gone;
     case "pay":
@@ -765,11 +818,16 @@ export function Session({ view }: { view: View }) {
 
   const snapshot = market.status === "live" ? market.snapshot : null;
   const me = snapshot?.wallet ?? null;
-  const mine = snapshot && me ? snapshot.lines.filter((line) => line.ownerKey === me.keyHash) : [];
+  const line = snapshot && me ? myLine(snapshot) : undefined;
+  const tk = snapshot?.tokens;
   const list = suggestions({
     view, installed: wallet.installed, connected, networkId, market: snapshot !== null, pool: Boolean(snapshot?.pool),
     holder: Boolean(me?.roles.holder), hasStable: Boolean(me && me.stable > 0n), hasCollateral: Boolean(me && me.collateral > 0n), hasShares: Boolean(me && me.shares > 0n),
-    lines: mine.map(({ id, state, debt }) => ({ id, state, debt: debt > 0n })),
+    ticker: tk?.collateral.ticker ?? "", free: tk && me ? whole(me.collateral, tk.collateral) : "0",
+    line: line && snapshot && tk ? {
+      id: line.id, state: line.state, debt: line.debt > 0n, owed: whole(line.debt, tk.stable), limit: whole(line.creditLimit, tk.stable),
+      cards: line.cards.length, takeOut: formatUnits(takeOut(snapshot, line), tk.collateral.decimals),
+    } : null,
     cards: snapshot && me ? cardsOf(snapshot, me.keyHash).map(({ line, ix, card }) => ({ id: line.id, ix, frozen: card.frozen, available: card.available > 0n })) : [],
   });
 
@@ -792,7 +850,7 @@ export function Session({ view }: { view: View }) {
     <DoneContext.Provider value={onDone}>
     <div className={fresh ? "thread start" : "thread"}>
       <section className="panel" aria-label="At a glance"><Panel view={view} open={open} /></section>
-      {fresh && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
+      {fresh && view !== "family" && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
       {items.map((item) => (
         <div key={item.id} className={`msg ${item.role}`}>
           {item.kind === "text" && (item.role === "user" ? <p className="bubble">{item.text}</p> : <p>{item.text}</p>)}
@@ -805,10 +863,10 @@ export function Session({ view }: { view: View }) {
         <ul className="chips" aria-label="Actions">
           {list.map((suggestion) => {
             const reason = suggestion.kind === "card" ? suggestion.disabled : undefined;
-            const body = <><Icon name={suggestion.id} /><span className="task-text"><b>{suggestion.label}</b>{reason && <small>{reason}</small>}</span></>;
+            const body = <><Icon name={suggestion.id} /><span className="task-text"><b>{suggestion.label}</b>{(reason || (suggestion.kind === "card" && suggestion.note)) && <small>{reason || (suggestion.kind === "card" && suggestion.note)}</small>}</span></>;
             return (
               <li key={suggestion.id}>
-                {suggestion.kind !== "link" ? <button className={`chip task ${suggestion.kind === "card" ? "" : "wallet"}`} onClick={() => pick(suggestion)} disabled={Boolean(reason) || wallet.status === "connecting"} title={reason}>{body}</button>
+                {suggestion.kind !== "link" ? <button className={`chip task ${suggestion.kind === "card" && !suggestion.primary ? "" : "wallet"}`} onClick={() => pick(suggestion)} disabled={Boolean(reason) || wallet.status === "connecting"} title={reason}>{body}</button>
                   : suggestion.href.startsWith("http") ? <a className="chip task wallet" href={suggestion.href} target="_blank" rel="noreferrer">{body}</a>
                   : <Link className="chip task" href={suggestion.href}>{body}</Link>}
               </li>
@@ -817,6 +875,7 @@ export function Session({ view }: { view: View }) {
           {!fresh && <li><button className="chip quiet" onClick={() => setItems([])}>New session</button></li>}
         </ul>
       </div>
+      {view === "family" && <CardPills open={open} />}
       <div ref={end} />
     </div>
     </DoneContext.Provider>
