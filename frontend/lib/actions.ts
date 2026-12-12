@@ -59,9 +59,8 @@ const noPool = "The operator has not created the market yet";
 function lineTasks(state: SessionState): Suggestion[] {
   const l = state.line, x = state.ticker;
   if (!l) return [
-    when(state.pool, "Plan a line: what to lock", "plan", noPool),
-    !state.pool ? off("Open a line with allowances", "open", noPool)
-      : when(state.holder && state.hasCollateral, "Open a line with allowances", "open", `The issuer has to enable you and send you ${x} first`),
+    // ponytail: one task; the plan is step 1 and its button opens step 2, the "open" panel
+    when(state.pool, "Open a line", "plan", noPool),
   ];
   const task = (key: string, label: string, kind: CardKind, note: string, reason: string | false, fill?: Record<string, string>): Extract<Suggestion, { kind: "card" }> =>
     ({ id: key, label, kind: "card", ref: { card: kind, id: l.id, ...(fill && { fill }) }, ...(reason ? { disabled: reason } : { note }) });

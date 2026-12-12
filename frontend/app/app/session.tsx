@@ -253,7 +253,7 @@ function Plan({ s, open }: { s: MarketSnapshot; open: (ref: CardRef, said: strin
   const qty = whole(o.qty, t.collateral).replace(/,/g, "");
   return (
     <section className="card">
-      <h3>Plan a line</h3>
+      <h3>Open a line · 1. How much to spend</h3>
       <p>Say how much you want to spend in total. We work out how much {t.collateral.ticker} to lock so it is safe: half its value backs the line.</p>
       <div className="fields"><Field label={`Line (${t.stable.ticker})`} value={form.line} set={set("line")} /></div>
       {line > 0n && (
@@ -315,7 +315,7 @@ function OpenLine({ s, fill }: { s: MarketSnapshot; fill?: Record<string, string
   const problem = qty <= 0n ? "Type how much to lock" : me && qty > me.collateral ? `You hold ${amount(me.collateral, t.collateral)}` : limit <= 0n ? "Type the line's total" : rowsProblem(rows, t.stable);
   return (
     <section className="card">
-      <h3>Open a line</h3>
+      <h3>Open a line · 2. Lock and give allowances</h3>
       <p>Your {t.collateral.ticker} moves into the line&apos;s vault and stays yours. Nothing is owed until an allowance pays; then interest runs only on what was spent.</p>
       <div className="fields">
         <Field label={`Lock (${t.collateral.ticker})`} value={form.qty} set={set("qty")} />

@@ -25,15 +25,13 @@ describe("suggestions", () => {
   });
   it("user with no line and no allowance: every task, the ones it cannot do yet disabled with a reason", () => {
     expect(enabled(base)).toEqual(["plan"]);
-    expect(ids(base)).toEqual(["plan", "open", "pay"]);
+    expect(ids(base)).toEqual(["plan", "pay"]);
     expect(reason(base, "pay")).toMatch(/No allowance for this wallet yet: send your address/);
-    expect(reason(base, "open")).toMatch(/issuer has to enable you/);
-    expect(reason({ ...base, pool: false, holder: true, hasCollateral: true }, "open")).toMatch(/not created/);
     expect(reason({ ...base, pool: false }, "plan")).toMatch(/not created/);
     expect(ids(base)).not.toContain("faucet");
   });
-  it("user with tXAU and enabled: open a line", () => {
-    expect(enabled({ ...base, hasCollateral: true, holder: true })).toEqual(["plan", "open"]);
+  it("user with tXAU and enabled: one task opens a line, the plan first", () => {
+    expect(suggestions({ ...base, hasCollateral: true, holder: true })[0]).toMatchObject({ label: "Open a line", ref: { card: "plan" } });
   });
   it("user with a line: the line's tasks, each with its note or why it is off", () => {
     const line = { id: "a7a7a7a7", state: "healthy" as const, debt: true, owed: "225.74", limit: "1,000", cards: 3, takeOut: "0.28" };
@@ -55,11 +53,11 @@ describe("suggestions", () => {
   });
   it("user holding allowances: one pay task per allowance; frozen or empty ones stay visible with the reason", () => {
     const held = { ...base, cards: [{ id: "a7a7a7a7", ix: 0, frozen: false, available: true }, { id: "a7a7a7a7", ix: 2, frozen: true, available: false }, { id: "c1c1c1c1", ix: 1, frozen: false, available: false }] };
-    expect(ids(held)).toEqual(["plan", "open", "pay:a7a7a7a7:0", "pay:a7a7a7a7:2", "pay:c1c1c1c1:1"]);
+    expect(ids(held)).toEqual(["plan", "pay:a7a7a7a7:0", "pay:a7a7a7a7:2", "pay:c1c1c1c1:1"]);
     expect(enabled(held)).toEqual(["plan", "pay:a7a7a7a7:0"]);
     expect(reason(held, "pay:a7a7a7a7:2")).toBe("The owner froze this allowance");
     expect(reason(held, "pay:c1c1c1c1:1")).toBe("Nothing left to spend right now");
-    expect(suggestions(held)[2]).toMatchObject({ label: "Pay with allowance 1 of line a7a7a7…", ref: { card: "pay", id: "a7a7a7a7", ix: 0 } });
+    expect(suggestions(held)[1]).toMatchObject({ label: "Pay with allowance 1 of line a7a7a7…", ref: { card: "pay", id: "a7a7a7a7", ix: 0 } });
   });
   it("provider: faucet always, deposit with USDrf, withdraw with shares, the market once it exists", () => {
     expect(enabled({ ...base, view: "provider" })).toEqual(["faucet", "market"]);
