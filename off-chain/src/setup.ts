@@ -274,9 +274,9 @@ export async function createMarketParts(s: Stocky, cash: bigint, now = Date.now(
   ] as never;
 }
 
-/** Publishes the market script as a reference script, locked at the core's always-fail address. */
+/** Publishes the market script as a reference script (the builder fills the minimum ADA), locked at the core's always-fail address. */
 export function marketRefScriptParts(s: Stocky): PartsInput {
-  return [output({ label: "ref", address: s.w.addr(s.w.core.alwaysFailHash), value: { lovelace: 40_000_000n }, scriptRef: s.market.script })] as never;
+  return [output({ label: "ref", address: s.w.addr(s.w.core.alwaysFailHash), value: {}, scriptRef: s.market.script })] as never;
 }
 export async function proposeMarketParts(s: Stocky, next: MarketSettings, now = Date.now()): Promise<PartsInput> {
   const cur = await s.readMarket();

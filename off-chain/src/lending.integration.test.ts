@@ -5,7 +5,7 @@ import { MeshWallet, type YaciProvider } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import { type Deployment, hasBundledBlueprint, type OutRef, qtyOf, Stocky, walletKey } from "./lending.js";
-import { createProvider, makeWallet, resolveNetwork, waitTx } from "./node.js";
+import { createProvider, makeWallet, report, resolveNetwork, waitTx } from "./node.js";
 import * as setup from "./setup.js";
 
 const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
@@ -50,9 +50,11 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     const S = () => new Stocky({ deployment: dep, provider, network, wallet: opW });
     const I = () => new Stocky({ deployment: dep, provider, network, wallet: isW });
     const send = async (s: Stocky, label: string, built: Promise<Awaited<ReturnType<Stocky["build"]>>>) => {
-      const hash = await s.send(await built);
+      const b = await built;
+      const r = report(b);
+      const hash = await s.send(b);
       await waitTx(provider, hash, undefined, 120_000);
-      log(label, hash.slice(0, 12));
+      log(label, hash.slice(0, 12), r.rows.length ? `mem ${r.mem} steps ${r.steps} size ${r.size}` : "");
       return hash;
     };
     const parts = (s: Stocky, label: string, p: Promise<unknown> | unknown, canSelect?: (u: OutRef) => boolean) =>
@@ -106,6 +108,8 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     await send(S(), "spend-op", S().spend(await at(), 0, 35n * USD));
     await send(I(), "spend-issuer", I().spend(await at(), 1, 190n * USD));
     await expect(I().spend(await at(), 1, 20n * USD)).rejects.toThrow(/limit/);
+    // a wallet that is not the card's holder: refused off-chain (the validator's case is spend_signed_by_another_card_holder)
+    await expect(I().spend(await at(), 0, 1n * USD)).rejects.toThrow(/does not hold/);
     v = await S().marketView();
     expect(v.lines[0]!.debt).toBeGreaterThanOrEqual(225n * USD);
     expect(v.pool.cash).toBe(100_100n * USD - 225n * USD);
@@ -147,7 +151,8 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     expect((await S().collateralOf(opCred)).qty).toBe(200n * USD);
 
     // ---- a second line drawn to 60,000; the price drops to 1,300 and the issuer (an enabled holder) liquidates
-    await send(S(), "line-open-2", S().openLine({ collateralQty: 50n * USD, creditLimit: 60_000n * USD, cards: [{ holder: opCred, limit: 60_000n * USD }] }));
+    // credit limit above the draw: with an index above 1 the debt rounds up past the amount drawn
+    await send(S(), "line-open-2", S().openLine({ collateralQty: 50n * USD, creditLimit: 61_000n * USD, cards: [{ holder: opCred, limit: 60_000n * USD }] }));
     const second = (await S().lines())[0]!;
     await send(S(), "spend-2", S().spend(second.utxo.input, 0, 60_000n * USD));
     await expect(I().liquidate((await S().lines())[0]!.utxo.input)).rejects.toThrow(/threshold/);

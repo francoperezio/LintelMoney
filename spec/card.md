@@ -272,6 +272,20 @@ Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machine
 - **Card holders are pseudonymous.** The chain knows credentials. Who the members are is the owner's business.
 - Everything else in the threat model of `synthetic-markets` stands: oracle risk, shared bad debt absorbed first by the reserve, the operator trusted for risk settings.
 
+### Measured
+
+Yaci devnet, `off-chain/src/lending.integration.test.ts`, 2026-12-12. Whole transaction, every redeemer summed (market, PLB, CIP-113 core and the token's transfer logic where collateral moves); the market script is a reference input.
+
+| Transaction | Cards on the line | mem | steps | size (bytes) |
+|---|---|---|---|---|
+| Spend | 2 | 1,094,813 | 389,108,385 | 1,348 |
+| Spend | 1 | 1,042,480 | 372,155,010 | 1,318 |
+| OpenLine (with the CIP-113 transfer) | 2 | 1,143,871 | 427,840,783 | 6,075 |
+| Liquidate (with the CIP-113 transfer) | 1 | 1,563,735 | 566,973,028 | 6,017 |
+| WithdrawCollateral | 2 | 1,737,646 | 633,218,020 | 6,087 |
+
+Spend with `max_cards` cards is not measured yet.
+
 ## Part 3: what changes in the code
 
 Audit of branch `synthetic-markets` at `deb5e3f`, read 2026-12-12. The work happens on branch `family-card`, cut from it. `main` at `d30dea7` (per-lender pools, deployed on preprod) is not the base: its `market.ak`, `lending.ts` and frontend are replaced by the branch's.
