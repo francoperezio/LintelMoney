@@ -25,6 +25,7 @@ const PATHS: Record<string, string> = {
   close: "M18 6 6 18M6 6l12 12",
   repay: "M3 7h18v10H3zM3 11h18M7 15h3",
   take: "M5 12h14M12 5l-7 7 7 7",
+  transfer: "M5 12h14M12 5l7 7-7 7",
   deposit: "M12 3v18M17 7H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
   withdraw: "M12 21V9M7 14l5-5 5 5M5 3h14",
   market: "M4 6c0-1.1 3.6-2 8-2s8 .9 8 2-3.6 2-8 2-8-.9-8-2zM4 6v6c0 1.1 3.6 2 8 2s8-.9 8-2V6M4 12v6c0 1.1 3.6 2 8 2s8-.9 8-2v-6",

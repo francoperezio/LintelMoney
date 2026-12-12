@@ -43,6 +43,15 @@ token-mint owner qty: _install
     npx tsx src/cli.ts token-mint {{owner}} {{qty}}
 token-transfer credential qty: _install
     npx tsx src/cli.ts token-transfer {{credential}} {{qty}}
+# Assets of the issuer beyond tXAU: create one (ticker, decimals), list them, mint or transfer one (issuer signs).
+asset-create ticker decimals="6": _install
+    npx tsx src/cli.ts asset-create {{ticker}} {{decimals}}
+assets: _install
+    npx tsx src/cli.ts assets
+asset-mint ticker owner qty: _install
+    npx tsx src/cli.ts asset-mint {{ticker}} {{owner}} {{qty}}
+asset-transfer ticker credential qty: _install
+    npx tsx src/cli.ts asset-transfer {{ticker}} {{credential}} {{qty}}
 faucet-usdrf amount="1000000": _install
     npx tsx src/cli.ts faucet-usdrf {{amount}}
 send-ada address ada n="5": _install

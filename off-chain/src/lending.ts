@@ -137,12 +137,26 @@ export function derive(dep: Deployment) {
   };
   function issuerOf(rec: NonNullable<Deployment["issuer"]>) {
     const settings = settingsOf(rec.settings, n);
-    const issuance = withHash(applyScript(code("rwa_issuance.withdraw"), [rec.key, hex(dep.collateral.name)]));
-    const issuanceMint = withHash(applyScript(issuanceMintCompiledCode, [mConStr1([issuance.hash]), core.paramsPolicy]));
-    const policy = issuanceMint.hash;
-    const transfer = withHash(applyScript(code("rwa_transfer.withdraw"), [settings.policy, plb, policy]));
     const thirdParty = withHash(applyScript(code("rwa_third_party.withdraw"), []));
-    return { key: rec.key, settings, issuance, issuanceMint, transfer, thirdParty, policy, name: hex(dep.collateral.name), unit: policy + hex(dep.collateral.name) };
+    /** One CIP-113 asset of this issuer: `param` is `rwa_issuance`'s `asset`, the asset name on-chain is `hex(ticker)`. */
+    const assetOf = (param: string, ticker: string, decimals: number) => {
+      const issuance = withHash(applyScript(code("rwa_issuance.withdraw"), [rec.key, param]));
+      const issuanceMint = withHash(applyScript(issuanceMintCompiledCode, [mConStr1([issuance.hash]), core.paramsPolicy]));
+      const policy = issuanceMint.hash;
+      const transfer = withHash(applyScript(code("rwa_transfer.withdraw"), [settings.policy, plb, policy]));
+      const name = hex(ticker);
+      return { param, ticker, decimals, issuance, issuanceMint, transfer, policy, name, unit: policy + name };
+    };
+    // The deployment's collateral keeps its first parameter, the bare asset name.
+    const c = dep.collateral;
+    const collateral = { ...assetOf(hex(c.name), c.name, c.decimals), ticker: c.ticker ?? c.name };
+    return {
+      key: rec.key, settings, thirdParty, ...collateral, collateral,
+      /** An asset created later, from its catalog record (`assetParam`). Throws on a record that is not one. */
+      asset: (param: string) => { const a = assetFromParam(param); return assetOf(param, a.ticker, a.decimals); },
+      /** Where the asset records sit: the core's always-fail script, staked to the issuer settings, so nothing ever spends them. */
+      catalog: scriptAddressOf(core.alwaysFailHash, n, { hash: settings.policy, isScript: true }),
+    };
   }
   function oracleOf(rec: NonNullable<Deployment["oracle"]>) {
     const s = withHash(applyScript(code("mock_oracle.mint"), [rec.key, outputRefToData(rec.seed)]));
@@ -169,6 +183,25 @@ export function derive(dep: Deployment) {
   return world;
 }
 export type World = ReturnType<typeof derive>;
+export type IssuedAsset = NonNullable<World["issuer"]>["collateral"];
+
+/**
+ * `rwa_issuance`'s `asset` for an asset created after the deployment: one byte of
+ * decimals, then the name. Both are bound into the policy, so a record cannot lie about them.
+ */
+export function assetParam(ticker: string, decimals: number): string {
+  const name = hex(ticker);
+  if (!/^[\x21-\x7e]{1,31}$/.test(ticker)) throw new Error("A ticker is 1 to 31 printable characters, no spaces");
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("Decimals go from 0 to 18");
+  return decimals.toString(16).padStart(2, "0") + name;
+}
+export function assetFromParam(param: string): { ticker: string; decimals: number } {
+  if (!/^([0-9a-f]{2})+$/.test(param) || param.length < 4) throw new Error("Not an asset record");
+  const ticker = new TextDecoder().decode(new Uint8Array(param.slice(2).match(/../g)!.map((b) => parseInt(b, 16))));
+  const decimals = parseInt(param.slice(0, 2), 16);
+  if (assetParam(ticker, decimals) !== param) throw new Error("Not an asset record");
+  return { ticker, decimals };
+}
 
 /** The hashes and addresses worth showing, for the deployment file. */
 export function summarize(w: World): Record<string, string> {
@@ -477,11 +510,42 @@ export class Stocky {
     if (!u) throw new Error(`${refKey(ref)} not found (already spent?)`);
     return u;
   }
-  /** Collateral `owner` holds at the PLB. */
-  async collateralOf(owner: Credential) {
+  /** What `owner` holds at the PLB of `unit` (default the collateral). */
+  async collateralOf(owner: Credential, unit = this.issuer.unit) {
     const us = await this.provider.fetchAddressUTxOs(this.w.plbAddress(owner));
-    const held = us.filter((u) => qtyOf(u, this.issuer.unit) > 0n);
-    return { utxos: held, qty: held.reduce((s, u) => s + qtyOf(u, this.issuer.unit), 0n) };
+    const held = us.filter((u) => qtyOf(u, unit) > 0n);
+    return { utxos: held, qty: held.reduce((s, u) => s + qtyOf(u, unit), 0n) };
+  }
+  /** Every unit `owner` holds at the PLB, with its quantity. */
+  async heldBy(owner: Credential): Promise<Record<string, bigint>> {
+    const held: Record<string, bigint> = {};
+    for (const u of await this.provider.fetchAddressUTxOs(this.w.plbAddress(owner))) for (const a of u.output.amount) if (a.unit !== "lovelace") held[a.unit] = (held[a.unit] ?? 0n) + BigInt(a.quantity);
+    return held;
+  }
+  /**
+   * Every asset of the issuer, the deployment's collateral first: each catalog record
+   * whose derived policy has a registry node. A record anyone else posts derives to a
+   * policy that is not registered (only the issuer can register it), so it is skipped.
+   */
+  async assets(): Promise<IssuedAsset[]> {
+    const i = this.issuer;
+    const [nodes, records] = await Promise.all([this.registryNodes(), this.provider.fetchAddressUTxOs(i.catalog).catch(() => [] as UTxO[])]);
+    const registered = new Set(nodes.map((n) => n.key));
+    const found = new Map<string, IssuedAsset>([[i.policy, i.collateral]]);
+    for (const u of records) {
+      const param = datumOf(u)?.bytes;
+      if (typeof param !== "string") continue;
+      try { const a = i.asset(param); if (registered.has(a.policy) && !found.has(a.policy)) found.set(a.policy, a); } catch { /* not a record */ }
+    }
+    return [...found.values()];
+  }
+  /** Total minted of `a`, or null when the provider cannot say. */
+  async supplyOf(a: IssuedAsset): Promise<bigint | null> {
+    try {
+      const { assets } = await this.provider.fetchCollectionAssets(a.policy);
+      const row = assets.find((x) => x.unit === a.unit);
+      return row ? BigInt(row.quantity) : assets.length ? 0n : null;
+    } catch { return null; }
   }
   /** Registry nodes, for proofs: the node of a policy, or the node whose range covers it. */
   async registryNodes() {
@@ -530,10 +594,10 @@ export class Stocky {
   }
 
   /** The withdrawals, PLB spends and proofs every collateral move needs. */
-  private async cip113Parts(plbInputs: UTxO[], marketRedeemer: Redeemer | null, extraPolicies: string[] = []) {
+  private async cip113Parts(plbInputs: UTxO[], marketRedeemer: Redeemer | null, asset: IssuedAsset = this.issuer.collateral) {
     const c = this.w.core, iss = this.issuer;
     const [{ params }, nodes, issuerSettings] = await Promise.all([this.coreRefs(), this.registryNodes(), this.utxoWith(iss.settings.address, iss.settings.unit)]);
-    const policies = new Set<string>(extraPolicies);
+    const policies = new Set<string>();
     for (const u of plbInputs) for (const a of u.output.amount) if (a.unit !== "lovelace") policies.add(a.unit.slice(0, 56));
     const proofs = [...policies].sort().map((policy) => {
       const own = nodes.find((n) => n.key === policy);
@@ -542,7 +606,7 @@ export class Stocky {
       if (!cover) throw new Error(`No registry node covers ${policy}`);
       return { node: cover.utxo, exists: false };
     });
-    const creds = [c.programmableLogicGlobalHash, c.transferHash, iss.transfer.hash, ...(marketRedeemer ? [this.market.hash] : [])];
+    const creds = [c.programmableLogicGlobalHash, c.transferHash, asset.transfer.hash, ...(marketRedeemer ? [this.market.hash] : [])];
     const wdrlIdx = withdrawalIndexOf(creds.map((hash) => ({ hash, isScript: true })), { hash: c.programmableLogicGlobalHash, isScript: true });
     const refNodes = [...new Map(proofs.map((p) => [refKey(refOf(p.node)), p.node])).values()];
     return [
@@ -552,7 +616,7 @@ export class Stocky {
       })),
       w0(c.programmableLogicGlobal, transferAct()),
       w0(c.transfer, (tx: Ctx) => mConStr0([proofs.map((p) => (p.exists ? mConStr0 : mConStr1)([tx.referenceInput(p.node)]))])),
-      w0(iss.transfer, unitData),
+      w0(asset.transfer, unitData),
       ...(marketRedeemer ? [w0(this.marketScript(), marketRedeemer)] : []),
       referenceInput({ utxo: params }), referenceInput({ utxo: issuerSettings }),
       ...refNodes.map((u) => referenceInput({ utxo: u })),
@@ -617,16 +681,15 @@ export class Stocky {
     return d.owner.hash;
   }
   /** The wallet's collateral UTxOs that cover `qty`, largest first, and the change. */
-  private async pickCollateral(keyHash: string, qty: bigint) {
-    const held = await this.collateralOf(key(keyHash));
-    const unit = this.issuer.unit;
+  private async pickCollateral(keyHash: string, qty: bigint, unit = this.issuer.unit) {
+    const held = await this.collateralOf(key(keyHash), unit);
     const picked: UTxO[] = [];
     let got = 0n;
     for (const u of [...held.utxos].sort((a, b) => Number(qtyOf(b, unit) - qtyOf(a, unit)))) {
       if (got >= qty) break;
       picked.push(u); got += qtyOf(u, unit);
     }
-    if (got < qty) throw new Error(`The wallet holds ${held.qty} of the collateral at the PLB, ${qty} needed`);
+    if (got < qty) throw new Error(`The wallet holds ${held.qty} of ${unit === this.issuer.unit ? "the collateral" : "that asset"} at the PLB, ${qty} needed`);
     const change = got - qty;
     return { picked, change: change > 0n ? [output({ address: this.w.plbAddress(key(keyHash)), value: { lovelace: PAYOUT_LOVELACE, [unit]: change } })] : [] };
   }
@@ -871,14 +934,15 @@ export class Stocky {
 
   // ------------------------------------------------------------- tokens
 
-  /** Moves the wallet's collateral to another owner's PLB address. Fails on-chain unless `to` is an enabled holder. */
-  async transferCollateral(to: Credential, qty: bigint): Promise<BuiltTx> {
+  /** Moves the wallet's `asset` (default the collateral) to another owner's PLB address. Fails on-chain unless `to` is an enabled holder. */
+  async transferCollateral(to: Credential, qty: bigint, asset: IssuedAsset = this.issuer.collateral): Promise<BuiltTx> {
+    if (qty <= 0n) throw new Error("Transfer more than zero");
     const p = await this.payer();
-    const { picked, change } = await this.pickCollateral(p.keyHash, qty);
+    const { picked, change } = await this.pickCollateral(p.keyHash, qty, asset.unit);
     return this.build("transfer", [
       guard.pubKey({ keyHash: p.keyHash }),
-      ...(await this.cip113Parts(picked, null)),
-      output({ address: this.w.plbAddress(to), value: { lovelace: PAYOUT_LOVELACE, [this.issuer.unit]: qty } }),
+      ...(await this.cip113Parts(picked, null, asset)),
+      output({ address: this.w.plbAddress(to), value: { lovelace: PAYOUT_LOVELACE, [asset.unit]: qty } }),
       ...change,
     ]);
   }

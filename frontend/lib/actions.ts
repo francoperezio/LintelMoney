@@ -9,7 +9,7 @@ export type View = "user" | "provider" | "issuer" | "admin";
 export type CardKind =
   | "assets" | "faucet" | "market" | "deposit" | "withdraw"
   | "plan" | "open" | "line" | "cards" | "repay" | "collateral" | "close" | "pay"
-  | "holders" | "mint" | "create" | "settings" | "price" | "risk" | "reserve" | "lines" | "activity";
+  | "holders" | "asset" | "mint" | "transfer" | "create" | "settings" | "price" | "risk" | "reserve" | "lines" | "activity";
 /** A card a task opens; `id` names the line, `ix` a card on it, `fill` prefills its form. */
 export type CardRef = { card: CardKind; id?: string; ix?: number; fill?: Record<string, string> };
 
@@ -31,6 +31,10 @@ export type SessionState = {
   pool: boolean;
   /** The issuer enabled the wallet as holder. */
   holder: boolean;
+  /** The wallet's payment key is the issuer's. */
+  issuer: boolean;
+  /** Every asset of the issuer, by unit and ticker. */
+  assets: { unit: string; ticker: string }[];
   hasStable: boolean;
   hasCollateral: boolean;
   /** The wallet holds the market's share token. */
@@ -54,6 +58,7 @@ const off = (label: string, kind: CardKind, reason: string, key: string = kind):
 const when = (ok: boolean, label: string, kind: CardKind, reason: string) => (ok ? card(label, kind) : off(label, kind, reason));
 
 const noPool = "The operator has not created the market yet";
+export const NOT_ISSUER = "Connect the issuer wallet";
 
 /** The line the wallet owns: open one, or run it. */
 function lineTasks(state: SessionState): Suggestion[] {
@@ -95,8 +100,15 @@ function tasks(state: SessionState): Suggestion[] {
         when(state.hasShares, "Withdraw my USDrf", "withdraw", "You hold no shares of the market"),
         when(state.pool, "Show the market: share value and APY", "market", noPool),
       ];
-    case "issuer":
-      return [card("Enable a holder (KYC)", "holders"), card("Mint tXAU to a holder", "mint")];
+    case "issuer": {
+      // Every task stays visible; only the issuer's key may run them.
+      const all = [
+        card("Create an asset", "asset"),
+        card("Enable a holder (KYC)", "holders"),
+        ...state.assets.flatMap((a) => [card(`Mint ${a.ticker}`, "mint", a.unit), card(`Transfer ${a.ticker}`, "transfer", a.unit)]),
+      ];
+      return state.issuer ? all : all.map((s) => ({ ...s, disabled: NOT_ISSUER }) as Suggestion);
+    }
     case "admin":
       return [
         when(!state.pool, "Create the market", "create", "The market is already created"),

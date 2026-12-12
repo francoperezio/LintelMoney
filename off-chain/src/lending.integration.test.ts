@@ -4,7 +4,7 @@
 import { MeshWallet, type YaciProvider } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { type Deployment, hasBundledBlueprint, type OutRef, qtyOf, Stocky, walletKey } from "./lending.js";
+import { assetParam, type Deployment, hasBundledBlueprint, type OutRef, qtyOf, Stocky, walletKey } from "./lending.js";
 import { createProvider, makeWallet, report, resolveNetwork, waitTx } from "./node.js";
 import * as setup from "./setup.js";
 
@@ -75,6 +75,22 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     await parts(I(), "token-stakes", setup.registerRwaParts(I()));
     await parts(I(), "token-register", setup.insertNodeParts(I()));
     await parts(I(), "token-mint", setup.mintCollateralParts(I(), { kind: "key", hash: op.keyHash }, 200n * USD));
+
+    // ---- a second asset of the issuer from chain alone: create it, enable a new holder, mint, transfer, list
+    const ag = I().issuer.asset(assetParam("tAG", 2));
+    await parts(I(), "asset-stakes", setup.registerRwaParts(I(), [I().issuer.thirdParty.hash], ag));
+    await parts(I(), "asset-register", setup.insertNodeParts(I(), ag));
+    const fresh = { kind: "key" as const, hash: "ad".repeat(28) };
+    await parts(I(), "issuer-allow-new", setup.proposeKycParts(I(), { holders: [...(await I().readIssuer()).current.holders, fresh] }));
+    while (Date.now() < (await I().readIssuer()).nextApply! + 5000) await sleep(5000);
+    await parts(I(), "issuer-apply-new", setup.applyKycParts(I()));
+    await parts(I(), "asset-mint", setup.mintCollateralParts(I(), { kind: "key", hash: is.keyHash }, 500n, ag));
+    await send(I(), "asset-transfer", I().transferCollateral(fresh, 120n, ag));
+    const listed = await S().assets();
+    expect(listed.map((x) => [x.ticker, x.decimals])).toEqual([["tXAU", 6], ["tAG", 2]]);
+    expect(await S().heldBy(fresh)).toEqual({ [ag.unit]: 120n });
+    expect((await I().collateralOf({ kind: "key", hash: is.keyHash }, ag.unit)).qty).toBe(380n);
+    log("tAG supply as the indexer reports it", await S().supplyOf(listed[1]!));
 
     // ---- oracle at 2,000 USD, market with the demo settings, the pool seeded with 100 USDrf
     await parts(S(), "oracle-launch", setup.launchOracleParts(S(), setup.priceFrom(2000, 1_000_000n)), besides(settingsSeed!, poolSeed!));

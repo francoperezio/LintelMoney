@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MAX_CARDS, suggestions, type CardRef, type View } from "../../lib/actions";
 import { formatUnits, marketHoldings, parseUnits, short } from "../../lib/assets";
-import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketSettings, type MarketSnapshot, type Token } from "../../lib/market";
+import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketSettings, type MarketSnapshot, type Stocky, type Token } from "../../lib/market";
 import { maxWithdrawCollateral, planOptions, sharesFor, splitLiquidation, sale, stopPrice, withdrawalFor } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
 import { Icon } from "./icons";
@@ -17,7 +17,7 @@ import { amount, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from
 const SCREEN: Record<View, { ask: string; lead: string }> = {
   user: { ask: "How much do you want to spend?", lead: "Lock part of your savings and get a dollar line. Split it into allowances with a monthly limit each." },
   provider: { ask: "What do you want to do with your dollars?", lead: "Deposit USDrf into the market's pool, earn the interest the lines pay, withdraw any time there is cash." },
-  issuer: { ask: "What do you want to review as the issuer?", lead: "Who may hold tXAU, and who receives it." },
+  issuer: { ask: "What do you want to do as the issuer?", lead: "Create an asset, mint it, send it, and choose who may hold it. One holder list covers every asset." },
   admin: { ask: "What do you want to run in the market?", lead: "The rate and risk settings, the price feed, liquidations and the protocol's fee." },
 };
 
@@ -208,11 +208,35 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
     );
   }
   if (view === "issuer") {
+    const pending = s.holders.pending;
     return (
-      <Stats>
-        <Stat label="Holders" value={s.holders.current.length} caption="credentials enabled" />
-        <Stat label="Pending change" value={s.holders.pending ? `${s.holders.pending.holders.length} holders` : "None"} caption={s.holders.pending && `Can be applied from ${time(s.holders.pending.applyAfter)}`} />
-      </Stats>
+      <>
+        <header className="title"><h1>Assets</h1></header>
+        {!me?.roles.issuer && <p className="hint">Read only: connect the issuer wallet to create, mint or transfer.</p>}
+        <section className="card" aria-label="Assets of the issuer">
+          <h2>Assets of the issuer</h2>
+          <div className="scroll">
+            <table>
+              <thead><tr><th>Asset</th><th>Policy</th><th className="num">Decimals</th><th className="num">Supply</th><th className="num">You hold</th></tr></thead>
+              <tbody>{s.assets.map(({ asset, supply, held }) => (
+                <tr key={asset.unit}>
+                  <td>{asset.ticker} {asset.unit === t.collateral.unit && <span className="tag">Market collateral</span>}</td>
+                  <td className="mono" title={asset.policy}>{short(asset.policy, 8, 6)}</td>
+                  <td className="num">{asset.decimals}</td>
+                  <td className="num">{supply === null ? "—" : whole(supply, asset)}</td>
+                  <td className="num">{me ? whole(held, asset) : "—"}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
+        <section className="card" aria-label="Holders">
+          <h2>Holders (KYC)</h2>
+          <p className="hint">One list for every asset above: only these credentials may hold them.</p>
+          <ul className="list">{s.holders.current.map((holder) => <li key={holder} className="mono" title={holder}>{short(holder, 16, 8)}</li>)}</ul>
+          {pending && <p className="hint">Pending: {pending.holders.length} holders, can be applied from {time(pending.applyAfter)}.</p>}
+        </section>
+      </>
     );
   }
   const risky = s.lines.filter((line) => line.state === "liquidatable");
@@ -484,7 +508,7 @@ function Pay({ line, ix, s }: { line: Line; ix: number; s: MarketSnapshot }) {
 function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string) => void }) {
   const wallet = useWallet();
   const { market } = useApp();
-  const [form, set] = useForm({ faucet: "100,000", deposit: "10,000", shares: "", holder: "", mintTo: "", mintQty: "100", seed: "100", usd: "", ...Object.fromEntries(SETTINGS.map(([, key]) => [key, ""])) });
+  const [form, set] = useForm({ faucet: "100,000", deposit: "10,000", shares: "", holder: "", mintTo: "", mintQty: "100", ticker: "", decimals: "6", sendTo: "", sendQty: "", seed: "100", usd: "", ...Object.fromEntries(SETTINGS.map(([, key]) => [key, ""])) });
   const [quote, setQuote] = useState<string | null>(null);
 
   if (market.status !== "live") return <p className="card note">{market.status === "error" ? market.reason : "No market is deployed on preprod, so there is nothing to show yet."}</p>;
@@ -592,7 +616,7 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
       return (
         <section className="card">
           <h3>Holders</h3>
-          <p className="hint">Credentials that may own {t.collateral.ticker}: wallets after KYC, and scripts such as the market.</p>
+          <p className="hint">Credentials that may hold the issuer&apos;s assets, every one of them: wallets after KYC, and scripts such as the market.</p>
           <ul className="list">{s.holders.current.map((holder) => <li key={holder} className="mono" title={holder}>{short(holder, 16, 8)}</li>)}</ul>
           <div className="fields"><Field label="Key hash to enable" mode="text" value={form.holder} set={set("holder")} /></div>
           <Sign need="issuer" label="Enable the holder" problem={!/^[0-9a-f]{56}$/.test(hash) ? "A key hash is 56 hex characters" : s.holders.current.includes(hash) ? "Already enabled" : null}
@@ -602,21 +626,56 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
         </section>
       );
     }
-    case "mint": {
-      const to = form.mintTo.trim();
-      const qty = units(form.mintQty, t.collateral);
-      const enabled = s.holders.current.includes(to);
+    case "asset": {
+      const ticker = form.ticker.trim(), dec = Number(form.decimals);
+      // The rule of assetParam, checked here so the library loads only to build.
+      const problem = !/^[\x21-\x7e]{1,31}$/.test(ticker) ? "A ticker is 1 to 31 letters, digits or signs, no spaces"
+        : !/^\d+$/.test(form.decimals.trim()) || dec > 18 ? "Decimals go from 0 to 18"
+        : s.assets.some((r) => r.asset.ticker === ticker) ? `You already issue ${ticker}` : null;
+      const asset = async (st: Stocky) => st.issuer.asset((await import("stocky-off-chain")).assetParam(ticker, dec));
       return (
         <section className="card">
-          <h3>Mint {t.collateral.ticker} to a holder</h3>
-          <p className="hint">Only a key the issuer already enabled can receive {t.collateral.ticker}. Enable it first with “Enable a holder (KYC)”.</p>
+          <h3>Create an asset</h3>
+          <p>A new CIP-113 token of this issuer. It follows the same holder list as {t.collateral.ticker}: only enabled holders can receive it. Its ticker and decimals are fixed for good.</p>
           <div className="fields">
-            <Field label="Key hash of the holder" mode="text" value={form.mintTo} set={set("mintTo")} />
-            <Field label={`Amount (${t.collateral.ticker})`} value={form.mintQty} set={set("mintQty")} />
+            <Field label="Ticker" mode="text" value={form.ticker} set={set("ticker")} />
+            <Field label="Decimals" mode="numeric" value={form.decimals} set={set("decimals")} />
           </div>
-          <Sign need="issuer" label={`Mint ${t.collateral.ticker}`} problem={!/^[0-9a-f]{56}$/.test(to) ? "A key hash is 56 hex characters" : !enabled ? "That key is not an enabled holder yet" : qty <= 0n ? "Type an amount" : null}
-            summary={enabled && qty > 0n && <>Mints {amount(qty, t.collateral)} to key <span className="mono">{short(to, 8, 4)}</span>.</>}
-            build={async (st, setup) => st.build("token-mint", await setup.mintCollateralParts(st, { kind: "key", hash: to }, qty))} />
+          <p className="hint">Two signatures, in order. It locks about 7.5 ADA: two 2 ADA script deposits, the registry entry and the record this screen reads.</p>
+          <div className="sub">
+            <h4>1. Register its scripts</h4>
+            <Sign need="issuer" label="Register the scripts" problem={problem} summary={!problem && <>Registers the issuance and transfer scripts of {ticker}. If they are already registered, go on to step 2.</>}
+              build={async (st, setup) => st.build("asset-stakes", setup.registerRwaParts(st, [st.issuer.thirdParty.hash], await asset(st)))} />
+          </div>
+          <div className="sub">
+            <h4>2. Register {ticker || "the asset"}</h4>
+            <Sign need="issuer" label="Register the asset" problem={problem} summary={!problem && <>Adds {ticker} to the CIP-113 registry with {dec} decimals. It then shows in the list above, ready to mint.</>}
+              build={async (st, setup) => st.build("asset-register", await setup.insertNodeParts(st, await asset(st)))} />
+          </div>
+        </section>
+      );
+    }
+    case "mint":
+    case "transfer": {
+      const row = s.assets.find((r) => r.asset.unit === item.id);
+      if (!row) return <p className="card note">That asset is not in the issuer&apos;s list.</p>;
+      const a = row.asset, mint = item.card === "mint";
+      const to = (mint ? form.mintTo : form.sendTo).trim();
+      const qty = units(mint ? form.mintQty : form.sendQty, a);
+      const enabled = s.holders.current.includes(to);
+      const problem = !KEY.test(to) ? "A key hash is 56 hex characters" : !enabled ? "That key is not an enabled holder yet" : qty <= 0n ? "Type an amount"
+        : !mint && qty > row.held ? `You hold ${amount(row.held, a)}` : null;
+      return (
+        <section className="card">
+          <h3>{mint ? `Mint ${a.ticker} to a holder` : `Transfer ${a.ticker} to a holder`}</h3>
+          <p className="hint">Only a key the issuer already enabled can receive {a.ticker}. Enable it first with “Enable a holder (KYC)”.{mint ? "" : ` You hold ${amount(row.held, a)}.`}</p>
+          <div className="fields">
+            <Field label="Key hash of the holder" mode="text" value={to} set={set(mint ? "mintTo" : "sendTo")} />
+            <Field label={`Amount (${a.ticker})`} value={mint ? form.mintQty : form.sendQty} set={set(mint ? "mintQty" : "sendQty")} />
+          </div>
+          <Sign need="issuer" label={mint ? `Mint ${a.ticker}` : `Transfer ${a.ticker}`} problem={problem}
+            summary={!problem && <>{mint ? "Mints" : "Sends"} {amount(qty, a)} to key <span className="mono">{short(to, 8, 4)}</span>{mint ? "" : " from your wallet"}.</>}
+            build={async (st, setup) => (mint ? st.build("token-mint", await setup.mintCollateralParts(st, { kind: "key", hash: to }, qty, a)) : st.transferCollateral({ kind: "key", hash: to }, qty, a))} />
         </section>
       );
     }
@@ -779,7 +838,7 @@ export function Session({ view }: { view: View }) {
   const tk = snapshot?.tokens;
   const list = suggestions({
     view, installed: wallet.installed, connected, networkId, market: snapshot !== null, pool: Boolean(snapshot?.pool),
-    holder: Boolean(me?.roles.holder), hasStable: Boolean(me && me.stable > 0n), hasCollateral: Boolean(me && me.collateral > 0n), hasShares: Boolean(me && me.shares > 0n),
+    holder: Boolean(me?.roles.holder), issuer: Boolean(me?.roles.issuer), assets: snapshot?.assets.map(({ asset }) => ({ unit: asset.unit, ticker: asset.ticker })) ?? [], hasStable: Boolean(me && me.stable > 0n), hasCollateral: Boolean(me && me.collateral > 0n), hasShares: Boolean(me && me.shares > 0n),
     ticker: tk?.collateral.ticker ?? "", free: tk && me ? whole(me.collateral, tk.collateral) : "0",
     line: line && snapshot && tk ? {
       id: line.id, state: line.state, debt: line.debt > 0n, owed: whole(line.debt, tk.stable), limit: whole(line.creditLimit, tk.stable),

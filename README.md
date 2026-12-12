@@ -32,7 +32,7 @@ A user is a wallet: signing in is connecting Lace on preprod; there are no accou
 | `/` | | The landing |
 | `/app/user` | My line | Your line if you own one (plan it, open it, give allowances, repay, add or take out gold, close) and the allowances someone gave you (pay with each) |
 | `/app/provider` | Liquidity | Get test USDrf, deposit, withdraw, the market's share value and APY |
-| `/app/issuer` | Assets | Enable a holder (KYC), mint tXAU to a holder |
+| `/app/issuer` | Assets | Every asset of the issuer (policy, decimals, supply, what you hold) and its one holder list; create an asset, enable a holder (KYC), mint or transfer each asset. Tasks run only for the issuer's key; anyone else reads |
 | `/app/admin` | Manage market | Create the market, change the rate or risk, update the mock price, liquidate, sync and collect, every line, latest activity |
 | `/app/judges` | For judges | The story, the on-chain checks and the measured costs |
 
@@ -171,7 +171,7 @@ just -f off-chain/Justfile line-manage <line> freeze 1                # also: li
 just -f off-chain/Justfile line-close <line>
 ```
 
-The CLI signs with the operator's wallet, so it spends only from an allowance whose holder is `me`. A line is named by its `<txHash>#<index>` or a prefix of its id. The other commands set up the deployment (`core-deploy`, `issuer-launch`, `token-register`, `token-mint`, `issuer-allow`, `issuer-apply`, `oracle-launch`, `oracle-publish`, `market-deploy`, `market-create`, `market-propose`, `market-apply`) and run the rest of the protocol (`deposit`, `withdraw`, `collateral-add`, `collateral-take`, `liquidate`, `sync`, `collect`).
+The CLI signs with the operator's wallet, so it spends only from an allowance whose holder is `me`. A line is named by its `<txHash>#<index>` or a prefix of its id. The issuer's other assets have their own commands, signed with `ISSUER_MNEMONIC`: `asset-create <ticker> [decimals]`, `assets` (read from chain), `asset-mint <ticker> <owner> <qty>`, `asset-transfer <ticker> <credential> <qty>`. The other commands set up the deployment (`core-deploy`, `issuer-launch`, `token-register`, `token-mint`, `issuer-allow`, `issuer-apply`, `oracle-launch`, `oracle-publish`, `market-deploy`, `market-create`, `market-propose`, `market-apply`) and run the rest of the protocol (`deposit`, `withdraw`, `collateral-add`, `collateral-take`, `liquidate`, `sync`, `collect`).
 
 ## Devnet: Yaci DevKit
 

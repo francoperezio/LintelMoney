@@ -2,7 +2,7 @@
 // Issuer commands sign with ISSUER_MNEMONIC; every other with MNEMONIC (the operator).
 import { readFileSync } from "node:fs";
 
-import { type Credential, DAY_MS, type IssuerKyc, type LineCard, type MarketSettings, type OutRef, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
+import { assetParam, type Credential, DAY_MS, type IssuerKyc, type LineCard, type MarketSettings, type OutRef, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
 import { actors, type Actors, loadEnv, readDeployment, run, runParts, stockyFor, topupOnDevnet, writeDeployment } from "./node.js";
 import { registerWithdrawalScript } from "@contracts-library/meshjs";
 import * as setup from "./setup.js";
@@ -150,6 +150,43 @@ async function main() {
     case "token-transfer": {
       const s = op();
       await run(s, "token-transfer", s.transferCollateral(credArg(arg(0, "credential")), units(arg(1, "qty"))), need());
+      return;
+    }
+    case "asset-create": {
+      // A new CIP-113 asset of the issuer, on the same KYC holders: its scripts' stakes, then its registry node and catalog record.
+      const s = iss(), decimals = Number(args[1] ?? DEC);
+      const asset = s.issuer.asset(assetParam(arg(0, "ticker"), decimals));
+      try {
+        await runParts(s, `asset-stakes-${asset.ticker}`, setup.registerRwaParts(s, [s.issuer.thirdParty.hash], asset));
+      } catch (e) {
+        if (!setup.alreadyRegistered(e).length) throw e;
+        console.log("· stakes already registered");
+      }
+      await runParts(s, `asset-register-${asset.ticker}`, setup.insertNodeParts(s, asset));
+      return console.log(`${asset.ticker} (${decimals} decimals) policy ${asset.policy}`);
+    }
+    case "assets": {
+      // Every asset of the issuer, read from chain; holdings of the issuer wallet when ISSUER_MNEMONIC is set.
+      const s = op();
+      const held = a.issuer ? await s.heldBy({ kind: "key", hash: (await walletKey(a.issuer)).keyHash }) : {};
+      for (const x of await s.assets()) {
+        const supply = await s.supplyOf(x);
+        console.log(`${x.ticker} decimals ${x.decimals} policy ${x.policy} supply ${supply === null ? "?" : supply} issuer holds ${held[x.unit] ?? 0n}`);
+      }
+      const k = await s.readIssuer();
+      return console.log(`holders ${k.current.holders.map((h) => `${h.kind}:${h.hash}`).join(" ")}`);
+    }
+    case "asset-mint":
+    case "asset-transfer": {
+      // asset-mint <ticker> <owner> <qty> | asset-transfer <ticker> <credential> <qty>: the issuer signs. Owner "issuer" is the issuer's key.
+      const s = iss();
+      const ticker = arg(0, "ticker");
+      const asset = (await s.assets()).find((x) => x.ticker === ticker);
+      if (!asset) throw new Error(`The issuer has no asset ${ticker}: see assets`);
+      const to = args[1] === "issuer" ? { kind: "key" as const, hash: (await walletKey(a.issuer!)).keyHash } : credArg(arg(1, "credential"));
+      const qty = units(arg(2, "qty"), asset.decimals);
+      if (cmd === "asset-mint") await runParts(s, cmd, setup.mintCollateralParts(s, to, qty, asset));
+      else await run(s, cmd, s.transferCollateral(to, qty, asset));
       return;
     }
     case "send-ada": {

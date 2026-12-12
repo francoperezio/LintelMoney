@@ -40,11 +40,21 @@ Three withdraw-zero scripts, each with `publish` = ContractsLibrary `accept_regi
 
 | Script | Parameters | Rule |
 |---|---|---|
-| `rwa_issuance` | `issuer: VerificationKeyHash`, `asset: ByteArray` (one CIP-113 policy per asset for one issuer) | The issuer signed. Runs on registration, registry-node updates and every mint and burn |
+| `rwa_issuance` | `issuer: VerificationKeyHash`, `asset: ByteArray` (one CIP-113 policy per asset for one issuer; see *Assets of the issuer*) | The issuer signed. Runs on registration, registry-node updates and every mint and burn |
 | `rwa_transfer` | `issuer_settings: PolicyId`, `plb: ScriptHash`, `token_policy: PolicyId` | Reads `IssuerKyc` from a reference input. Every output at the PLB that holds `token_policy` has an inline stake credential in `holders` |
 | `rwa_third_party` | none | Always fails. Nobody can seize or freeze the token |
 
 The issuer settings' `current` is `IssuerKyc { holders: List<Credential> }`. The market script must be in `holders`: every vault is owned by it. Senders are not checked: a holder the issuer removed can still send to an enabled holder.
+
+### Assets of the issuer
+
+One issuer issues any number of assets with these three scripts, all on the one `IssuerKyc` list: every asset's `rwa_transfer` reads the same issuer settings. No validator changes for this; the off-chain library derives and finds them.
+
+- **Parameter.** The deployment's collateral (`tXAU`) has `asset` = its asset name. Every asset created later has `asset` = one byte of decimals, then the asset name (`assetParam` in `lending.ts`; ticker 1 to 31 printable ASCII bytes, decimals 0 to 18). Decimals and name are bound into the policy hash.
+- **Create.** Two issuer-signed transactions: register the new `rwa_issuance` and `rwa_transfer` stake credentials (`rwa_third_party` has no parameters and is already registered), then insert the asset's registry node (`globalStateCs` = the issuer settings policy) and, in the same transaction, a **catalog record**: an output at the core's always-fail script staked to the issuer settings policy (`issuer.catalog`), inline datum = the `asset` parameter. Nothing can spend it.
+- **Discovery.** `Stocky.assets()` reads the catalog address, derives each record's policy from (issuer key, record) and keeps it only if the registry has a node with that key. Only the issuer can register a policy of its `rwa_issuance`, so a record posted by anyone else derives to an unregistered policy and is dropped; a record cannot lie about decimals, since they are part of the derivation. The collateral comes from the deployment file and is always listed first.
+- **Supply** is read from the provider's per-policy asset list (Blockfrost `assets/policy`); when the provider has none, it shows as unknown.
+- **Mint and transfer** are the collateral's builders with the asset as an argument: `mintCollateralParts(s, owner, qty, asset)` and `transferCollateral(to, qty, asset)`, which runs that asset's `rwa_transfer`. Only the collateral backs lines.
 
 ## Price: the oracle feed
 
@@ -256,6 +266,7 @@ Where the `amount` of USDrf goes is the holder's choice: the holder signed the t
 | Deploy the CIP-113 core | Operator | Seed UTxOs | none | CIP-113 core |
 | Launch issuer settings; enable a holder (propose, apply) | Issuer | Seed; issuer settings | none | ContractsLibrary Settings |
 | Register and mint the collateral | Issuer | Registry node | protocol params | CIP-113 core, `rwa_issuance` |
+| Create an asset: stakes, then registry node and catalog record; mint and transfer it | Issuer | Registry node; the issuer's PLB UTxOs | protocol params, registry node, issuer settings | CIP-113 core, the asset's `rwa_issuance` and `rwa_transfer` |
 | Launch the mock feed; publish a price | Operator | Feed seed; feed UTxO | none | `mock_oracle` |
 | Launch market settings, register the market credential | Operator | Settings seed | none | ContractsLibrary Settings |
 | Create the market | Operator | Market seed, USDrf | market settings | `market` |

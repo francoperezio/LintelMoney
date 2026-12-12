@@ -4,7 +4,7 @@ import { suggestions, type SessionState } from "./actions";
 import { formatUnits, marketHoldings, parseUnits, toHoldings } from "./assets";
 
 const POLICY = "ab".repeat(28);
-const base: SessionState = { view: "user", installed: true, connected: true, networkId: 0, market: true, pool: true, holder: false, hasStable: false, hasCollateral: false, hasShares: false, ticker: "tXAU", free: "0", line: null, cards: [] };
+const base: SessionState = { view: "user", installed: true, connected: true, networkId: 0, market: true, pool: true, holder: false, issuer: false, assets: [{ unit: `${POLICY}74584155`, ticker: "tXAU" }], hasStable: false, hasCollateral: false, hasShares: false, ticker: "tXAU", free: "0", line: null, cards: [] };
 const ada = { unit: "lovelace", quantity: "1250500000" };
 const token = { unit: POLICY + "74584155", quantity: "100000" };
 const ids = (state: SessionState) => suggestions(state).map((s) => s.id);
@@ -64,11 +64,25 @@ describe("suggestions", () => {
     expect(enabled({ ...base, view: "provider", hasStable: true, hasShares: true })).toEqual(["faucet", "deposit", "withdraw", "market"]);
     expect(enabled({ ...base, view: "provider", pool: false, hasStable: true })).toEqual(["faucet"]);
   });
-  it("issuer and admin: their tasks; create only before the pool exists", () => {
-    expect(ids({ ...base, view: "issuer" })).toEqual(["holders", "mint"]);
+  it("admin: its tasks; create only before the pool exists", () => {
     expect(ids({ ...base, view: "admin" })).toEqual(["create", "settings", "price", "risk", "reserve", "lines", "activity"]);
     expect(enabled({ ...base, view: "admin" })).not.toContain("create");
     expect(enabled({ ...base, view: "admin", pool: false })).toEqual(["create", "settings", "price", "risk", "lines", "activity"]);
+  });
+});
+
+describe("issuer", () => {
+  const ag = { unit: `${"cd".repeat(28)}744147`, ticker: "tAG" };
+  const issuer = { ...base, view: "issuer" as const, assets: [...base.assets, ag] };
+  it("lists the issuer's tasks, then mint and transfer per asset", () => {
+    expect(ids({ ...issuer, issuer: true })).toEqual(["asset", "holders", `mint:${POLICY}74584155`, `transfer:${POLICY}74584155`, `mint:${ag.unit}`, `transfer:${ag.unit}`]);
+    expect(suggestions({ ...issuer, issuer: true })[4]).toMatchObject({ label: "Mint tAG", ref: { card: "mint", id: ag.unit } });
+    expect(suggestions({ ...issuer, issuer: true }).every((s) => s.kind === "card" && !s.disabled)).toBe(true);
+  });
+  it("shows another wallet every task, disabled until it connects the issuer key", () => {
+    const shown = suggestions(issuer);
+    expect(shown).toHaveLength(6);
+    expect(shown.every((s) => s.kind === "card" && s.disabled === "Connect the issuer wallet")).toBe(true);
   });
 });
 

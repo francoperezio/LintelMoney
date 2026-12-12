@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 import { deserializeDatum, serializeData } from "@meshsdk/core";
 import { nftNameFromRef } from "@contracts-library/meshjs";
 
 import {
-  action, afterSpend, cardFromJson, cardToData, kycFromJson, kycToData, type LineDatum, lineDatumFromJson, lineDatumToData, marketSettingsFromJson,
+  action, afterSpend, assetFromParam, assetParam, derive, type Deployment, cardFromJson, cardToData, kycFromJson, kycToData, type LineDatum, lineDatumFromJson, lineDatumToData, marketSettingsFromJson,
   marketSettingsToData, type PoolDatum, poolDatumFromJson, poolDatumToData, priceFromJson, priceToData, spendProblem,
 } from "./lending.js";
 import { DAY_MS, debtOf, RAY } from "./quote.js";
@@ -107,5 +109,25 @@ describe("alreadyRegistered", () => {
     const inner = JSON.stringify({ error: [a, b].map((h) => `ConwayCertsFailure (CertFailure (DelegFailure (StakeKeyRegisteredDELEG (ScriptHashObj (ScriptHash "${h}")))))`) });
     expect(alreadyRegistered({ data: { status_code: 400, message: inner } })).toEqual([a, b]);
     expect(alreadyRegistered(new Error("ConwayWithdrawalsMissingAccounts"))).toEqual([]);
+  });
+});
+
+describe("asset records", () => {
+  it("binds decimals and ticker into rwa_issuance's parameter and reads them back", () => {
+    expect(assetParam("tAG", 2)).toBe("02744147");
+    expect(assetFromParam("02744147")).toEqual({ ticker: "tAG", decimals: 2 });
+    for (const bad of ["", "02", "zz744147", "1374"]) expect(() => assetFromParam(bad)).toThrow();
+    expect(() => assetParam("has space", 6)).toThrow(/ticker/);
+    expect(() => assetParam("tAG", 19)).toThrow(/Decimals/);
+  });
+  it("derives one policy per record, the collateral unchanged", () => {
+    const dep = JSON.parse(readFileSync(new URL("../../deployments/preprod.json", import.meta.url), "utf8")) as Deployment;
+    const i = derive(dep).issuer!;
+    expect(i.policy).toBe(dep.summary!.collateralPolicy);
+    expect(i.collateral.ticker).toBe("tXAU");
+    const ag = i.asset(assetParam("tAG", 2)), ag6 = i.asset(assetParam("tAG", 6));
+    expect(ag).toMatchObject({ ticker: "tAG", decimals: 2, unit: ag.policy + "744147" });
+    expect(new Set([i.policy, ag.policy, ag6.policy]).size).toBe(3);
+    expect(ag.transfer.hash).not.toBe(i.transfer.hash);
   });
 });

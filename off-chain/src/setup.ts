@@ -29,6 +29,7 @@ import {
   type Deployment,
   FEED_NAME,
   hex,
+  type IssuedAsset,
   type IssuerKyc,
   kycToData,
   lovelaceOf,
@@ -195,21 +196,24 @@ export async function fetchUsd(id: string, apiKey?: string): Promise<number> {
  * ponytail: callers learn `registered` from the ledger's StakeKeyRegisteredDELEG error (see
  * `alreadyRegistered`); providers' fetchAccountInfo reports unregistered script accounts as active.
  */
-export function registerRwaParts(s: Stocky, registered: string[] = []): PartsInput {
-  const i = s.issuer;
-  return [i.issuance, i.transfer, i.thirdParty].filter((sc) => !registered.includes(sc.hash)).map((sc) => registerWithdrawalScript(sc)) as never;
+export function registerRwaParts(s: Stocky, registered: string[] = [], asset: IssuedAsset = s.issuer.collateral): PartsInput {
+  return [asset.issuance, asset.transfer, s.issuer.thirdParty].filter((sc) => !registered.includes(sc.hash)).map((sc) => registerWithdrawalScript(sc)) as never;
 }
 
 /** Script hashes a failed submit says are already registered. */
 export const alreadyRegistered = (e: unknown) =>
   [...String((e as { message?: string })?.message ?? JSON.stringify(e)).matchAll(/StakeKeyRegisteredDELEG \(ScriptHashObj \(ScriptHash \\*"([0-9a-f]{56})/g)].map((m) => m[1]!);
 
-/** Inserts the collateral's registry node after the node that covers its policy. */
-export async function insertNodeParts(s: Stocky): Promise<PartsInput> {
+/**
+ * Inserts the asset's registry node (default the collateral) after the node that covers its policy.
+ * An asset other than the deployment's collateral also gets its catalog record: `assetParam` as an
+ * inline datum at the issuer's catalog address, which is how `Stocky.assets` finds it.
+ */
+export async function insertNodeParts(s: Stocky, asset: IssuedAsset = s.issuer.collateral): Promise<PartsInput> {
   const { core, addr } = s.w;
-  const i = s.issuer;
+  const i = { ...s.issuer, ...asset };
   const nodes = await s.registryNodes();
-  if (nodes.some((n) => n.key === i.policy)) throw new Error("The collateral is already registered");
+  if (nodes.some((n) => n.key === i.policy)) throw new Error(`${asset.ticker} is already registered`);
   const cover = nodes.find((n) => n.key < i.policy && (i.policy < n.next || n.next === SENTINEL))!;
   const cbor = await s.utxoWith(addr(core.alwaysFailHash), core.cborHexCs + hex("IssuanceCborHex"));
   const minting = { kind: "script" as const, hash: i.issuance.hash };
@@ -226,15 +230,16 @@ export async function insertNodeParts(s: Stocky): Promise<PartsInput> {
     output({ address: addr(core.registryNodeCs), value: cover.utxo.output.amount.reduce((v, a) => ({ ...v, [a.unit]: a.unit === "lovelace" && BigInt(a.quantity) < 2_500_000n ? 2_500_000n : BigInt(a.quantity) }), {} as Record<string, bigint>), datum: { type: "inline", data: registryNodeToData(coverNode) } }),
     output({ address: addr(core.registryNodeCs), value: { lovelace: 2_500_000n, [core.registryNodeCs + i.policy]: 1n }, datum: { type: "inline", data: registryNodeToData(newNode) } }),
     referenceInput({ utxo: cbor }),
+    ...(asset.policy === s.issuer.policy ? [] : [output({ address: s.issuer.catalog, value: {}, datum: { type: "inline", data: asset.param } })]),
   ] as never;
 }
 
-/** Mints collateral to `owner`'s PLB address. Issuer signs. */
-export async function mintCollateralParts(s: Stocky, owner: { kind: "key" | "script"; hash: string }, qty: bigint): Promise<PartsInput> {
-  const i = s.issuer;
+/** Mints `asset` (default the collateral) to `owner`'s PLB address. Issuer signs. */
+export async function mintCollateralParts(s: Stocky, owner: { kind: "key" | "script"; hash: string }, qty: bigint, asset: IssuedAsset = s.issuer.collateral): Promise<PartsInput> {
+  const i = { ...s.issuer, ...asset };
   const { params } = await s.coreRefs();
   const node = (await s.registryNodes()).find((n) => n.key === i.policy);
-  if (!node) throw new Error("Register the collateral first (token-register)");
+  if (!node) throw new Error(`Register ${asset.ticker} first`);
   return [
     guard.pubKey({ keyHash: i.key }),
     mint.plutus({ script: i.issuanceMint, redeemer: { data: ((tx: Ctx) => issuanceMintRedeemer(tx.referenceInput(params))) as never }, assets: { [i.name]: qty } }),

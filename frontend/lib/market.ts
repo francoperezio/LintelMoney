@@ -3,10 +3,10 @@
 // library or quote.ts: the frontend writes no protocol formula. Amounts are
 // bigint base units; times are POSIX ms.
 import deployment from "../../deployments/preprod.json";
-import type { Credential, Deployment, LineCard, LineDatum, MarketSettings, MarketView, OutRef, PoolDatum, Stocky, Wallet } from "stocky-off-chain";
+import type { Credential, Deployment, IssuedAsset, LineCard, LineDatum, MarketSettings, MarketView, OutRef, PoolDatum, Stocky, Wallet } from "stocky-off-chain";
 import { debtOf, maxDebt, RAY } from "./quote";
 
-export type { Credential, LineCard, LineDatum, MarketSettings, OutRef, Stocky, Wallet };
+export type { Credential, IssuedAsset, LineCard, LineDatum, MarketSettings, OutRef, Stocky, Wallet };
 export const DEPLOYMENT = deployment as unknown as Deployment;
 export const NO_PROVIDER = "Set BLOCKFROST_PROJECT_ID or DEMETER_API_KEY in .env.local";
 
@@ -39,6 +39,9 @@ export type Price = { price: bigint; created: number; expiry: number; fresh: boo
 export type Roles = { issuer: boolean; operator: boolean; holder: boolean };
 export type WalletView = { address: string; keyHash: string; roles: Roles; stable: bigint; collateral: bigint; shares: bigint };
 
+/** One asset of the issuer: what was minted (null when the provider cannot say) and what the wallet holds. */
+export type AssetRow = { asset: IssuedAsset; supply: bigint | null; held: bigint };
+
 export type MarketSnapshot = {
   asOf: number;
   tokens: { stable: Token; collateral: Token; share: Token };
@@ -48,6 +51,8 @@ export type MarketSnapshot = {
   price: Price | null;
   lines: Line[];
   holders: { current: string[]; pending: Pending<{ holders: string[] }> | null };
+  /** Every asset of the issuer, the collateral first. */
+  assets: AssetRow[];
   /** Deployment transactions, newest first. */
   activity: { label: string; txHash: string }[];
   wallet: WalletView | null;
@@ -64,6 +69,7 @@ export type Raw = {
   /** marketView, or null when the pool does not exist yet. */
   view: Omit<MarketView, "settings"> | null;
   wallet: { address: string; keyHash: string; stable: bigint; collateral: bigint; shares: bigint } | null;
+  assets: AssetRow[];
 };
 
 const out = (ref: string): OutRef => ({ txHash: ref.split("#")[0], outputIndex: Number(ref.split("#")[1]) });
@@ -97,6 +103,7 @@ export function toSnapshot(raw: Raw): MarketSnapshot {
     asOf: raw.now, tokens,
     settings: { current: s, pending: pending(raw.market, (x) => x) },
     holders: { current: holders(raw.holders.current).holders, pending: pending(raw.holders, holders) },
+    assets: raw.assets,
     pool: v && {
       datum: v.pool.accrued,
       cash: v.pool.cash, borrowed: debtOf(v.pool.accrued.borrowedNorm, v.pool.accrued.index), totalShares: v.pool.accrued.totalShares,
@@ -145,13 +152,21 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
     const me = async () => {
       if (!wallet) return null;
       const { address, keyHash } = await walletKey(wallet);
-      const [utxos, held] = await Promise.all([wallet.getUtxos(), s.collateralOf({ kind: "key", hash: keyHash })]);
+      const [utxos, held] = await Promise.all([wallet.getUtxos(), s.heldBy({ kind: "key", hash: keyHash })]);
       const sum = (unit: string) => utxos.reduce((t, u) => t + qtyOf(u, unit), 0n);
-      return { address, keyHash, stable: sum(s.w.usdrf.unit), shares: sum(s.market.shareUnit), collateral: held.qty };
+      return { address, keyHash, held, stable: sum(s.w.usdrf.unit), shares: sum(s.market.shareUnit), collateral: held[s.issuer.unit] ?? 0n };
+    };
+    // The issuer's assets, read from chain; the collateral alone if the registry cannot be read.
+    const assets = async (held: Promise<Record<string, bigint> | undefined>) => {
+      const list = await s.assets().catch(() => [s.issuer.collateral]);
+      const [supplies, mine] = await Promise.all([Promise.all(list.map((a) => s.supplyOf(a))), held]);
+      return list.map((asset, i) => ({ asset, supply: supplies[i]!, held: mine?.[asset.unit] ?? 0n }));
     };
     // A market with no pool yet reads as live, with no pool: the admin screen creates it.
-    const [holders, market, view, w] = await Promise.all([s.readIssuer(), s.readMarket(), s.marketView(now).catch(() => null), me()]);
-    return { status: "live", snapshot: toSnapshot({ now, units: { stable: s.w.usdrf.unit, collateral: s.issuer.unit, share: s.market.shareUnit }, holders, market, view, wallet: w }) };
+    const mine = me();
+    const [holders, market, view, w, rows] = await Promise.all([s.readIssuer(), s.readMarket(), s.marketView(now).catch(() => null), mine, assets(mine.then((x) => x?.held))]);
+    const mineView = w && { address: w.address, keyHash: w.keyHash, stable: w.stable, shares: w.shares, collateral: w.collateral };
+    return { status: "live", snapshot: toSnapshot({ now, units: { stable: s.w.usdrf.unit, collateral: s.issuer.unit, share: s.market.shareUnit }, holders, market, view, wallet: mineView, assets: rows }) };
   } catch (cause) {
     console.error(cause);
     const probe = await fetch("/api/chain/health").catch(() => null);
@@ -163,6 +178,7 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
 export function errorText(cause: unknown): string {
   const e = cause as { message?: string; info?: string };
   const text = typeof cause === "string" ? cause : e?.info || e?.message || JSON.stringify(cause);
+  if (/StakeKeyRegisteredDELEG/.test(text)) return "These scripts are already registered: go on to the next step.";
   if (/declin|reject|cancel|refus/i.test(text)) return "The signature was declined in Lace.";
   return text.split("\n")[0].slice(0, 300);
 }

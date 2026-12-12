@@ -313,6 +313,19 @@ Audit of branch `synthetic-markets` at `deb5e3f`, read 2026-12-12. The work happ
 | `spec/lending.md` (branch) | the loan protocol | rewritten from this document when the code lands |
 | `pitch/brief.md` | borrow against an apartment | the family card |
 
+### The Assets screen (`/app/issuer`)
+
+Added 2026-12-12. The screen manages every asset of the deployment's one issuer; the protocol side is in `spec/lending.md`, *Assets of the issuer*.
+
+| File | Change |
+|---|---|
+| `off-chain/src/lending.ts` | `derive` builds `issuer.asset(param)` for any asset, `issuer.collateral` for tXAU (its hashes unchanged) and `issuer.catalog`; `assetParam`/`assetFromParam`; readers `assets()`, `supplyOf(asset)`, `heldBy(owner)`; `transferCollateral` and the CIP-113 plumbing take the asset to move |
+| `off-chain/src/setup.ts` | `registerRwaParts`, `insertNodeParts` (adds the catalog record) and `mintCollateralParts` take an asset, default tXAU |
+| `off-chain/src/cli.ts` | `asset-create <ticker> [decimals]`, `assets`, `asset-mint`, `asset-transfer`; the tXAU commands unchanged |
+| `frontend/lib/actions.ts` | issuer tasks: Create an asset, Enable a holder (KYC), then Mint and Transfer per asset. All visible; disabled with "Connect the issuer wallet" unless the wallet's payment key is `issuer.key` |
+| `frontend/lib/market.ts` | the snapshot carries the assets with supply and what the wallet holds |
+| `frontend/app/app/session.tsx` | the list of assets and the holder list on top; cards for create (two signatures: scripts, then registry and record), mint, transfer |
+
 ### Order of implementation
 
 1. `types.ak`, `math.ak` (`card_period`), `market.ak` with every action and its tests. `aiken check` green.

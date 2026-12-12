@@ -29,6 +29,7 @@ const raw = (lines: ReturnType<typeof line>[], wallet: Raw["wallet"] = null): Ra
     shareValue: USD, utilizationBps: 5994n, supplyRateBps: 431n, lines: lines as never,
   },
   wallet,
+  assets: [],
 });
 const live = (r: Raw): MarketState => ({ status: "live", snapshot: toSnapshot(r) });
 const lace = { connected: true, networkId: 0 };
