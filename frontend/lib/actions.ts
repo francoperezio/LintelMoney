@@ -9,9 +9,9 @@ export type View = "user" | "provider" | "issuer" | "admin";
 export type CardKind =
   | "assets" | "faucet" | "deposit" | "withdraw"
   | "plan" | "open" | "line" | "cards" | "repay" | "collateral" | "close" | "pay"
-  | "holders" | "asset" | "mint" | "transfer" | "create" | "settings" | "price" | "risk" | "reserve" | "lines" | "activity";
-/** A card a task opens; `id` names the line, `ix` a card on it, `fill` prefills its form. */
-export type CardRef = { card: CardKind; id?: string; ix?: number; fill?: Record<string, string> };
+  | "holders" | "asset" | "mint" | "transfer" | "create" | "settings" | "price" | "risk" | "reserve";
+/** A card a task opens; `id` names the line, `ix` a card on it, `fill` prefills its form, `market` the market it acts on (index of `marketsOf`, default the first). */
+export type CardRef = { card: CardKind; id?: string; ix?: number; fill?: Record<string, string>; market?: number };
 
 export type Suggestion =
   | { id: string; label: string; kind: "connect" }
@@ -109,15 +109,8 @@ function tasks(state: SessionState): Suggestion[] {
       return state.issuer ? all : all.map((s) => ({ ...s, disabled: NOT_ISSUER }) as Suggestion);
     }
     case "admin":
-      return [
-        when(!state.pool, "Create the market", "create", "The market is already created"),
-        card("Change the rate or the risk settings", "settings"),
-        card("Update the mock price", "price"),
-        card("Liquidate a line", "risk"),
-        when(state.pool, "Sync the rate and collect the fee", "reserve", noPool),
-        card("Show every line", "lines"),
-        card("Show the latest activity", "activity"),
-      ];
+      // Manage market has no task grid: its buttons sit on each market (app/app/manage.tsx).
+      return [];
   }
 }
 

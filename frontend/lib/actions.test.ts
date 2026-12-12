@@ -21,7 +21,7 @@ describe("suggestions", () => {
   });
   it("offers only the wallet, and no task, while none is connected", () => {
     expect(ids({ ...base, connected: false })).toEqual(["connect"]);
-    expect(ids({ ...base, view: "admin", connected: false, installed: false })).toEqual(["install"]);
+    expect(ids({ ...base, view: "provider", connected: false, installed: false })).toEqual(["install"]);
   });
   it("user with no line and no allowance: every task, the ones it cannot do yet disabled with a reason", () => {
     expect(enabled(base)).toEqual(["plan"]);
@@ -65,11 +65,6 @@ describe("suggestions", () => {
     expect(enabled({ ...base, view: "provider", hasStable: true, hasShares: true })).toEqual(["faucet", "deposit", "withdraw"]);
     expect(enabled({ ...base, view: "provider", pool: false, hasStable: true })).toEqual(["faucet"]);
     expect(reason({ ...base, view: "provider" }, "withdraw")).toBe("You hold no shares of any market");
-  });
-  it("admin: its tasks; create only before the pool exists", () => {
-    expect(ids({ ...base, view: "admin" })).toEqual(["create", "settings", "price", "risk", "reserve", "lines", "activity"]);
-    expect(enabled({ ...base, view: "admin" })).not.toContain("create");
-    expect(enabled({ ...base, view: "admin", pool: false })).toEqual(["create", "settings", "price", "risk", "lines", "activity"]);
   });
 });
 

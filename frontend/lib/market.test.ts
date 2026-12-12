@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actionBlock, cardsOf, debtLimit, DEPLOYMENT, lineAvailable, type MarketState, type Raw, toSnapshot } from "./market";
+import { actionBlock, ago, borrowers, byRisk, cardsOf, debtLimit, DEPLOYMENT, lineAvailable, marketFlag, type MarketState, type Raw, scoped, TICKERS, toSnapshot } from "./market";
 import { RAY } from "./quote";
 
 const OP = DEPLOYMENT.market?.settings.key ?? "ed".repeat(28);
@@ -13,11 +13,11 @@ const settings = {
 const datum = { totalShares: 100_100n * USD, borrowedNorm: 60_000n * USD, index: RAY, lastAccrual: 0, reserve: 0n, rateBpsYear: 800n, feeBps: 1000n };
 const KIN = "cc".repeat(28);
 const card = (hash: string, limit: bigint, spentNow: bigint, available: bigint) => ({ holder: { kind: "key" as const, hash }, limit, spent: spentNow, periodStart: 0n, frozen: false, spentNow, available });
-const line = (ltvBps: bigint, liquidatable: boolean) => ({
+const line = (ltvBps: bigint, liquidatable: boolean, owner = ME, id = "11".repeat(32)) => ({
   ref: `${"ff".repeat(32)}#0`, debt: 60_000n * USD, value: 100_000n * USD, ltvBps, stopPrice: 1_700n * USD, liquidationPrice: 1_500n * USD, liquidatable, freeCollateral: 7n * USD,
   liquidation: { sale: 95_000n * USD, toPool: 60_000n * USD, surplus: 35_000n * USD, shortfall: 0n },
   cards: [card(KIN, 500n * USD, 35n * USD, 465n * USD), card(ME, 300n * USD, 0n, 300n * USD)],
-  datum: { id: "11".repeat(32), borrower: "addr_test1me", owner: { kind: "key" as const, hash: ME }, debtNorm: 60_000n * USD, collateralQty: 50n * USD, creditLimit: 65_000n * USD, periodMs: 2_592_000_000n, cards: [], lovelace: 7_000_000n },
+  datum: { id, borrower: "addr_test1me", owner: { kind: "key" as const, hash: owner }, debtNorm: 60_000n * USD, collateralQty: 50n * USD, creditLimit: 65_000n * USD, periodMs: 2_592_000_000n, cards: [], lovelace: 7_000_000n },
 });
 const raw = (lines: ReturnType<typeof line>[], wallet: Raw["wallet"] = null): Raw => ({
   now: 1, units: { stable: "u", collateral: "c", share: "s" },
@@ -32,6 +32,8 @@ const raw = (lines: ReturnType<typeof line>[], wallet: Raw["wallet"] = null): Ra
   assets: [],
   markets: [],
 });
+const col = (ticker: string, ix: number, view: Raw["view"], shares = 0n, current = settings): Raw["markets"][number] =>
+  ({ ix, collateral: { ticker, decimals: 6, unit: `c${ix}` }, share: `s${ix}`, market: { current, next: null, nextApply: null }, view, shares, source: null });
 const live = (r: Raw): MarketState => ({ status: "live", snapshot: toSnapshot(r) });
 const lace = { connected: true, networkId: 0 };
 
@@ -49,10 +51,11 @@ describe("snapshot mapping", () => {
   });
   it("maps every market to a column: its pool, or none yet, and the wallet's shares", () => {
     const r = raw([]);
-    const s = toSnapshot({ ...r, markets: [{ ticker: "tXAU", share: "s", view: r.view, shares: 3n }, { ticker: "tXAG", share: "s2", view: null, shares: 0n }] });
-    expect(s.markets.map((m) => [m.ticker, m.share.unit, m.shares])).toEqual([["tXAU", "s", 3n], ["tXAG", "s2", 0n]]);
+    const s = toSnapshot({ ...r, markets: [col("tXAU", 0, r.view, 3n), col("tXAG", 1, null)] });
+    expect(s.markets.map((m) => [m.ix, m.ticker, m.name, m.share.unit, m.shares])).toEqual([[0, "tXAU", "Gold", "s0", 3n], [1, "tXAG", "Silver", "s1", 0n]]);
     expect(s.markets[0].pool).toEqual(s.pool);
-    expect(s.markets[1].pool).toBeNull();
+    expect(s.markets[0].price).toEqual(s.price);
+    expect(s.markets[1]).toMatchObject({ pool: null, price: null, lines: [] });
   });
   it("what a line can still lend: the credit limit left, then the price limit, then the pool's cash", () => {
     const s = toSnapshot(raw([line(6000n, false)]));
@@ -89,5 +92,49 @@ describe("why an action is off", () => {
     expect(actionBlock(stranger, lace, "operator")).toEqual({ reason: "Your wallet is not the operator", hide: true });
     expect(actionBlock(stranger, lace, "holder")).toEqual({ reason: "Your wallet is not enabled by the issuer", hide: false });
     expect(actionBlock(stranger, lace, "wallet")).toBeNull();
+  });
+});
+
+describe("manage market", () => {
+  const r = raw([]);
+  const viewOf = (lines: ReturnType<typeof line>[], fresh = true) => ({ ...r.view!, fresh, lines: lines as never });
+  const snap = (...markets: Raw["markets"]) => toSnapshot({ ...r, markets });
+  const A = "a1".repeat(28), B = "b2".repeat(28), C = "c3".repeat(28);
+
+  it("lists the deployment's tickers, the first market first", () => {
+    expect(TICKERS[0]).toBe(DEPLOYMENT.collateral.ticker ?? DEPLOYMENT.collateral.name);
+    expect(TICKERS.length).toBe(1 + (DEPLOYMENT.markets?.length ?? 0));
+  });
+  it("flags what matters: no pool, a stale price, lines past or near the threshold, else healthy", () => {
+    const flag = (view: Raw["view"]) => marketFlag(snap(col("tXAU", 0, view)).markets[0]!);
+    expect(flag(null)).toEqual({ text: "No pool yet", tone: "muted" });
+    expect(flag(viewOf([line(8500n, true)], false))).toEqual({ text: "Price stale: spending paused", tone: "bad" });
+    expect(flag(viewOf([line(8500n, true), line(9000n, true)]))).toEqual({ text: "2 lines past the threshold", tone: "bad" });
+    expect(flag(viewOf([line(7500n, false), line(1000n, false)]))).toEqual({ text: "1 line near the threshold", tone: "warn" });
+    expect(flag(viewOf([line(1000n, false)]))).toEqual({ text: "All lines healthy", tone: "muted" });
+    expect(flag(viewOf([]))).toEqual({ text: "No open lines", tone: "muted" });
+  });
+  it("sorts lines closest to the threshold first", () => {
+    const m = snap(col("tXAU", 0, viewOf([line(1000n, false, A, "01"), line(8500n, true, B, "02"), line(7500n, false, C, "03")]))).markets[0]!;
+    expect(byRisk(m.lines).map((l) => l.id)).toEqual(["02", "03", "01"]);
+  });
+  it("groups lines by owner across markets, riskiest owner first, with what each owes in total", () => {
+    // tUSTB sells at 95%: its 9000 bps line is only near, so it ranks under a tXAU line past 80%.
+    const ustb = { ...settings, maxLtvBps: 8500n, liquidationThresholdBps: 9500n };
+    const s = snap(
+      col("tXAU", 0, viewOf([line(1000n, false, A, "01"), line(8500n, true, B, "02")])),
+      col("tUSTB", 2, viewOf([line(9000n, false, A, "03")]), 0n, ustb),
+    );
+    const all = borrowers(s.markets);
+    expect(all.map((b) => [b.owner, b.worst, b.lines.map((l) => l.market.ticker)])).toEqual([[B, "liquidatable", ["tXAU"]], [A, "watch", ["tUSTB", "tXAU"]]]);
+    expect(all[1]!.owed).toBe(120_000n * USD);
+  });
+  it("scopes the snapshot to one market for the panels", () => {
+    const s = snap(col("tXAU", 0, r.view), col("tXAG", 1, viewOf([line(1000n, false)])));
+    const x = scoped(s, s.markets[1]!);
+    expect([x.tokens.collateral.ticker, x.tokens.share.unit, x.lines.length, x.pool]).toEqual(["tXAG", "s1", 1, s.markets[1]!.pool]);
+  });
+  it("says how long ago, shortly", () => {
+    expect([ago(-5), ago(4 * 60_000), ago(2 * 3_600_000), ago(3 * 86_400_000)]).toEqual(["0 min", "4 min", "2 h", "3 d"]);
   });
 });

@@ -33,7 +33,9 @@ A user is a wallet: signing in is connecting Lace on preprod; there are no accou
 | `/app/user` | My line | Your line if you own one (plan it, open it, give allowances, repay, add or take out gold, close) and the allowances someone gave you (pay with each) |
 | `/app/provider` | Liquidity | Every market side by side (deposit APY, borrow rate, lent of total, cash, share value, your position); get test USDrf, deposit into or withdraw from a market |
 | `/app/issuer` | Assets | Every asset of the issuer (policy, decimals, supply, what you hold) and its one holder list; create an asset, enable a holder (KYC), mint or transfer each asset. Tasks run only for the issuer's key; anyone else reads |
-| `/app/admin` | Manage market | Create the market, change the rate or risk, update the mock price, liquidate, sync and collect, every line, latest activity |
+| `/app/admin` | Manage market | Every market in one row (price and its age, lent of the pool, lines, rate, LTV limits, what needs attention); open a market's pool |
+| `/app/admin/<ticker>` | Manage market | One market: price, pool, its lines closest to the threshold first; update the price, liquidate, collect the fee, change the settings |
+| `/app/admin/borrowers` | Manage market | Every line owner across markets, riskiest first, with what each owes |
 | `/app/judges` | For judges | The story, the on-chain checks and the measured costs |
 
 ### Audit trail
@@ -90,7 +92,7 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 
 ### Deployed on preprod
 
-Three markets against USDrf, one per collateral token, each with its own pool, settings and mock feed: tXAU (2026-12-12, the one My line and Manage market use), tXAG and tUSTB (2026-12-12, on the Liquidity screen). The full record (seeds, keys, every hash) is [`deployments/preprod.json`](deployments/preprod.json): tXAU at the top level, the others under `markets`.
+Three markets against USDrf, one per collateral token, each with its own pool, settings and mock feed: tXAU (2026-12-12, the one My line uses), tXAG and tUSTB (2026-12-12; Liquidity and Manage market show all three). The full record (seeds, keys, every hash) is [`deployments/preprod.json`](deployments/preprod.json): tXAU at the top level, the others under `markets`.
 
 **tXAU**
 

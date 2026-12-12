@@ -328,7 +328,7 @@ Added 2026-12-12. The screen manages every asset of the deployment's one issuer;
 
 ### Several markets and the Liquidity screen (`/app/provider`)
 
-Added 2026-12-12. One market per collateral token (tXAU, tXAG, tUSTB on preprod); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. My line and Manage market stay on the first market (tXAU).
+Added 2026-12-12. One market per collateral token (tXAU, tXAG, tUSTB on preprod); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. My line stays on the first market (tXAU); Manage market covers all of them (next section).
 
 | File | Change |
 |---|---|
@@ -337,6 +337,26 @@ Added 2026-12-12. One market per collateral token (tXAU, tXAG, tUSTB on preprod)
 | `frontend/lib/market.ts` | `stockyFor(wallet, market)`; the snapshot carries `markets`: ticker, pool, the wallet's shares |
 | `frontend/lib/actions.ts` | provider tasks: Get test USDrf, Deposit USDrf, Withdraw my USDrf. Deposit needs a pool and USDrf; withdraw needs shares of any market |
 | `frontend/app/app/session.tsx` | a "Markets" row, one column per market: deposit APY, borrow rate, lent of total with a thin bar, cash available, share value, your position when you hold shares. Deposit and withdraw ask which market (deposit starts on the first, withdraw on the first you hold shares of) |
+
+### Manage market (`/app/admin`)
+
+Added 2026-12-12. Three screens, no task grid: every button sits on what it acts on and opens the existing panel below it, for that market. Reading needs no wallet. Operator actions (update price, change settings, open a market) stay visible and disabled with the reason unless the wallet's key is the market's settings key; Liquidate needs an enabled holder, Collect any wallet.
+
+| Route | Shows | Buttons |
+|---|---|---|
+| `/app/admin` | One column per market: ticker and asset name, price with a fresh or stale dot and its age, lent of the pool with a thin bar, lines · rate · max LTV / liquidation threshold, and one flag (lines past or near the threshold, stale price, else all healthy) | + Open a market: creates the pool of the first market that has none |
+| `/app/admin/<ticker>` | Price and its age; in the pool, lent (% of the pool), lines (past, near), deposit APY; every line of the market closest to the threshold first: owner key, collateral locked, owed, LTV bar with ticks at max LTV and the liquidation threshold; rate, fee, max LTV, threshold | Update price, Liquidate (only on a line past the threshold), Collect the fee, Change the settings |
+| `/app/admin/borrowers` | Owed across markets, borrowers, at risk; one row per line owner with a chip per line (ticker, owed, LTV), riskiest owner first; each row opens the market of its riskiest line | |
+
+A line's health is the library's: `ltvBps` and `liquidatable` from `marketView`. Past the max LTV and under the threshold is "near" (spending stops); past the threshold is "past" (can be liquidated).
+
+| File | Change |
+|---|---|
+| `frontend/lib/market.ts` | each market of the snapshot carries its collateral, settings, price and lines; `scoped(s, market)` gives a panel one market's view; `marketFlag`, `byRisk`, `borrowers`, `ago`, `TICKERS` (pure, tested) |
+| `frontend/lib/actions.ts` | the admin task grid goes, with "Show every line" and "Show the latest activity" |
+| `frontend/app/app/manage.tsx` | the three screens; an opened panel signs on its market through `MarketIx` |
+| `frontend/app/app/admin/[ticker]/page.tsx` | one static page per ticker of the deployment, plus `borrowers` |
+| `frontend/app/app/session.tsx` | the price, settings, liquidate, collect and create panels read the market they were opened for; the price panel offers CoinGecko only when the feed has a source |
 
 ### Order of implementation
 

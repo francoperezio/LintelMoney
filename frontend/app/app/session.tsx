@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MAX_CARDS, suggestions, type CardRef, type View } from "../../lib/actions";
 import { formatUnits, marketHoldings, parseUnits, short } from "../../lib/assets";
-import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketColumn, type MarketSettings, type MarketSnapshot, type Stocky, type Token } from "../../lib/market";
+import { cardsOf, debtLimit, lineAvailable, scoped, type Credential, type Line, type LineCard, type MarketColumn, type MarketSettings, type MarketSnapshot, type Stocky, type Token } from "../../lib/market";
 import { maxWithdrawCollateral, planOptions, sharesFor, splitLiquidation, sale, stopPrice, withdrawalFor } from "../../lib/quote";
 import { useWallet } from "../../lib/wallet";
 import { Icon } from "./icons";
@@ -52,11 +52,11 @@ function Bar({ parts, mark, total, token }: { parts: Part[]; mark?: { name: stri
 
 const larger = (a: bigint, b: bigint) => (a > b ? a : b);
 const lineName = (line: Line) => <>Line <span className="mono">{short(line.id, 6, 4)}</span></>;
-const whole = (q: bigint, t: Token) => amount(q, t).split(" ")[0];
+export const whole = (q: bigint, t: Token) => amount(q, t).split(" ")[0];
 const units = (text: string, t: Token) => parseUnits(text, t.decimals) ?? 0n;
 const time = (ms: number) => new Date(ms).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
 /** A feed price (USDrf base units per tXAU base unit, times the scale) as USDrf per whole tXAU. */
-const perToken = (s: MarketSnapshot, feedPrice: bigint) => (feedPrice * 10n ** BigInt(s.tokens.collateral.decimals)) / s.settings.current.oracleScale;
+export const perToken = (s: MarketSnapshot, feedPrice: bigint) => (feedPrice * 10n ** BigInt(s.tokens.collateral.decimals)) / s.settings.current.oracleScale;
 
 function LineChart({ line, s }: { line: Line; s: MarketSnapshot }) {
   return <Bar token={s.tokens.stable} total={larger(line.value, line.debt)} mark={{ name: "Spending stops past", value: debtLimit(s, line.collateralQty) }} parts={[{ name: "Debt", value: line.debt, tone: line.state === "healthy" ? "accent" : "bad" }]} />;
@@ -184,7 +184,8 @@ function CardPills({ open }: { open: (ref: CardRef, said: string) => void }) {
   );
 }
 
-function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) => void }) {
+/** What the screen shows at a glance; with no market or a read error, only that. */
+export function Panel({ view }: { view: View }) {
   const { market } = useApp();
   if (market.status === "none") {
     return (
@@ -196,15 +197,7 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
     );
   }
   if (market.status === "error") return <p className="alert" role="alert"><strong>The market could not be read.</strong> {market.reason}</p>;
-  const s = market.snapshot, t = s.tokens, me = s.wallet, p = s.pool;
-  const openLine = (line: Line) => (
-    <button key={line.id} className="row" onClick={() => open({ card: "line", id: line.id }, `How is line ${short(line.id, 6, 0)} doing?`)}>
-      <span className="mono">{short(line.id, 6, 4)}</span>
-      <span className="num">{amount(line.debt, t.stable)} owed</span>
-      <span className="hint">{amount(lineAvailable(s, line), t.stable)} left of {amount(line.creditLimit, t.stable)}</span>
-      <Health state={line.state} />
-    </button>
-  );
+  const s = market.snapshot, t = s.tokens, me = s.wallet;
   if (view === "user") {
     // The owner's line, the allowances the wallet holds, or both; with neither, the line's starting state.
     const held = me ? cardsOf(s, me.keyHash) : [];
@@ -262,18 +255,7 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
       </>
     );
   }
-  const risky = s.lines.filter((line) => line.state === "liquidatable");
-  return (
-    <>
-      <Stats>
-        <Stat label="Pool" value={p ? whole(p.cash + p.borrowed, t.stable) : "Not created"} caption={p ? `${whole(p.cash, t.stable)} in cash, ${percent(p.rateBpsYear)} a year` : "Create the market below"} />
-        <Stat label="Can be liquidated" value={risky.length} caption={risky.length ? "Listed below" : "Every line is above the threshold"} />
-        <Stat label="Fee reserve" value={p ? whole(p.reserve, t.stable) : "—"} caption={t.stable.ticker} />
-        <PriceStat s={s} />
-      </Stats>
-      <Rows title="Every line" items={s.lines} empty="No open line." row={openLine} />
-    </>
-  );
+  return null; // admin: Manage market draws its own screens (manage.tsx)
 }
 
 // The cards the tasks open.
@@ -528,7 +510,7 @@ function Pay({ line, ix, s }: { line: Line; ix: number; s: MarketSnapshot }) {
   );
 }
 
-function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string) => void }) {
+export function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string) => void }) {
   const wallet = useWallet();
   const { market } = useApp();
   // Withdraw starts on the first market the wallet holds shares of; deposit on the first market.
@@ -537,7 +519,9 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
   const [quote, setQuote] = useState<string | null>(null);
 
   if (market.status !== "live") return <p className="card note">{market.status === "error" ? market.reason : "No market is deployed on preprod, so there is nothing to show yet."}</p>;
-  const s = market.snapshot, t = s.tokens, me = s.wallet, p = s.pool, m = s.settings.current;
+  // A card on another market reads that market; its Sign targets it through MarketIx (manage.tsx).
+  const col = item.market === undefined ? undefined : market.snapshot.markets.find((x) => x.ix === item.market);
+  const s = col ? scoped(market.snapshot, col) : market.snapshot, t = s.tokens, me = s.wallet, p = s.pool, m = s.settings.current;
   const noPool = <p className="card note">The operator has not created the market&apos;s pool yet.</p>;
   if (item.card === "assets") {
     const known = new Map([[t.stable.unit, t.stable], [t.collateral.unit, t.collateral], [t.share.unit, t.share]]);
@@ -741,21 +725,22 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
       );
     }
     case "price": {
+      const source = col ? col.source : s.markets[0]?.source ?? null;
       const usd = Number(form.usd.replace(/,/g, ""));
       const ok = form.usd.trim() !== "" && Number.isFinite(usd) && usd > 0;
       return (
         <section className="card">
           <h3>The {t.collateral.ticker} price feed</h3>
-          <p>A mock feed in Charli3&apos;s datum format, published by the operator from CoinGecko&apos;s PAX Gold price. The market accepts a price for {Number(m.oracleMaxAgeMs) / 60_000} minutes; after that, payments, taking collateral and liquidations wait for a new one.</p>
+          <p>A mock feed in Charli3&apos;s datum format, published by the operator{source ? <> from CoinGecko&apos;s <span className="mono">{source}</span> price</> : ""}. The market accepts a price for {Number(m.oracleMaxAgeMs) / 60_000} minutes; after that, payments, taking collateral and liquidations wait for a new one.</p>
           <Stats>
             <PriceStat s={s} />
             <Stat label="Expires" value={s.price ? time(s.price.expiry) : "—"} />
           </Stats>
-          <div className="fields"><Field label="USD per tXAU" value={form.usd} set={set("usd")} /></div>
-          <div className="actions">
-            <button onClick={async () => { setQuote("Asking CoinGecko…"); try { const { setup } = await import("stocky-off-chain"); const v = await setup.fetchUsd("pax-gold"); set("usd")(String(v)); setQuote(null); } catch (e) { setQuote(`CoinGecko did not answer: ${(e as Error).message}`); } }}>Use CoinGecko&apos;s price</button>
+          <div className="fields"><Field label={`USD per ${t.collateral.ticker}`} value={form.usd} set={set("usd")} /></div>
+          {source && <div className="actions">
+            <button onClick={async () => { setQuote("Asking CoinGecko…"); try { const { setup } = await import("stocky-off-chain"); const v = await setup.fetchUsd(source); set("usd")(String(v)); setQuote(null); } catch (e) { setQuote(`CoinGecko did not answer: ${(e as Error).message}`); } }}>Use CoinGecko&apos;s price</button>
             {quote && <span className="hint">{quote}</span>}
-          </div>
+          </div>}
           <Sign need="operator" label="Publish the price" problem={ok ? null : "Type a price in USD"}
             summary={ok && <>Rewrites the feed with {usd} USD per {t.collateral.ticker}, valid for an hour.</>}
             build={async (st, setup) => st.build("oracle-publish", await setup.publishPriceParts(st, setup.priceFrom(usd, m.oracleScale)))} />
@@ -763,7 +748,7 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
       );
     }
     case "risk": {
-      const risky = s.lines.filter((l) => l.state === "liquidatable");
+      const risky = s.lines.filter((l) => l.state === "liquidatable" && (!item.id || l.id === item.id));
       if (risky.length === 0) return <p className="card note">No line is past the liquidation line{s.price?.fresh ? "" : ", and the price is stale"}.</p>;
       return (
         <section className="card">
@@ -803,32 +788,6 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
         </section>
       );
     }
-    case "lines":
-      return (
-        <section className="card">
-          <h3>Every line</h3>
-          {s.lines.length === 0 && <p className="hint">No open line.</p>}
-          {s.lines.map((l) => (
-            <div className="sub" key={l.id}>
-              <h4><button className="link" onClick={() => open({ card: "line", id: l.id }, `How is line ${short(l.id, 6, 0)} doing?`)}>{lineName(l)}</button> <Health state={l.state} /> <span className="hint">{l.cards.length} allowance{l.cards.length === 1 ? "" : "s"}</span></h4>
-              <LineChart line={l} s={s} />
-            </div>
-          ))}
-        </section>
-      );
-    case "activity":
-      return (
-        <section className="card">
-          <h3>Activity</h3>
-          <p className="hint">The transactions recorded in deployments/preprod.json, newest first. Every other transaction is on the explorer under the market&apos;s addresses.</p>
-          <div className="scroll">
-            <table>
-              <thead><tr><th>Action</th><th>Transaction</th></tr></thead>
-              <tbody>{s.activity.map((entry) => <tr key={entry.label}><td>{entry.label}</td><td><TxLink hash={entry.txHash} /></td></tr>)}</tbody>
-            </table>
-          </div>
-        </section>
-      );
   }
 }
 
@@ -889,7 +848,7 @@ export function Session({ view }: { view: View }) {
   return (
     <DoneContext.Provider value={(label, hash) => setDone({ label, hash })}>
     <div className="page">
-      <section className="panel" aria-label="At a glance"><Panel view={view} open={open} /></section>
+      <section className="panel" aria-label="At a glance"><Panel view={view} /></section>
       {view !== "user" && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
       {list.length > 0 && (
         <ul className="tasks" aria-label="Tasks">

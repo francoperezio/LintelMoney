@@ -28,6 +28,9 @@ type App = {
 };
 const AppContext = createContext<App | null>(null);
 
+/** The market a Sign acts on when it names none (index of `marketsOf`): Manage market sets it per market. */
+export const MarketIx = createContext(0);
+
 /** Told when a signed action is on-chain, so the open card can show the result. */
 export const DoneContext = createContext<(label: string, hash: string) => void>(() => {});
 
@@ -60,13 +63,15 @@ type Phase = { phase: "idle" } | { phase: "busy"; text: string } | { phase: "sen
 export function Sign({ need = "wallet", label, summary, problem, build, market }: { need?: Need; label: string; summary?: ReactNode; problem?: string | null; build: Build; /** Index of the market `build` acts on. */ market?: number }) {
   const app = useApp();
   const done = useContext(DoneContext);
+  const scope = useContext(MarketIx);
+  const ix = market ?? scope;
   const [state, setState] = useState<Phase>({ phase: "idle" });
   const blocked = app.block(need);
   if (blocked?.hide) return <p className="hint">{blocked.reason}</p>;
   async function go() {
     setState({ phase: "busy", text: "Building the transaction…" });
     try {
-      const hash = await app.sign(build, (text) => setState({ phase: "busy", text }), market);
+      const hash = await app.sign(build, (text) => setState({ phase: "busy", text }), ix);
       setState({ phase: "sent", hash });
       await waitFor(hash);
       setState({ phase: "done", hash });
@@ -139,7 +144,7 @@ function Frame({ children }: { children: ReactNode }) {
           <Link href="/" className="brand" aria-label="LintelMoney, back to the landing">LintelMoney</Link>
           <nav className="tabs" aria-label="Screens">
             {TABS.map(([slug, label]) => (
-              <Link key={slug} href={`/app/${slug}`} aria-current={pathname === `/app/${slug}` ? "page" : undefined}>{label}</Link>
+              <Link key={slug} href={`/app/${slug}`} aria-current={pathname === `/app/${slug}` || pathname.startsWith(`/app/${slug}/`) ? "page" : undefined}>{label}</Link>
             ))}
           </nav>
           <div className="account">

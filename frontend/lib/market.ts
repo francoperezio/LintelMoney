@@ -39,8 +39,14 @@ export type Price = { price: bigint; created: number; expiry: number; fresh: boo
 export type Roles = { issuer: boolean; operator: boolean; holder: boolean };
 export type WalletView = { address: string; keyHash: string; roles: Roles; stable: bigint; collateral: bigint; shares: bigint };
 
-/** One market as the Liquidity screen shows it: its collateral's ticker, its pool and the wallet's shares of it. */
-export type MarketColumn = { ticker: string; share: Token; pool: Pool | null; shares: bigint };
+/** One market: its collateral, settings, pool, price and lines, and the wallet's shares of it. `ix` indexes `marketsOf`, what `sign` takes. */
+export type MarketColumn = {
+  ix: number; ticker: string; name: string; collateral: Token; share: Token;
+  settings: { current: MarketSettings; pending: Pending<MarketSettings> | null };
+  pool: Pool | null; price: Price | null; lines: Line[]; shares: bigint;
+  /** The CoinGecko id the mock feed follows, or null for a fixed price. */
+  source: string | null;
+};
 
 /** One asset of the issuer: what was minted (null when the provider cannot say) and what the wallet holds. */
 export type AssetRow = { asset: IssuedAsset; supply: bigint | null; held: bigint };
@@ -58,8 +64,6 @@ export type MarketSnapshot = {
   holders: { current: string[]; pending: Pending<{ holders: string[] }> | null };
   /** Every asset of the issuer, the collateral first. */
   assets: AssetRow[];
-  /** Deployment transactions, newest first. */
-  activity: { label: string; txHash: string }[];
   wallet: WalletView | null;
 };
 
@@ -76,7 +80,7 @@ export type Raw = {
   wallet: { address: string; keyHash: string; stable: bigint; collateral: bigint; shares: bigint } | null;
   assets: AssetRow[];
   /** Every market, the first one's view being `view`; `shares` are the wallet's. */
-  markets: { ticker: string; share: string; view: PoolView | null; shares: bigint }[];
+  markets: { ix: number; collateral: Token; share: string; market: Settings<MarketSettings>; view: Omit<MarketView, "settings"> | null; shares: bigint; source: string | null }[];
 };
 type PoolView = Pick<MarketView, "pool" | "shareValue" | "utilizationBps" | "supplyRateBps">;
 
@@ -86,6 +90,18 @@ const poolOf = (v: PoolView): Pool => ({
   reserve: v.pool.accrued.reserve, index: v.pool.accrued.index, rateBpsYear: v.pool.accrued.rateBpsYear, feeBps: v.pool.accrued.feeBps,
   shareValue: v.shareValue, utilizationBps: v.utilizationBps, supplyRateBps: v.supplyRateBps,
 });
+
+// ponytail: the registry carries tickers only; one name per preprod asset.
+const NAMES: Record<string, string> = { tXAU: "Gold", tXAG: "Silver", tUSTB: "T-bills" };
+const pendingOf = <T, U>(x: Settings<T>, f: (y: T) => U) => (x.next && x.nextApply !== null ? { ...f(x.next), applyAfter: x.nextApply } : null);
+const priceOf = (v: Omit<MarketView, "settings"> | null): Price | null => (v?.feed ? { price: v.price, created: v.feed.created, expiry: v.feed.expiry, fresh: v.fresh } : null);
+const linesOf = (v: Omit<MarketView, "settings"> | null, s: MarketSettings): Line[] => (v?.lines ?? []).map((l) => ({
+  ref: l.ref, out: out(l.ref), id: l.datum.id, borrower: l.datum.borrower, ownerKey: l.datum.owner.hash, datum: l.datum,
+  debt: l.debt, collateralQty: l.datum.collateralQty, creditLimit: l.datum.creditLimit, periodMs: l.datum.periodMs,
+  value: l.value, ltvBps: l.ltvBps, stopPrice: l.stopPrice, liquidationPrice: l.liquidationPrice,
+  freeCollateral: l.freeCollateral, liquidation: l.liquidation, cards: l.cards,
+  state: l.liquidatable ? "liquidatable" : l.ltvBps > s.maxLtvBps ? "watch" : "healthy",
+}));
 
 const out = (ref: string): OutRef => ({ txHash: ref.split("#")[0], outputIndex: Number(ref.split("#")[1]) });
 
@@ -110,26 +126,22 @@ export function toSnapshot(raw: Raw): MarketSnapshot {
     share: { ticker: `s${d.usdrf.name}`, decimals: d.usdrf.decimals, unit: raw.units.share },
   };
   const s = raw.market.current;
-  const pending = <T, U>(x: Settings<T>, f: (y: T) => U) => (x.next && x.nextApply !== null ? { ...f(x.next), applyAfter: x.nextApply } : null);
   const v = raw.view;
   const key = raw.wallet?.keyHash;
   const holders = (h: { holders: { hash: string }[] }) => ({ holders: h.holders.map((x) => x.hash) });
   return {
     asOf: raw.now, tokens,
-    settings: { current: s, pending: pending(raw.market, (x) => x) },
-    holders: { current: holders(raw.holders.current).holders, pending: pending(raw.holders, holders) },
+    settings: { current: s, pending: pendingOf(raw.market, (x) => x) },
+    holders: { current: holders(raw.holders.current).holders, pending: pendingOf(raw.holders, holders) },
     assets: raw.assets,
     pool: v && poolOf(v),
-    markets: raw.markets.map((m) => ({ ticker: m.ticker, share: { ...tokens.share, unit: m.share }, pool: m.view && poolOf(m.view), shares: m.shares })),
-    price: v?.feed ? { price: v.price, created: v.feed.created, expiry: v.feed.expiry, fresh: v.fresh } : null,
-    lines: (v?.lines ?? []).map((l) => ({
-      ref: l.ref, out: out(l.ref), id: l.datum.id, borrower: l.datum.borrower, ownerKey: l.datum.owner.hash, datum: l.datum,
-      debt: l.debt, collateralQty: l.datum.collateralQty, creditLimit: l.datum.creditLimit, periodMs: l.datum.periodMs,
-      value: l.value, ltvBps: l.ltvBps, stopPrice: l.stopPrice, liquidationPrice: l.liquidationPrice,
-      freeCollateral: l.freeCollateral, liquidation: l.liquidation, cards: l.cards,
-      state: l.liquidatable ? "liquidatable" : l.ltvBps > s.maxLtvBps ? "watch" : "healthy",
+    markets: raw.markets.map((m) => ({
+      ix: m.ix, ticker: m.collateral.ticker, name: NAMES[m.collateral.ticker] ?? m.collateral.ticker, collateral: m.collateral, share: { ...tokens.share, unit: m.share },
+      settings: { current: m.market.current, pending: pendingOf(m.market, (x) => x) },
+      pool: m.view && poolOf(m.view), price: priceOf(m.view), lines: linesOf(m.view, m.market.current), shares: m.shares, source: m.source,
     })),
-    activity: Object.entries(d.txs).reverse().map(([label, txHash]) => ({ label, txHash })),
+    price: priceOf(v),
+    lines: linesOf(v, s),
     wallet: raw.wallet && {
       ...raw.wallet,
       roles: {
@@ -162,15 +174,15 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
     const { walletKey, qtyOf, marketsOf } = await (lib ??= import("stocky-off-chain"));
     const s = await stockyFor(wallet);
     // Every market with a pool script; the first is `s`.
-    const others = await Promise.all(marketsOf(DEPLOYMENT).map((d, i) => (d.market ? stockyFor(wallet, i) : null)));
-    const all = others.filter((x): x is Stocky => x !== null);
+    const others = await Promise.all(marketsOf(DEPLOYMENT).map(async (d, ix) => (d.market ? { ix, x: await stockyFor(wallet, ix) } : null)));
+    const all = others.filter((m): m is { ix: number; x: Stocky } => m !== null);
     const now = Date.now();
     const me = async () => {
       if (!wallet) return null;
       const { address, keyHash } = await walletKey(wallet);
       const [utxos, held] = await Promise.all([wallet.getUtxos(), s.heldBy({ kind: "key", hash: keyHash })]);
       const sum = (unit: string) => utxos.reduce((t, u) => t + qtyOf(u, unit), 0n);
-      return { address, keyHash, held, stable: sum(s.w.usdrf.unit), shares: sum(s.market.shareUnit), collateral: held[s.issuer.unit] ?? 0n, sharesOf: all.map((x) => sum(x.market.shareUnit)) };
+      return { address, keyHash, held, stable: sum(s.w.usdrf.unit), shares: sum(s.market.shareUnit), collateral: held[s.issuer.unit] ?? 0n, sharesOf: all.map(({ x }) => sum(x.market.shareUnit)) };
     };
     // The issuer's assets, read from chain; the collateral alone if the registry cannot be read.
     const assets = async (held: Promise<Record<string, bigint> | undefined>) => {
@@ -180,10 +192,15 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
     };
     // A market with no pool yet reads as live, with no pool: the admin screen creates it.
     const mine = me();
+    // Another market's settings come with its view; with no pool yet, read alone.
+    const read = (x: Stocky) => x.marketView(now).then((v) => ({ market: v.settings, view: v as typeof v | null }), () => x.readMarket().then((m) => ({ market: m, view: null })));
     const [holders, market, view, w, rows, pools] = await Promise.all([s.readIssuer(), s.readMarket(), s.marketView(now).catch(() => null), mine, assets(mine.then((x) => x?.held)),
-      Promise.all(all.slice(1).map((x) => x.marketView(now).catch(() => null)))]);
+      Promise.all(all.slice(1).map(({ x }) => read(x)))]);
     const mineView = w && { address: w.address, keyHash: w.keyHash, stable: w.stable, shares: w.shares, collateral: w.collateral };
-    const markets = all.map((x, i) => ({ ticker: x.issuer.ticker, share: x.market.shareUnit, view: i === 0 ? view : pools[i - 1]!, shares: w?.sharesOf[i] ?? 0n }));
+    const markets = all.map(({ ix, x }, i) => ({
+      ix, collateral: x.issuer.collateral, share: x.market.shareUnit, ...(i === 0 ? { market, view } : pools[i - 1]!), shares: w?.sharesOf[i] ?? 0n,
+      source: x.input.deployment.oracle?.source?.id ?? null,
+    }));
     return { status: "live", snapshot: toSnapshot({ now, units: { stable: s.w.usdrf.unit, collateral: s.issuer.unit, share: s.market.shareUnit }, holders, market, view, wallet: mineView, assets: rows, markets }) };
   } catch (cause) {
     console.error(cause);
@@ -221,5 +238,53 @@ export function actionBlock(market: MarketState, wallet: { connected: boolean; n
   if (need !== "wallet" && !roles?.[need]) return { reason: NOT_ROLE[need], hide: need !== "holder" };
   return null;
 }
+
+// Manage market: every market at a glance and every borrower across them.
+
+/** The tickers of the deployment, the first market first: the routes of Manage market. */
+export const TICKERS = [DEPLOYMENT, ...(DEPLOYMENT.markets ?? [])].map((d) => d.collateral.ticker ?? d.collateral.name);
+export const slugOf = (ticker: string) => ticker.toLowerCase();
+
+/** The snapshot as one market sees it, so a panel written for the first market works on any. */
+export const scoped = (s: MarketSnapshot, m: MarketColumn): MarketSnapshot =>
+  ({ ...s, tokens: { ...s.tokens, collateral: m.collateral, share: m.share }, settings: m.settings, pool: m.pool, price: m.price, lines: m.lines });
+
+const RANK: Record<LineState, number> = { healthy: 0, watch: 1, liquidatable: 2 };
+/** Riskier first: past the liquidation threshold, then past the borrow limit, then by LTV (thresholds differ by market). */
+const riskier = (a: Line, b: Line) => RANK[b.state] - RANK[a.state] || (b.ltvBps > a.ltvBps ? 1 : b.ltvBps < a.ltvBps ? -1 : 0);
+export const byRisk = (lines: Line[]) => [...lines].sort(riskier);
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+export type Flag = { text: string; tone: "warn" | "bad" | "muted" };
+/** The one thing that matters about a market now. */
+export function marketFlag(m: MarketColumn): Flag {
+  if (!m.pool) return { text: "No pool yet", tone: "muted" };
+  if (!m.price) return { text: "No price yet: spending paused", tone: "bad" };
+  if (!m.price.fresh) return { text: "Price stale: spending paused", tone: "bad" };
+  const past = m.lines.filter((l) => l.state === "liquidatable").length, near = m.lines.filter((l) => l.state === "watch").length;
+  if (past) return { text: `${count(past, "line")} past the threshold`, tone: "bad" };
+  if (near) return { text: `${count(near, "line")} near the threshold`, tone: "warn" };
+  return { text: m.lines.length ? "All lines healthy" : "No open lines", tone: "muted" };
+}
+
+export type Borrower = { owner: string; lines: { market: MarketColumn; line: Line }[]; owed: bigint; worst: LineState };
+/** Every line owner across markets, each with its lines riskiest first; owners by their riskiest line. */
+export function borrowers(markets: MarketColumn[]): Borrower[] {
+  const by = new Map<string, Borrower>();
+  for (const market of markets) for (const line of market.lines) {
+    const b = by.get(line.ownerKey) ?? { owner: line.ownerKey, lines: [], owed: 0n, worst: "healthy" as LineState };
+    b.lines.push({ market, line });
+    b.owed += line.debt;
+    by.set(line.ownerKey, b);
+  }
+  const all = [...by.values()].map((b) => {
+    const lines = b.lines.sort((x, y) => riskier(x.line, y.line));
+    return { ...b, lines, worst: lines[0]!.line.state };
+  });
+  return all.sort((x, y) => riskier(x.lines[0]!.line, y.lines[0]!.line));
+}
+
+/** How long ago, shortly: "4 min", "2 h", "3 d". */
+export const ago = (ms: number) => (ms < 3_600_000 ? `${Math.max(0, Math.floor(ms / 60_000))} min` : ms < 172_800_000 ? `${Math.floor(ms / 3_600_000)} h` : `${Math.floor(ms / 86_400_000)} d`);
 
 export { RAY };
