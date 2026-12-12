@@ -31,9 +31,9 @@ A user is a wallet: signing in is connecting Lace on preprod; there are no accou
 |---|---|---|
 | `/` | | The landing |
 | `/app/user` | My line | Your line if you own one (plan it, open it, give allowances, repay, add or take out gold, close) and the allowances someone gave you (pay with each) |
-| `/app/provider` | Provide USDrf | Get test USDrf, deposit, withdraw, the market's share value and APY |
-| `/app/issuer` | Issue assets | Enable a holder (KYC), mint tXAU to a holder |
-| `/app/admin` | Manage risk | Create the market, change the rate or risk, update the mock price, liquidate, sync and collect, every line, latest activity |
+| `/app/provider` | Liquidity | Get test USDrf, deposit, withdraw, the market's share value and APY |
+| `/app/issuer` | Assets | Enable a holder (KYC), mint tXAU to a holder |
+| `/app/admin` | Manage market | Create the market, change the rate or risk, update the mock price, liquidate, sync and collect, every line, latest activity |
 | `/app/judges` | For judges | The story, the on-chain checks and the measured costs |
 
 ### Audit trail
@@ -84,7 +84,7 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 | Validators and tests (`on-chain/`) | done: `market` (pool, lines, vaults), `mock_oracle`, `rwa`, `test_token` |
 | Transaction library and CLI (`off-chain/`) | done |
 | End-to-end tests on the devnet | done: `off-chain/src/lending.integration.test.ts` |
-| Frontend with Lace (`frontend/`) | done: My line, Provide USDrf, Issue assets, Manage risk, For judges |
+| Frontend with Lace (`frontend/`) | done: My line, Manage market, Liquidity, Assets, For judges |
 | Preprod deployment | done: one tXAU market, a demo deposit, and a demo line that opened, spent and repaid |
 | Family members without a wallet, local payment partner, AUD on-ramp | open: see `[INPUT]` in [`spec/card.md`](spec/card.md) |
 

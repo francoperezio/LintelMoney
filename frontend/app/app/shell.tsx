@@ -9,7 +9,7 @@ import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LineSta
 import { useWallet, WalletProvider } from "../../lib/wallet";
 
 const EXPLORER = "https://preprod.cardanoscan.io/";
-const TABS = [["user", "My line"], ["provider", "Provide USDrf"], ["issuer", "Issue assets"], ["admin", "Manage risk"]] as const;
+const TABS = [["user", "My line"], ["admin", "Manage market"], ["provider", "Liquidity"], ["issuer", "Assets"]] as const;
 
 // What every screen shares: the market snapshot, whether a wallet is acting, why an action is off, and how to sign.
 

@@ -76,7 +76,7 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 ### Frontend — Next.js (`frontend/`, TypeScript)
 
-The landing at `/` and one screen per actor at `/app/<view>`: `user` (tab "My line": your line if you own one, and the allowances someone gave you), `provider` (Provide USDrf), `issuer` (Issue assets) and `admin` (Manage risk), plus `/app/judges` (For judges). Each screen shows the connected Lace wallet's assets at a glance and a button for every task of that actor; each button opens its own panel. The buttons are a pure function of the screen and the wallet state (`lib/actions.ts`, tested in `lib/actions.test.ts`); a task the wallet cannot do yet stays visible, disabled, with the reason. Chain reads live in `lib/market.ts`. Keys are read from the root `.env.local` (see `.env.example`). Official docs: https://nextjs.org/docs
+The landing at `/` and one screen per actor at `/app/<view>`: `user` (tab "My line": your line if you own one, and the allowances someone gave you), `provider` (Liquidity), `issuer` (Assets) and `admin` (Manage market), plus `/app/judges` (For judges). Each screen shows the connected Lace wallet's assets at a glance and a button for every task of that actor; each button opens its own panel. The buttons are a pure function of the screen and the wallet state (`lib/actions.ts`, tested in `lib/actions.test.ts`); a task the wallet cannot do yet stays visible, disabled, with the reason. Chain reads live in `lib/market.ts`. Keys are read from the root `.env.local` (see `.env.example`). Official docs: https://nextjs.org/docs
 
 ## Specification (`spec/`)
 
