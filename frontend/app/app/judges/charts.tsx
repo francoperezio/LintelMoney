@@ -27,7 +27,7 @@ const pct = (p: bigint) => `${n(Math.round((1 - usd(p) / usd(PRICE)) * 1000) / 1
 export function ArchViz() {
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 250`} role="img" aria-label="Providers deposit into the pool UTxO at the market script. The line UTxO, also at the market script, holds the cards in its datum. The vault UTxO at the CIP-113 address holds the collateral, owned by the market. A card payment spends the pool and the line and reads the settings and the oracle feed; it never touches the vault.">
+      <svg viewBox={`0 0 ${W} 250`} role="img" aria-label="Providers deposit into the pool UTxO at the market script. The line UTxO, also at the market script, holds the allowances in its datum. The vault UTxO at the CIP-113 address holds the collateral, owned by the market. A payment spends the pool and the line and reads the settings and the oracle feed; it never touches the vault.">
         <g className="lit">
           <rect className="box" x={20} y={14} width={180} height={52} rx={8} />
           <text x={110} y={36} textAnchor="middle" className="strong">Pool UTxO</text>
@@ -36,7 +36,7 @@ export function ArchViz() {
         <g className="lit" style={{ animationDelay: "120ms" }}>
           <rect className="box" x={230} y={14} width={180} height={52} rx={8} />
           <text x={320} y={36} textAnchor="middle" className="strong">Line UTxO</text>
-          <text x={320} y={54} textAnchor="middle">market script · datum: debt, cards</text>
+          <text x={320} y={54} textAnchor="middle">market script · datum: debt, allowances</text>
         </g>
         <g style={{ animationDelay: "240ms" }}>
           <rect className="box" x={440} y={14} width={180} height={52} rx={8} />
@@ -52,7 +52,7 @@ export function ArchViz() {
         <text x={530} y={128} textAnchor="middle">Oracle feed · price, age</text>
 
         <rect className="box lit-box" x={230} y={176} width={180} height={34} rx={17} />
-        <text x={320} y={198} textAnchor="middle" className="strong">Spend · signed by a card</text>
+        <text x={320} y={198} textAnchor="middle" className="strong">Spend · signed by an allowance holder</text>
         <path className="flow" pathLength={1} d="M290 176C290 120 110 120 110 66" />
         <path className="flow" pathLength={1} d="M320 176V66" />
         <path className="flow back" pathLength={1} d="M230 193H200V140" />
@@ -71,11 +71,11 @@ export function PlanViz() {
   const stopAt = value * Number(S.maxLtvBps) / 1e4, liqAt = value * Number(S.liquidationThresholdBps) / 1e4;
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 132`} role="img" aria-label={`Rosa locks ${n(usd(ROSA.qty))} tXAU worth ${n(value)}. Her line of 1,000 sits under ${n(stopAt)}, where cards stop, and ${n(liqAt)}, where liquidation starts.`}>
+      <svg viewBox={`0 0 ${W} 132`} role="img" aria-label={`Rosa locks ${n(usd(ROSA.qty))} tXAU worth ${n(value)}. Her line of 1,000 sits under ${n(stopAt)}, where spending stops, and ${n(liqAt)}, where liquidation starts.`}>
         <text x={x0} y={16}>Locked: {n(usd(ROSA.qty))} tXAU × 2,000 = <tspan className="strong">{n(value)}</tspan></text>
         <rect className="tank" x={x0} y={30} width={span} height={40} rx={6} />
         <rect className="bar ink" x={x0} y={30} width={s(usd(LINE)) - x0} height={40} rx={6} />
-        <g className="limit"><path pathLength={1} d={`M${s(stopAt)} 22V80`} /><text x={s(stopAt) - 6} y={92} textAnchor="end">70% · cards stop</text></g>
+        <g className="limit"><path pathLength={1} d={`M${s(stopAt)} 22V80`} /><text x={s(stopAt) - 6} y={92} textAnchor="end">70% · spending stops</text></g>
         <g className="limit"><path pathLength={1} d={`M${s(liqAt)} 22V80`} /><text x={s(liqAt) + 6} y={92}>80% · liquidation</text></g>
         <text x={x0} y={114}>Line <tspan className="strong">1,000</tspan> at full use · <tspan className="strong">{n(usd(ROSA.costYear))}</tspan> a year at 8% · debt only on what is spent</text>
       </svg>
@@ -112,7 +112,7 @@ export function CardsViz() {
         })}
         <text x={0} y={140}>Line debt <tspan className="strong">{n(usd(debt))}</tspan> of 1,000. The brother&apos;s next 20 fails on-chain: 210 is over his 200.</text>
       </svg>
-      <figcaption>Available is the least of the card&apos;s limit left, the line&apos;s credit left, the 70% limit left and the pool&apos;s cash. Each card resets 30 days after its period started.</figcaption>
+      <figcaption>Available is the least of the allowance&apos;s limit left, the line&apos;s credit left, the 70% limit left and the pool&apos;s cash. Each allowance resets 30 days after its period started.</figcaption>
     </figure>
   );
 }
@@ -127,10 +127,10 @@ export function DropViz() {
   const sold = liquidatable(LINE, ROSA.qty, at, S);
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 226`} role="img" aria-label={`1,000 owed on 1 tXAU. Below ${n(stop)} (a ${pct(ROSA.stopPrice)} fall) the cards stop. Below ${n(liq)} (a ${pct(ROSA.liquidationPrice)} fall) anyone may liquidate. At 1,240 the sale pays ${n(usd(toPool))} to the pool and ${n(usd(surplus))} to Rosa.`}>
+      <svg viewBox={`0 0 ${W} 226`} role="img" aria-label={`1,000 owed on 1 tXAU. Below ${n(stop)} (a ${pct(ROSA.stopPrice)} fall) spending stops. Below ${n(liq)} (a ${pct(ROSA.liquidationPrice)} fall) anyone may liquidate. At 1,240 the sale pays ${n(usd(toPool))} to the pool and ${n(usd(surplus))} to Rosa.`}>
         <rect className="zone grace" x={L} y={y(stop)} width={R - L} height={y(liq) - y(stop)} />
         <rect className="zone bad" x={L} y={y(liq)} width={R - L} height={B - y(liq)} />
-        <g className="threshold"><path pathLength={1} d={`M${L} ${y(stop)}H${R}`} /><text x={R} y={y(stop) - 6} textAnchor="end">{n(stop)} · −{pct(ROSA.stopPrice)} · cards stop, Rosa is told</text></g>
+        <g className="threshold"><path pathLength={1} d={`M${L} ${y(stop)}H${R}`} /><text x={R} y={y(stop) - 6} textAnchor="end">{n(stop)} · −{pct(ROSA.stopPrice)} · spending stops, Rosa is told</text></g>
         <g className="threshold"><path pathLength={1} d={`M${L} ${y(liq)}H${R}`} /><text x={R} y={y(liq) - 6} textAnchor="end">{n(liq)} · −{pct(ROSA.liquidationPrice)} · liquidation</text></g>
         {[2_000, 1_600, 1_200].map((p) => <text key={p} x={L - 10} y={y(p) + 4} textAnchor="end">{n(p)}</text>)}
         <path className="price" pathLength={1} d={`M${L} ${y(2_000)}H200L280 ${y(1_700)}L360 ${y(1_400)}`} />
@@ -177,7 +177,7 @@ export function PriceAgeViz() {
   const x0 = 20, span = 600, d = (min: number) => x0 + (min / 90) * span;
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 86`} role="img" aria-label="A price is accepted for one hour. After that card payments, collateral withdrawals and liquidations stop; repayments, card changes, adding collateral and closing continue.">
+      <svg viewBox={`0 0 ${W} 86`} role="img" aria-label="A price is accepted for one hour. After that payments, collateral withdrawals and liquidations stop; repayments, allowance changes, adding collateral and closing continue.">
         <rect className="bar ok" x={x0} y={18} width={d(60) - x0} height={14} rx={3} />
         <rect className="bar stale" x={d(60)} y={18} width={d(90) - d(60)} height={14} rx={3} style={{ animationDelay: "250ms" }} />
         <text x={x0} y={12}>the feed publishes a price</text>

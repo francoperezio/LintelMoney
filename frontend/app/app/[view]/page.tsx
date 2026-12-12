@@ -1,7 +1,7 @@
 import type { View } from "../../../lib/actions";
 import { Session } from "../session";
 
-const VIEWS: View[] = ["family", "card", "provider", "issuer", "admin"];
+const VIEWS: View[] = ["user", "provider", "issuer", "admin"];
 
 export const dynamicParams = false;
 export const generateStaticParams = () => VIEWS.map((view) => ({ view }));

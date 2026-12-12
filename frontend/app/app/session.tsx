@@ -15,8 +15,7 @@ import { amount, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from
 // by the browser from the market snapshot.
 
 const SCREEN: Record<View, { ask: string; lead: string }> = {
-  family: { ask: "What do you want to do for your family?", lead: "Lock part of your savings, get a line in dollars, and give your family cards that spend from it. Your savings stay yours." },
-  card: { ask: "What do you want to pay?", lead: "Your card spends from a family line, up to its monthly limit. The person who gave you the card sees every payment." },
+  user: { ask: "What do you want to do for your family?", lead: "Lock part of your savings, get a line in dollars, and give your family allowances that spend from it. Or spend the allowance someone gave you, up to its monthly limit." },
   provider: { ask: "What do you want to do with your dollars?", lead: "Deposit USDrf into the market's pool, earn the interest family lines pay, withdraw any time there is cash." },
   issuer: { ask: "What do you want to review as the issuer?", lead: "Who may hold tXAU, and who receives it." },
   admin: { ask: "What do you want to run in the market?", lead: "The rate and risk settings, the price feed, liquidations and the protocol's fee." },
@@ -60,7 +59,7 @@ const time = (ms: number) => new Date(ms).toLocaleString("en", { dateStyle: "med
 const perToken = (s: MarketSnapshot, feedPrice: bigint) => (feedPrice * 10n ** BigInt(s.tokens.collateral.decimals)) / s.settings.current.oracleScale;
 
 function LineChart({ line, s }: { line: Line; s: MarketSnapshot }) {
-  return <Bar token={s.tokens.stable} total={larger(line.value, line.debt)} mark={{ name: "Cards stop past", value: debtLimit(s, line.collateralQty) }} parts={[{ name: "Debt", value: line.debt, tone: line.state === "healthy" ? "accent" : "bad" }]} />;
+  return <Bar token={s.tokens.stable} total={larger(line.value, line.debt)} mark={{ name: "Spending stops past", value: debtLimit(s, line.collateralQty) }} parts={[{ name: "Debt", value: line.debt, tone: line.state === "healthy" ? "accent" : "bad" }]} />;
 }
 
 const KEY = /^[0-9a-f]{56}$/;
@@ -93,7 +92,7 @@ function Rows<T>({ title, items, empty, row }: { title: string; items: T[]; empt
 function PriceStat({ s }: { s: MarketSnapshot }) {
   const t = s.tokens;
   if (!s.price) return <Stat label={`Price of ${t.collateral.ticker}`} value="—" caption="No price feed yet" />;
-  return <Stat label={`Price of ${t.collateral.ticker}`} value={whole(perToken(s, s.price.price), t.stable)} caption={s.price.fresh ? `${t.stable.ticker}, published ${time(s.price.created)}` : "Stale: card payments and liquidations wait for a new price"} />;
+  return <Stat label={`Price of ${t.collateral.ticker}`} value={whole(perToken(s, s.price.price), t.stable)} caption={s.price.fresh ? `${t.stable.ticker}, published ${time(s.price.created)}` : "Stale: payments and liquidations wait for a new price"} />;
 }
 
 // What each actor sees above the chat.
@@ -117,7 +116,7 @@ function Family({ s }: { s: MarketSnapshot }) {
   return (
     <>
       <header className="title"><h1>My family line</h1>{line && <Health state={line.state} />}</header>
-      {line && line.state !== "healthy" && <p className="alert" role="alert"><strong>{line.state === "liquidatable" ? "The collateral can be sold." : "The cards stopped."}</strong> {t.collateral.ticker} fell. Repay a part or add collateral{line.state === "liquidatable" ? " before someone buys it at a discount" : " and the cards work again"}.</p>}
+      {line && line.state !== "healthy" && <p className="alert" role="alert"><strong>{line.state === "liquidatable" ? "The collateral can be sold." : "Spending stopped."}</strong> {t.collateral.ticker} fell. Repay a part or add collateral{line.state === "liquidatable" ? " before someone buys it at a discount" : " and spending works again"}.</p>}
       {!me ? <p className="hint">Connect Lace to see your line, your money and your assets.</p> : (
         <div className="duo">
           <section className="card" aria-label="Money">
@@ -151,10 +150,10 @@ function CardPills({ open }: { open: (ref: CardRef, said: string) => void }) {
   if (!s || !line?.cards.length) return null;
   const t = s.tokens.stable;
   return (
-    <Rows title="Cards" items={line.cards} empty="" row={(c) => {
+    <Rows title="Allowances" items={line.cards} empty="" row={(c) => {
       const ix = line.cards.indexOf(c);
       return (
-        <button key={ix} className="row pill" onClick={() => open({ card: "cards", id: line.id, ix }, `Card ${ix + 1}`)}>
+        <button key={ix} className="row pill" onClick={() => open({ card: "cards", id: line.id, ix }, `Allowance ${ix + 1}`)}>
           <span className="mono" title={c.holder.hash}>{short(c.holder.hash, 8, 4)}</span>
           <span className="hint">{c.frozen ? "Frozen" : `${whole(c.available, t)} of ${whole(c.limit, t)} left`}</span>
         </button>
@@ -184,18 +183,21 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
       <Health state={line.state} />
     </button>
   );
-  if (view === "family") return <Family s={s} />;
-  if (view === "card") {
-    if (!me) return <p className="hint">Connect Lace to see your card.</p>;
-    const held = cardsOf(s, me.keyHash);
-    if (!held.length) return <p className="hint">No card for this wallet yet. Send your address to the family member who owns the line: Settings, Copy my address.</p>;
+  if (view === "user") {
+    // The owner's line, the allowances the wallet holds, or both; with neither, the line's starting state.
+    const held = me ? cardsOf(s, me.keyHash) : [];
     return (
-      <Stats>
-        {held.map(({ line, ix, card }) => (
-          <Stat key={`${line.id}:${ix}`} label={`Card ${ix + 1} · line ${short(line.id, 6, 0)}`} value={card.frozen ? "Frozen" : amount(card.available, t.stable)}
-            caption={card.frozen ? "Ask the line owner to unfreeze it" : `left to spend · ${whole(card.spentNow, t.stable)} of ${whole(card.limit, t.stable)} spent this month`} />
-        ))}
-      </Stats>
+      <>
+        {(myLine(s) || !held.length) && <Family s={s} />}
+        {held.length > 0 && (
+          <Stats>
+            {held.map(({ line, ix, card }) => (
+              <Stat key={`${line.id}:${ix}`} label={`Allowance ${ix + 1} · line ${short(line.id, 6, 0)}`} value={card.frozen ? "Frozen" : amount(card.available, t.stable)}
+                caption={card.frozen ? "Ask the line owner to unfreeze it" : `left to spend · ${whole(card.spentNow, t.stable)} of ${whole(card.limit, t.stable)} spent this month`} />
+            ))}
+          </Stats>
+        )}
+      </>
     );
   }
   if (view === "provider") {
@@ -261,7 +263,7 @@ function Plan({ s, open }: { s: MarketSnapshot; open: (ref: CardRef, said: strin
         <>
           <Stats>
             <Stat label="Lock" value={amount(o.qty, t.collateral)} caption={me ? `You have ${amount(me.collateral, t.collateral)}` : undefined} />
-            <Stat label="Cards stop if it falls to" value={amount(perToken(s, o.stopPrice), t.stable)} caption={`a fall of ${percent(fallBps(today, o.stopPrice))}, with the line fully used`} />
+            <Stat label="Spending stops if it falls to" value={amount(perToken(s, o.stopPrice), t.stable)} caption={`a fall of ${percent(fallBps(today, o.stopPrice))}, with the line fully used`} />
             <Stat label="Sold if it falls to" value={amount(perToken(s, o.liquidationPrice), t.stable)} caption={`a fall of ${percent(fallBps(today, o.liquidationPrice))}`} />
             <Stat label="Cost if fully used" value={amount(o.costYear, t.stable)} caption={`a year, at ${percent(m.rateBpsYear)}. Nothing spent, nothing owed`} />
           </Stats>
@@ -280,7 +282,7 @@ function CardRows({ rows, setRows, t, line, only }: { rows: Row[]; setRows: (r: 
   const edit = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <div className="sub">
-      <h4>Cards</h4>
+      <h4>Allowances</h4>
       <p className="hint">One per family member: paste the address they copy from their Lace (Settings, Copy my address). The limit renews every 30 days.</p>
       {only !== undefined && !rows.some((r) => r.was === only) && <p className="hint">Removed: save to take it off the line.</p>}
       {rows.map((r, i) => {
@@ -288,15 +290,15 @@ function CardRows({ rows, setRows, t, line, only }: { rows: Row[]; setRows: (r: 
         const now = r.was !== undefined ? line?.cards[r.was] : undefined;
         return (
           <div className="fields" key={i}>
-            {now ? <label>Card {i + 1}<span className="mono" title={now.holder.hash}>{short(now.holder.hash, 8, 4)} · {whole(now.spentNow, t)} spent</span></label>
-              : <Field label={`Card ${i + 1}: address`} mode="text" value={r.holder} set={(v) => edit(i, { holder: v })} />}
+            {now ? <label>Allowance {i + 1}<span className="mono" title={now.holder.hash}>{short(now.holder.hash, 8, 4)} · {whole(now.spentNow, t)} spent</span></label>
+              : <Field label={`Allowance ${i + 1}: address`} mode="text" value={r.holder} set={(v) => edit(i, { holder: v })} />}
             <Field label={`Monthly limit (${t.ticker})`} value={r.limit} set={(v) => edit(i, { limit: v })} />
             {line && <label><input type="checkbox" checked={r.frozen} onChange={(e) => edit(i, { frozen: e.target.checked })} /> Frozen</label>}
             <div className="actions"><button onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button></div>
           </div>
         );
       })}
-      {only === undefined && <div className="actions"><button disabled={rows.length >= MAX_CARDS} onClick={() => setRows([...rows, { holder: "", limit: "", frozen: false }])}>Add a card</button>{rows.length >= MAX_CARDS && <span className="hint">{MAX_CARDS} cards at most</span>}</div>}
+      {only === undefined && <div className="actions"><button disabled={rows.length >= MAX_CARDS} onClick={() => setRows([...rows, { holder: "", limit: "", frozen: false }])}>Add an allowance</button>{rows.length >= MAX_CARDS && <span className="hint">{MAX_CARDS} allowances at most</span>}</div>}
     </div>
   );
 }
@@ -304,7 +306,7 @@ function CardRows({ rows, setRows, t, line, only }: { rows: Row[]; setRows: (r: 
 const rowsProblem = (rows: Row[], t: Token) => {
   const i = rows.findIndex((r) => (r.was === undefined && !holderOk(r.holder)) || parseUnits(r.limit, t.decimals) === null);
   if (i < 0) return null;
-  return rows[i].was === undefined && !holderOk(rows[i].holder) ? `Card ${i + 1}: paste a preprod address` : `Card ${i + 1}: type a monthly limit`;
+  return rows[i].was === undefined && !holderOk(rows[i].holder) ? `Allowance ${i + 1}: paste a preprod address` : `Allowance ${i + 1}: type a monthly limit`;
 };
 
 function OpenLine({ s, fill }: { s: MarketSnapshot; fill?: Record<string, string> }) {
@@ -317,16 +319,16 @@ function OpenLine({ s, fill }: { s: MarketSnapshot; fill?: Record<string, string
   return (
     <section className="card">
       <h3>Open a line</h3>
-      <p>Your {t.collateral.ticker} moves into the line&apos;s vault and stays yours. Nothing is owed until a card pays; then interest runs only on what was spent.</p>
+      <p>Your {t.collateral.ticker} moves into the line&apos;s vault and stays yours. Nothing is owed until an allowance pays; then interest runs only on what was spent.</p>
       <div className="fields">
         <Field label={`Lock (${t.collateral.ticker})`} value={form.qty} set={set("qty")} />
         <Field label={`Line total (${t.stable.ticker})`} value={form.limit} set={set("limit")} />
       </div>
-      {qty > 0n && limit > backs && <p className="hint">At today&apos;s price this {t.collateral.ticker} backs {amount(backs, t.stable)}: the cards stop there, before the line total.</p>}
+      {qty > 0n && limit > backs && <p className="hint">At today&apos;s price this {t.collateral.ticker} backs {amount(backs, t.stable)}: spending stops there, before the line total.</p>}
       <CardRows rows={rows} setRows={setRows} t={t.stable} />
       {me && !me.roles.holder && <p className="hint">Only wallets the issuer enabled can lock {t.collateral.ticker}: get verified first.</p>}
       <Sign need="holder" label="Open the line" problem={problem}
-        summary={!problem && <>Locks {amount(qty, t.collateral)} and opens a line of {amount(limit, t.stable)} with {rows.length} card{rows.length === 1 ? "" : "s"}.</>}
+        summary={!problem && <>Locks {amount(qty, t.collateral)} and opens a line of {amount(limit, t.stable)} with {rows.length} allowance{rows.length === 1 ? "" : "s"}.</>}
         build={async (st) => st.openLine({
           collateralQty: qty, creditLimit: limit,
           cards: await Promise.all(rows.map(async (r) => ({ holder: await holderOf(r.holder), limit: units(r.limit, t.stable) }))),
@@ -341,27 +343,27 @@ function LineStatus({ line, s }: { line: Line; s: MarketSnapshot }) {
   return (
     <section className="card">
       <h3>{lineName(line)} <Health state={line.state} /></h3>
-      {line.state !== "healthy" && <p>{line.state === "liquidatable" ? "The debt is past the liquidation line: anyone may buy the collateral at a discount now." : "The cards stopped: at today's price the collateral backs less than the debt."} Repaying a part or adding collateral brings it back.</p>}
+      {line.state !== "healthy" && <p>{line.state === "liquidatable" ? "The debt is past the liquidation line: anyone may buy the collateral at a discount now." : "Spending stopped: at today's price the collateral backs less than the debt."} Repaying a part or adding collateral brings it back.</p>}
       <LineChart line={line} s={s} />
       <Stats>
         <Stat label="Owed" value={amount(line.debt, t.stable)} caption={`grows at ${s.pool ? percent(s.pool.rateBpsYear) : "the market rate"} a year`} />
         <Stat label="Left to spend" value={amount(lineAvailable(s, line), t.stable)} caption={`line total ${amount(line.creditLimit, t.stable)}`} />
         <Stat label="Locked" value={amount(line.collateralQty, t.collateral)} caption={`worth ${amount(line.value, t.stable)}`} />
-        <Stat label="Cards stop at" value={line.debt ? amount(perToken(s, line.stopPrice), t.stable) : "—"} caption={line.debt ? `sold at ${amount(perToken(s, line.liquidationPrice), t.stable)} per ${t.collateral.ticker}` : "Nothing owed"} />
+        <Stat label="Spending stops at" value={line.debt ? amount(perToken(s, line.stopPrice), t.stable) : "—"} caption={line.debt ? `sold at ${amount(perToken(s, line.liquidationPrice), t.stable)} per ${t.collateral.ticker}` : "Nothing owed"} />
       </Stats>
       <div className="sub">
         <h4>Statement, this period</h4>
-        {line.cards.length === 0 ? <p className="hint">No cards on this line.</p> : (
+        {line.cards.length === 0 ? <p className="hint">No allowances on this line.</p> : (
           <div className="scroll">
             <table>
-              <thead><tr><th>Card</th><th>Holder</th><th className="num">Limit</th><th className="num">Spent</th><th className="num">Left</th><th /></tr></thead>
+              <thead><tr><th>Allowance</th><th>Holder</th><th className="num">Limit</th><th className="num">Spent</th><th className="num">Left</th><th /></tr></thead>
               <tbody>{line.cards.map((c, i) => (
                 <tr key={i}><td>{i + 1}</td><td className="mono" title={c.holder.hash}>{short(c.holder.hash, 8, 4)}</td><td className="num">{whole(c.limit, t.stable)}</td><td className="num">{whole(c.spentNow, t.stable)}</td><td className="num">{whole(c.available, t.stable)}</td><td>{c.frozen && <span className="tag warn">Frozen</span>}</td></tr>
               ))}</tbody>
             </table>
           </div>
         )}
-        <p className="hint">A card&apos;s period lasts {Number(line.periodMs / 86_400_000n)} days and starts again on its first payment after that.</p>
+        <p className="hint">An allowance&apos;s period lasts {Number(line.periodMs / 86_400_000n)} days and starts again on its first payment after that.</p>
       </div>
     </section>
   );
@@ -376,14 +378,14 @@ function ManageCards({ line, s, ix, give }: { line: Line; s: MarketSnapshot; ix?
   const credit = units(limit, t.stable);
   const same = credit === line.creditLimit && rows.length === line.cards.length
     && rows.every((r, i) => r.was === i && units(r.limit, t.stable) === line.cards[i].limit && r.frozen === line.cards[i].frozen);
-  const problem = me?.keyHash !== line.ownerKey ? "Only the line's owner changes its cards" : parseUnits(limit, dec) === null ? "Type the line's total" : rowsProblem(rows, t.stable) ?? (same ? "Change something first" : null);
+  const problem = me?.keyHash !== line.ownerKey ? "Only the line's owner changes its allowances" : parseUnits(limit, dec) === null ? "Type the line's total" : rowsProblem(rows, t.stable) ?? (same ? "Change something first" : null);
   return (
     <section className="card">
-      <h3>{ix === undefined ? <>Cards of {lineName(line)}</> : `Card ${ix + 1}`}</h3>
+      <h3>{ix === undefined ? <>Allowances of {lineName(line)}</> : `Allowance ${ix + 1}`}</h3>
       {ix === undefined && <div className="fields"><Field label={`Line total (${t.stable.ticker})`} value={limit} set={setLimit} /></div>}
       <CardRows rows={rows} setRows={setRows} t={t.stable} line={line} only={ix} />
-      <Sign label="Save the cards" problem={problem}
-        summary={!problem && <>Saves {rows.length} card{rows.length === 1 ? "" : "s"} and a line total of {amount(credit, t.stable)}. A frozen card cannot pay until you unfreeze it.</>}
+      <Sign label="Save the allowances" problem={problem}
+        summary={!problem && <>Saves {rows.length} allowance{rows.length === 1 ? "" : "s"} and a line total of {amount(credit, t.stable)}. A frozen allowance cannot pay until you unfreeze it.</>}
         build={async (st) => st.manageLine(line.out, {
           creditLimit: credit,
           cards: await Promise.all(rows.map(async (r): Promise<LineCard> => {
@@ -417,12 +419,12 @@ function Collateral({ line, s, fill }: { line: Line; s: MarketSnapshot; fill?: R
   const t = s.tokens, me = s.wallet, m = s.settings.current;
   const [form, set] = useForm({ add: "", take: "", ...fill });
   const add = units(form.add, t.collateral), take = units(form.take, t.collateral);
-  const stop = (qty: bigint) => (line.debt ? <> The cards then stop at {amount(perToken(s, stopPrice(line.debt, qty, m)), t.stable)} per {t.collateral.ticker}.</> : null);
+  const stop = (qty: bigint) => (line.debt ? <> Spending then stops at {amount(perToken(s, stopPrice(line.debt, qty, m)), t.stable)} per {t.collateral.ticker}.</> : null);
   const owner = me?.keyHash === line.ownerKey;
   return (
     <section className="card">
       <h3>Collateral of {lineName(line)}</h3>
-      <Stats><Stat label="Locked" value={amount(line.collateralQty, t.collateral)} caption={`worth ${amount(line.value, t.stable)}`} /><Stat label="Can take back" value={amount(line.freeCollateral, t.collateral)} caption="at today's price, with the cards still working" /></Stats>
+      <Stats><Stat label="Locked" value={amount(line.collateralQty, t.collateral)} caption={`worth ${amount(line.value, t.stable)}`} /><Stat label="Can take back" value={amount(line.freeCollateral, t.collateral)} caption="at today's price, with spending still working" /></Stats>
       <div className="sub">
         <h4>Add</h4>
         <div className="fields"><Field label={`Quantity (${t.collateral.ticker})`} value={form.add} set={set("add")} /></div>
@@ -446,7 +448,7 @@ function Close({ line, s }: { line: Line; s: MarketSnapshot }) {
   return (
     <section className="card">
       <h3>Close {lineName(line)}</h3>
-      <p>The cards stop for good and the {amount(line.collateralQty, t.collateral)} come back to your wallet.</p>
+      <p>Spending stops for good and the {amount(line.collateralQty, t.collateral)} come back to your wallet.</p>
       <Sign label="Close the line" problem={s.wallet?.keyHash !== line.ownerKey ? "Only the line's owner closes it" : line.debt > 0n ? `Repay the ${amount(line.debt, t.stable)} owed first` : null}
         build={(st) => st.closeLine(line.out)} />
     </section>
@@ -458,14 +460,14 @@ function Pay({ line, ix, s }: { line: Line; ix: number; s: MarketSnapshot }) {
   const t = s.tokens;
   const card = line.cards[ix];
   const [form, set] = useForm({ amount: "", to: "" });
-  if (!card) return <p className="card note">That card is no longer on the line.</p>;
+  if (!card) return <p className="card note">That allowance is no longer on the line.</p>;
   const pay = units(form.amount, t.stable), to = form.to.trim();
-  const problem = card.frozen ? "The owner froze this card" : pay <= 0n ? "Type an amount"
+  const problem = card.frozen ? "The owner froze this allowance" : pay <= 0n ? "Type an amount"
     : pay > card.available ? (s.price?.fresh ? `You can spend ${amount(card.available, t.stable)} now` : "Payments are paused until the price updates")
     : to && !ADDRESS.test(to) ? "That is not a preprod address" : null;
   return (
     <section className="card">
-      <h3>Card {ix + 1} {card.frozen && <span className="tag warn">Frozen</span>}</h3>
+      <h3>Allowance {ix + 1} {card.frozen && <span className="tag warn">Frozen</span>}</h3>
       <Stats>
         <Stat label="You can spend now" value={amount(card.available, t.stable)} />
         <Stat label="Spent this month" value={amount(card.spentNow, t.stable)} caption={`of ${amount(card.limit, t.stable)}`} />
@@ -529,7 +531,7 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
       return (
         <section className="card">
           <h3>The {t.collateral.ticker} market</h3>
-          <p>One pool of {t.stable.ticker} for every provider. Lines pay the operator&apos;s rate on what their cards spend; providers earn it on what is lent, less the protocol&apos;s {percent(p.feeBps)}.</p>
+          <p>One pool of {t.stable.ticker} for every provider. Lines pay the operator&apos;s rate on what their allowances spend; providers earn it on what is lent, less the protocol&apos;s {percent(p.feeBps)}.</p>
           <Bar token={t.stable} parts={[{ name: "Lent out", value: p.borrowed, tone: "accent" }, { name: "Cash", value: p.cash, tone: "soft" }]} />
           <Stats>
             <Stat label="Deposit APY" value={percent(p.supplyRateBps)} caption="at today's rate and use" />
@@ -610,7 +612,7 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
       return (
         <section className="card">
           <h3>Mint {t.collateral.ticker} to a holder</h3>
-          <p className="hint">Only a key the issuer already enabled can receive {t.collateral.ticker}. Enable it first from the holders card.</p>
+          <p className="hint">Only a key the issuer already enabled can receive {t.collateral.ticker}. Enable it first with “Enable a holder (KYC)”.</p>
           <div className="fields">
             <Field label="Key hash of the holder" mode="text" value={form.mintTo} set={set("mintTo")} />
             <Field label={`Amount (${t.collateral.ticker})`} value={form.mintQty} set={set("mintQty")} />
@@ -678,7 +680,7 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
       return (
         <section className="card">
           <h3>The {t.collateral.ticker} price feed</h3>
-          <p>A mock feed in Charli3&apos;s datum format, published by the operator from CoinGecko&apos;s PAX Gold price. The market accepts a price for {Number(m.oracleMaxAgeMs) / 60_000} minutes; after that, card payments, taking collateral and liquidations wait for a new one.</p>
+          <p>A mock feed in Charli3&apos;s datum format, published by the operator from CoinGecko&apos;s PAX Gold price. The market accepts a price for {Number(m.oracleMaxAgeMs) / 60_000} minutes; after that, payments, taking collateral and liquidations wait for a new one.</p>
           <Stats>
             <PriceStat s={s} />
             <Stat label="Expires" value={s.price ? time(s.price.expiry) : "—"} />
@@ -742,7 +744,7 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
           {s.lines.length === 0 && <p className="hint">No open line.</p>}
           {s.lines.map((l) => (
             <div className="sub" key={l.id}>
-              <h4><button className="link" onClick={() => open({ card: "line", id: l.id }, `How is line ${short(l.id, 6, 0)} doing?`)}>{lineName(l)}</button> <Health state={l.state} /> <span className="hint">{l.cards.length} card{l.cards.length === 1 ? "" : "s"}</span></h4>
+              <h4><button className="link" onClick={() => open({ card: "line", id: l.id }, `How is line ${short(l.id, 6, 0)} doing?`)}>{lineName(l)}</button> <Health state={l.state} /> <span className="hint">{l.cards.length} allowance{l.cards.length === 1 ? "" : "s"}</span></h4>
               <LineChart line={l} s={s} />
             </div>
           ))}
@@ -820,7 +822,7 @@ export function Session({ view }: { view: View }) {
     <DoneContext.Provider value={(label, hash) => setDone({ label, hash })}>
     <div className="page">
       <section className="panel" aria-label="At a glance"><Panel view={view} open={open} /></section>
-      {view !== "family" && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
+      {view !== "user" && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
       {list.length > 0 && (
         <ul className="tasks" aria-label="Tasks">
           {list.map((suggestion) => {
@@ -843,7 +845,7 @@ export function Session({ view }: { view: View }) {
           {done && <p className="card note done"><strong>{done.label}: done.</strong> It is on-chain (<TxLink hash={done.hash} />) and your balances are updated.</p>}
         </div>
       )}
-      {view === "family" && <CardPills open={open} />}
+      {view === "user" && <CardPills open={open} />}
     </div>
     </DoneContext.Provider>
   );

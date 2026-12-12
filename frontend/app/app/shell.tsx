@@ -9,7 +9,7 @@ import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LineSta
 import { useWallet, WalletProvider } from "../../lib/wallet";
 
 const EXPLORER = "https://preprod.cardanoscan.io/";
-const TABS = [["family", "My family line"], ["card", "My card"], ["provider", "Provide USDrf"], ["issuer", "Issue assets"], ["admin", "Manage risk"]] as const;
+const TABS = [["user", "My line"], ["provider", "Provide USDrf"], ["issuer", "Issue assets"], ["admin", "Manage risk"]] as const;
 
 // What every screen shares: the market snapshot, whether a wallet is acting, why an action is off, and how to sign.
 
@@ -44,7 +44,7 @@ export const txUrl = (hash: string) => `${EXPLORER}transaction/${hash}`;
 export const TxLink = ({ hash }: { hash: string }) => <a className="mono" href={txUrl(hash)} target="_blank" rel="noreferrer">{short(hash, 8, 6)}</a>;
 
 const LINE_STATE: Record<LineState, [string, string]> = {
-  healthy: ["Healthy", "ok"], watch: ["Cards stopped", "warn"], liquidatable: ["Can be liquidated", "bad"],
+  healthy: ["Healthy", "ok"], watch: ["Spending stopped", "warn"], liquidatable: ["Can be liquidated", "bad"],
 };
 export function Health({ state }: { state: LineState }) {
   const [label, tone] = LINE_STATE[state];
