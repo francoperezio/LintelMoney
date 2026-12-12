@@ -34,7 +34,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .primary:hover:not(:disabled) { background: #2d303b; border-color: #2d303b; }
 .link { background: none; border: 0; min-height: 0; padding: 0; border-radius: 0; color: var(--muted); font-weight: 400; text-decoration: underline; }
 
-/* /app: a top bar with the four screens, then one column: what the actor sees at a glance, and the chat. */
+/* /app: a top bar with the four screens, then one column: what the actor sees at a glance, its tasks and the card one opens. */
 .app { min-height: 100vh; display: flex; flex-direction: column; }
 .bar { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 0 var(--s5); }
 .bar-in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: var(--s5); min-height: 60px; }
@@ -55,13 +55,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 
 main { min-width: 0; padding: 0 var(--s5); }
 .app main { flex: 1; display: flex; flex-direction: column; }
-.thread { max-width: 760px; width: 100%; margin: 0 auto; flex: 1; display: flex; flex-direction: column; gap: var(--s5); padding-top: var(--s6); }
+.page { max-width: 760px; width: 100%; margin: 0 auto; flex: 1; display: flex; flex-direction: column; gap: var(--s5); padding-top: var(--s6); }
 .panel { display: grid; gap: var(--s4); }
 .greeting { display: grid; gap: var(--s3); margin-top: var(--s6); animation: rise 500ms var(--ease-out) both; }
 .greeting h1 { font-size: clamp(2rem, 4.2vw, 3rem); }
-.msg { animation: rise 420ms var(--ease-out) both; scroll-margin-top: 80px; }
-.msg.user { display: flex; justify-content: flex-end; }
-.bubble { background: var(--raised); color: var(--ink); padding: var(--s3) var(--s4); border-radius: 18px 18px 4px 18px; max-width: 80%; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: var(--s5); display: grid; gap: var(--s4); min-width: 0; }
 .card h3 { font-size: 1.25rem; }
 .card.note { color: var(--muted); background: var(--side); padding: var(--s4); }
@@ -140,10 +137,6 @@ th.num { text-align: right; }
 .facts div:last-child { border-bottom: 0; }
 .facts dt { color: var(--muted); flex: none; }
 .actions { gap: var(--s3); flex-wrap: wrap; align-items: center; display: flex; }
-.foot { padding-bottom: var(--s4); background: var(--bg); box-shadow: 0 -16px 24px var(--bg); gap: var(--s3); margin-top: auto; display: grid; position: sticky; bottom: 0; }
-.chips { gap: var(--s2); flex-wrap: wrap; padding: 0; list-style: none; display: flex; }
-.chip { background: none; min-height: 36px; }
-.chip:hover:not(:disabled) { border-color: var(--ink); background: var(--raised); }
 
 .pick { display: grid; gap: var(--s1); color: var(--muted); font-size: .9rem; }
 .pick div { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -164,17 +157,23 @@ th.num { text-align: right; }
 .task.wallet { background: var(--dark); color: var(--on-dark); border-color: var(--dark); }
 .task.wallet .icon { color: var(--on-dark); }
 
-/* A new session opens on the question, with every task as a tile. */
-.thread.start .foot { position: static; margin-top: 0; box-shadow: none; }
-.thread.start .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); }
-.thread.start .task { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--s3); padding: var(--s4); border-radius: 14px; min-height: 118px; background: var(--panel); }
-.thread.start .task .icon { width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--side); }
-.thread.start .task.wallet { background: var(--dark); }
-.task.wallet:hover:not(:disabled), .thread.start .task.wallet:hover:not(:disabled) { background: var(--dark); border-color: var(--dark); }
-.thread.start .task.wallet .icon { background: #ffffff1f; }
-.thread.start .task-text b { font-size: 1rem; }
-.thread.start .task:hover:not(:disabled) { border-color: var(--ink); }
-.chip.quiet { border-style: dashed; color: var(--muted); }
+/* The screen's tasks as tiles; the one open is outlined. */
+.tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); padding: 0; margin: 0; list-style: none; }
+.tasks .task { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--s3); padding: var(--s4); border-radius: 14px; min-height: 118px; background: var(--panel); }
+.tasks .task .icon { width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--side); }
+.tasks .task.wallet { background: var(--dark); }
+.task.wallet:hover:not(:disabled), .tasks .task.wallet:hover:not(:disabled) { background: var(--dark); border-color: var(--dark); }
+.tasks .task.wallet .icon { background: #ffffff1f; }
+.tasks .task-text b { font-size: 1rem; }
+.tasks .task:hover:not(:disabled), .tasks .task.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* The card a task opened, right under the tiles. */
+.opened { display: grid; gap: var(--s3); scroll-margin-top: 80px; animation: rise 420ms var(--ease-out) both; }
+.close { justify-self: end; min-height: 32px; border-style: dashed; color: var(--muted); }
+
+/* No wallet or the wrong network: one centered way forward, nothing else. */
+.gate { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--s4); text-align: center; padding: var(--s6) 0; }
+.gate .primary { min-height: 56px; padding: 0 var(--s6); font-size: 1.1rem; }
 
 .thinking { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .thinking i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
@@ -228,9 +227,8 @@ th.num { text-align: right; }
   .tabs a { min-height: 48px; }
   .account { margin-left: auto; }
   main { padding: 0 var(--s4); }
-  .thread { padding-top: var(--s5); }
+  .page { padding-top: var(--s5); }
   .greeting { margin-top: var(--s4); }
-  .bubble { max-width: 92%; }
   .row { grid-template-columns: 1fr auto; }
 }
 @media (prefers-reduced-motion: reduce) {

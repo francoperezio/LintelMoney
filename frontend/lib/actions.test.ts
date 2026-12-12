@@ -19,18 +19,20 @@ describe("suggestions", () => {
   it("only warns on the wrong network", () => {
     expect(ids({ ...base, networkId: 1, hasStable: true })).toEqual(["network"]);
   });
-  it("puts connect first and still lists every task with no wallet", () => {
-    expect(ids({ ...base, connected: false })).toEqual(["connect", "verify", "plan", "open"]);
+  it("offers only the wallet, and no task, while none is connected", () => {
+    expect(ids({ ...base, connected: false })).toEqual(["connect"]);
+    expect(ids({ ...base, view: "admin", connected: false, installed: false })).toEqual(["install"]);
   });
   it("family: every task, the ones it cannot do yet disabled with a reason", () => {
-    expect(enabled(base)).toEqual(["verify", "plan"]);
-    expect(reason(base, "open")).toBe("Get verified first");
+    expect(enabled(base)).toEqual(["plan"]);
+    expect(ids(base)).toEqual(["plan", "open"]);
+    expect(reason(base, "open")).toMatch(/issuer has to enable you/);
     expect(reason({ ...base, pool: false, holder: true, hasCollateral: true }, "open")).toMatch(/not created/);
     expect(reason({ ...base, pool: false }, "plan")).toMatch(/not created/);
     expect(ids(base)).not.toContain("faucet");
   });
   it("family with tXAU and enabled: open a line", () => {
-    expect(enabled({ ...base, hasCollateral: true, holder: true })).toEqual(["verify", "plan", "open"]);
+    expect(enabled({ ...base, hasCollateral: true, holder: true })).toEqual(["plan", "open"]);
   });
   it("family with a line: the line's tasks, each with its note or why it is off", () => {
     const line = { id: "a7a7a7a7", state: "healthy" as const, debt: true, owed: "225.74", limit: "1,000", cards: 3, takeOut: "0.28" };
@@ -64,7 +66,7 @@ describe("suggestions", () => {
   });
   it("issuer and admin: their tasks; create only before the pool exists", () => {
     expect(ids({ ...base, view: "issuer" })).toEqual(["holders", "mint"]);
-    expect(ids({ ...base, view: "admin", connected: false })).toEqual(["connect", "create", "settings", "price", "risk", "reserve", "lines", "activity"]);
+    expect(ids({ ...base, view: "admin" })).toEqual(["create", "settings", "price", "risk", "reserve", "lines", "activity"]);
     expect(enabled({ ...base, view: "admin" })).not.toContain("create");
     expect(enabled({ ...base, view: "admin", pool: false })).toEqual(["create", "settings", "price", "risk", "lines", "activity"]);
   });

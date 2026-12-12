@@ -7,10 +7,10 @@ import type { LineState } from "./market";
 export type View = "family" | "card" | "provider" | "issuer" | "admin";
 
 export type CardKind =
-  | "assets" | "faucet" | "verify" | "market" | "deposit" | "withdraw"
+  | "assets" | "faucet" | "market" | "deposit" | "withdraw"
   | "plan" | "open" | "line" | "cards" | "repay" | "collateral" | "close" | "pay"
   | "holders" | "mint" | "create" | "settings" | "price" | "risk" | "reserve" | "lines" | "activity";
-/** A card in the thread; `id` names the line, `ix` a card on it, `fill` prefills its form. */
+/** A card a task opens; `id` names the line, `ix` a card on it, `fill` prefills its form. */
 export type CardRef = { card: CardKind; id?: string; ix?: number; fill?: Record<string, string> };
 
 export type Suggestion =
@@ -60,10 +60,9 @@ function tasks(state: SessionState): Suggestion[] {
     case "family": {
       const l = state.line, x = state.ticker;
       if (!l) return [
-        card(`Get verified and receive ${x}`, "verify"),
         when(state.pool, "Plan a line: what to lock", "plan", noPool),
         !state.pool ? off("Open a line with cards", "open", noPool)
-          : when(state.holder && state.hasCollateral, "Open a line with cards", "open", "Get verified first"),
+          : when(state.holder && state.hasCollateral, "Open a line with cards", "open", `The issuer has to enable you and send you ${x} first`),
       ];
       const task = (key: string, label: string, kind: CardKind, note: string, reason: string | false, fill?: Record<string, string>): Extract<Suggestion, { kind: "card" }> =>
         ({ id: key, label, kind: "card", ref: { card: kind, id: l.id, ...(fill && { fill }) }, ...(reason ? { disabled: reason } : { note }) });
@@ -105,11 +104,9 @@ function tasks(state: SessionState): Suggestion[] {
   }
 }
 
+/** No wallet or the wrong network: only the way out of it. Otherwise every task of the screen. */
 export function suggestions(state: SessionState): Suggestion[] {
-  if (state.connected && state.networkId !== 0) return [{ id: "network", label: "Switch Lace to Preprod", kind: "notice" }];
-  const wallet: Suggestion[] = state.connected ? []
-    : state.installed ? [{ id: "connect", label: "Connect Lace", kind: "connect" }]
-    : [{ id: "install", label: "Install Lace", kind: "link", href: LACE_URL }];
-  if (!state.market) return wallet;
-  return [...wallet, ...tasks(state)];
+  if (!state.connected) return state.installed ? [{ id: "connect", label: "Connect Lace", kind: "connect" }] : [{ id: "install", label: "Install Lace", kind: "link", href: LACE_URL }];
+  if (state.networkId !== 0) return [{ id: "network", label: "Switch Lace to Preprod", kind: "notice" }];
+  return state.market ? tasks(state) : [];
 }

@@ -28,7 +28,7 @@ type App = {
 };
 const AppContext = createContext<App | null>(null);
 
-/** Told when a signed action is on-chain, so the thread can show the result. */
+/** Told when a signed action is on-chain, so the open card can show the result. */
 export const DoneContext = createContext<(label: string, hash: string) => void>(() => {});
 
 export function useApp(): App {

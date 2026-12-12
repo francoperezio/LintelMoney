@@ -31,7 +31,7 @@ const MEASURED: [string, string, string][] = [
 export default function Judges() {
   const { market } = useApp();
   return (
-    <article className="thread judges">
+    <article className="page judges">
       <header className="greeting">
         <p className="hint mono">For judges</p>
         <h1>A family card backed by savings</h1>

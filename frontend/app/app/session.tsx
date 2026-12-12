@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { MAX_CARDS, suggestions, type CardRef, type Suggestion, type View } from "../../lib/actions";
+import { MAX_CARDS, suggestions, type CardRef, type View } from "../../lib/actions";
 import { formatUnits, marketHoldings, parseUnits, short } from "../../lib/assets";
 import { cardsOf, debtLimit, lineAvailable, type Credential, type Line, type LineCard, type MarketSettings, type MarketSnapshot, type Token } from "../../lib/market";
 import { maxWithdrawCollateral, planOptions, sharesFor, splitLiquidation, sale, stopPrice, withdrawalFor } from "../../lib/quote";
@@ -12,8 +11,8 @@ import { Icon } from "./icons";
 import { amount, DoneContext, Dots, Health, percent, Sign, TxLink, useApp } from "./shell";
 
 // One screen is one session, new every time it opens. On top, what that actor
-// needs at a glance; below, a thread of the cards its buttons open, drawn by
-// the browser from the market snapshot.
+// needs at a glance; below, its task buttons and the one card they open, drawn
+// by the browser from the market snapshot.
 
 const SCREEN: Record<View, { ask: string; lead: string }> = {
   family: { ask: "What do you want to do for your family?", lead: "Lock part of your savings, get a line in dollars, and give your family cards that spend from it. Your savings stay yours." },
@@ -222,7 +221,7 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
     <>
       <Stats>
         <Stat label="Pool" value={p ? whole(p.cash + p.borrowed, t.stable) : "Not created"} caption={p ? `${whole(p.cash, t.stable)} in cash, ${percent(p.rateBpsYear)} a year` : "Create the market below"} />
-        <Stat label="Can be liquidated" value={risky.length} caption={risky.length ? "See them in the chat" : "Every line is above the threshold"} />
+        <Stat label="Can be liquidated" value={risky.length} caption={risky.length ? "Listed below" : "Every line is above the threshold"} />
         <Stat label="Fee reserve" value={p ? whole(p.reserve, t.stable) : "—"} caption={t.stable.ticker} />
         <PriceStat s={s} />
       </Stats>
@@ -231,7 +230,7 @@ function Panel({ view, open }: { view: View; open: (ref: CardRef, said: string) 
   );
 }
 
-// The cards of the thread.
+// The cards the tasks open.
 
 const SETTINGS: [string, keyof MarketSettings, "pct" | "ms"][] = [
   ["Borrow rate a year", "rateBpsYear", "pct"],
@@ -242,39 +241,6 @@ const SETTINGS: [string, keyof MarketSettings, "pct" | "ms"][] = [
   ["Oldest price accepted", "oracleMaxAgeMs", "ms"],
 ];
 const showSetting = (s: MarketSettings, key: keyof MarketSettings, kind: "pct" | "ms") => (kind === "pct" ? percent(s[key] as bigint) : `${Number(s[key]) / 60_000} minutes`);
-
-/** Get verified: the demo issuer enables the key and mints test tXAU, signed on the server. */
-function Verify({ s }: { s: MarketSnapshot }) {
-  const app = useApp();
-  const done = useContext(DoneContext);
-  const [state, setState] = useState<{ busy?: boolean; error?: string; cli?: boolean; txs?: Record<string, string> }>({});
-  const me = s.wallet;
-  const blocked = app.block("wallet");
-  const t = s.tokens.collateral;
-  async function go() {
-    setState({ busy: true });
-    const r = await fetch("/api/issuer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keyHash: me?.keyHash }) }).catch(() => null);
-    const body = (await r?.json().catch(() => ({}))) as { reason?: string; txs?: Record<string, string> };
-    if (r?.ok) { setState({ txs: body.txs }); app.reload(); const last = Object.values(body.txs ?? {}).at(-1); if (last) done("Get verified", last); }
-    else setState({ error: body?.reason ?? "The issuer did not answer", cli: r?.status === 503 && /ISSUER_MNEMONIC/.test(body?.reason ?? ""), txs: body?.txs });
-  }
-  return (
-    <section className="card">
-      <h3>Get verified</h3>
-      <p>The issuer decides who may hold {t.ticker}. On preprod the demo issuer enables your key and sends 100 test {t.ticker} to it, in transactions it signs itself. It takes a few minutes.</p>
-      {me && <Stats><Stat label="Your wallet" value={<span className={`tag ${me.roles.holder ? "ok" : "warn"}`}>{me.roles.holder ? "Enabled" : "Not enabled"}</span>} /><Stat label={t.ticker} value={whole(me.collateral, t)} /></Stats>}
-      {blocked?.hide ? <p className="hint">{blocked.reason}</p> : (
-        <div className="actions">
-          <button className="primary" disabled={Boolean(blocked) || state.busy} onClick={() => void go()}>Get verified and receive test {t.ticker}</button>
-          {state.busy && <span className="hint" role="status">The issuer is signing: propose, wait the delay, apply, mint<Dots /></span>}
-        </div>
-      )}
-      {state.txs && Object.entries(state.txs).map(([label, hash]) => <p key={label} className="hint">{label}: <TxLink hash={hash} /></p>)}
-      {state.error && <p className="error" role="alert">{state.error}</p>}
-      {state.cli && me && <pre className="mono">{`cd off-chain\njust issuer-allow key:${me.keyHash}\njust issuer-apply\njust token-mint key:${me.keyHash} 100`}</pre>}
-    </section>
-  );
-}
 
 /** How much to lock for a line, and at what prices the cards stop and the collateral is sold. */
 function Plan({ s, open }: { s: MarketSnapshot; open: (ref: CardRef, said: string) => void }) {
@@ -547,8 +513,6 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
   const gone = <p className="card note">That line is no longer open.</p>;
 
   switch (item.card) {
-    case "verify":
-      return <Verify s={s} />;
     case "faucet": {
       const qty = units(form.faucet, t.stable);
       return (
@@ -800,20 +764,15 @@ function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said: string
   }
 }
 
-// The session: panel, thread, suggestions and composer.
-
-type Item =
-  | { id: number; role: "user" | "agent"; kind: "text" | "note"; text: string }
-  | { id: number; role: "agent"; kind: "card"; ref: CardRef }
-  | { id: number; role: "agent"; kind: "done"; label: string; hash: string };
-type NewItem = Item extends infer T ? (T extends Item ? Omit<T, "id"> : never) : never;
+// The session: the summary, the task buttons and the one card they open.
 
 export function Session({ view }: { view: View }) {
   const wallet = useWallet();
   const { market, connected, networkId } = useApp();
-  const [items, setItems] = useState<Item[]>([]);
-  const nextId = useRef(1);
-  const end = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState<{ ref: CardRef; label: string; n: number } | null>(null);
+  const [done, setDone] = useState<{ label: string; hash: string } | null>(null);
+  const n = useRef(0);
+  const here = useRef<HTMLDivElement>(null);
 
   const snapshot = market.status === "live" ? market.snapshot : null;
   const me = snapshot?.wallet ?? null;
@@ -830,52 +789,61 @@ export function Session({ view }: { view: View }) {
     cards: snapshot && me ? cardsOf(snapshot, me.keyHash).map(({ line, ix, card }) => ({ id: line.id, ix, frozen: card.frozen, available: card.available > 0n })) : [],
   });
 
-  useEffect(() => { if (items.length > 0) end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [items]);
+  useEffect(() => { if (opened) here.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [opened]);
 
-  const add = (...fresh: NewItem[]) => setItems((old) => [...old, ...fresh.map((item) => ({ ...item, id: nextId.current++ }) as Item)]);
-  // A signed action is on-chain: say so in the thread.
-  const onDone = (label: string, hash: string) => add({ role: "agent", kind: "done", label, hash });
-  const open = (ref: CardRef, said: string) => add({ role: "user", kind: "text", text: said }, { role: "agent", kind: "card", ref });
+  // `n` remounts the card, so opening the same task again starts it fresh.
+  const open = (ref: CardRef, label: string) => { setDone(null); setOpened({ ref, label, n: ++n.current }); };
+  const close = () => { setOpened(null); setDone(null); };
 
-  function pick(suggestion: Suggestion) {
-    if (suggestion.kind === "connect") return void wallet.connect();
-    if (suggestion.kind === "notice") return add({ role: "agent", kind: "note", text: "LintelMoney runs on Cardano preprod. In Lace, open Settings, Network, and choose Preprod, then reconnect." });
-    if (suggestion.kind === "card") open(suggestion.ref, suggestion.label);
+  // No wallet, or the wrong network: that is all the page shows, nothing else can be done.
+  const gate = list.find((s) => s.kind !== "card");
+  if (gate) {
+    return (
+      <div className="gate">
+        {gate.kind === "connect" && <>
+          <button className="primary" onClick={() => void wallet.connect()} disabled={wallet.status === "connecting"}>{wallet.status === "connecting" ? "Connecting…" : "Connect Lace"}</button>
+          <p className="hint">Connect your Lace wallet on Cardano preprod to use this screen.</p>
+        </>}
+        {gate.kind === "link" && <>
+          <a className="button primary" href={gate.href} target="_blank" rel="noreferrer">Install Lace</a>
+          <p className="hint">This screen needs the Lace wallet extension. Install it, then come back.</p>
+        </>}
+        {gate.kind === "notice" && <>
+          <p className="alert" role="alert"><strong>Switch Lace to Preprod.</strong></p>
+          <p className="hint">LintelMoney runs on Cardano preprod. In Lace, open Settings, Network, and choose Preprod.</p>
+        </>}
+      </div>
+    );
   }
 
-  const fresh = items.length === 0;
-
   return (
-    <DoneContext.Provider value={onDone}>
-    <div className={fresh ? "thread start" : "thread"}>
+    <DoneContext.Provider value={(label, hash) => setDone({ label, hash })}>
+    <div className="page">
       <section className="panel" aria-label="At a glance"><Panel view={view} open={open} /></section>
-      {fresh && view !== "family" && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
-      {items.map((item) => (
-        <div key={item.id} className={`msg ${item.role}`}>
-          {item.kind === "text" && (item.role === "user" ? <p className="bubble">{item.text}</p> : <p>{item.text}</p>)}
-          {item.kind === "note" && <p className="card note">{item.text}</p>}
-          {item.kind === "card" && <Card item={item.ref} open={open} />}
-          {item.kind === "done" && <p className="card note done"><strong>{item.label}: done.</strong> It is on-chain (<TxLink hash={item.hash} />) and your balances are updated.</p>}
-        </div>
-      ))}
-      <div className="foot">
-        <ul className="chips" aria-label="Actions">
+      {view !== "family" && <header className="greeting"><h1>{SCREEN[view].ask}</h1><p className="hint">{SCREEN[view].lead}</p></header>}
+      {list.length > 0 && (
+        <ul className="tasks" aria-label="Tasks">
           {list.map((suggestion) => {
-            const reason = suggestion.kind === "card" ? suggestion.disabled : undefined;
-            const body = <><Icon name={suggestion.id} /><span className="task-text"><b>{suggestion.label}</b>{(reason || (suggestion.kind === "card" && suggestion.note)) && <small>{reason || (suggestion.kind === "card" && suggestion.note)}</small>}</span></>;
+            if (suggestion.kind !== "card") return null;
+            const small = suggestion.disabled || suggestion.note;
             return (
               <li key={suggestion.id}>
-                {suggestion.kind !== "link" ? <button className={`chip task ${suggestion.kind === "card" && !suggestion.primary ? "" : "wallet"}`} onClick={() => pick(suggestion)} disabled={Boolean(reason) || wallet.status === "connecting"} title={reason}>{body}</button>
-                  : suggestion.href.startsWith("http") ? <a className="chip task wallet" href={suggestion.href} target="_blank" rel="noreferrer">{body}</a>
-                  : <Link className="chip task" href={suggestion.href}>{body}</Link>}
+                <button className={`task ${suggestion.primary ? "wallet" : ""} ${opened?.label === suggestion.label ? "on" : ""}`} onClick={() => open(suggestion.ref, suggestion.label)} disabled={Boolean(suggestion.disabled)} title={suggestion.disabled}>
+                  <Icon name={suggestion.id} /><span className="task-text"><b>{suggestion.label}</b>{small && <small>{small}</small>}</span>
+                </button>
               </li>
             );
           })}
-          {!fresh && <li><button className="chip quiet" onClick={() => setItems([])}>New session</button></li>}
         </ul>
-      </div>
+      )}
+      {opened && (
+        <div ref={here} className="opened">
+          <button className="quiet close" onClick={close} aria-label={`Close ${opened.label}`}>Close</button>
+          <Card key={opened.n} item={opened.ref} open={open} />
+          {done && <p className="card note done"><strong>{done.label}: done.</strong> It is on-chain (<TxLink hash={done.hash} />) and your balances are updated.</p>}
+        </div>
+      )}
       {view === "family" && <CardPills open={open} />}
-      <div ref={end} />
     </div>
     </DoneContext.Provider>
   );
