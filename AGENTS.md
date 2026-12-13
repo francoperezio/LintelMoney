@@ -34,6 +34,7 @@ stocky/
 ├── devnet/                     # Yaci DevKit — local throwaway chain
 ├── frontend/                   # Next.js — Lintel: the landing ("/") and one set of screens per role ("/app/<role>")
 ├── pitch/                      # Product brief and pitch
+├── docs/                       # Documents, diagrams and screenshots, indexed in the README's "Docs" section
 ├── blueprint/                  # CIP-57 Plutus blueprint (plutus.json lands here after on-chain build)
 ├── deployments/                # One JSON per network: what is deployed where
 ├── spec/                       # Protocol specification (plain Markdown, not executed)

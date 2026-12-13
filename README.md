@@ -158,6 +158,16 @@ just test
 just frontend                # http://localhost:3000
 ```
 
+## Docs
+
+Everything in [`docs/`](docs/). A new document gets a row here.
+
+| Document | What it holds |
+|---|---|
+| [`docs/business-model.md`](docs/business-model.md) | The business model, the unit economics and the Mercado Cripto case |
+| [`docs/transfer.puml`](docs/transfer.puml) | Source of the "A transfer, end to end" diagram |
+| [`docs/screens/`](docs/screens/) | Screenshots used in this README |
+
 ## More
 
 - Protocol: [`spec/lending.md`](spec/lending.md) · product and demo values: [`spec/card.md`](spec/card.md) · Tx3: [`spec/tx3.md`](spec/tx3.md)
