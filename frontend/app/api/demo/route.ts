@@ -27,9 +27,18 @@ export async function POST(request: Request) {
   try {
     // Once per wallet: an address that already holds anything is not a fresh demo wallet.
     if ((await provider.fetchAddressUTxOs(address)).length) return Response.json({ reason: "This wallet is already funded" }, { status: 409 });
-    const wallet = await makeWallet(provider, 0, words());
-    const s = new Stocky({ deployment: DEPLOYMENT, provider, network: "preprod", wallet });
-    const hash = await s.send(await s.build("demo-fund", [output({ address, value: { lovelace: ADA } })] as never));
+    const fund = async () => {
+      const wallet = await makeWallet(provider, 0, words());
+      const s = new Stocky({ deployment: DEPLOYMENT, provider, network: "preprod", wallet });
+      return s.send(await s.build("demo-fund", [output({ address, value: { lovelace: ADA } })] as never));
+    };
+    // The operator also publishes prices (/api/oracle), so its UTxOs can be spent under us: wait for the
+    // indexer to catch up and rebuild once.
+    const hash = await fund().catch(async (cause) => {
+      if (!/inputs are spent|BadInputsUTxO/i.test(String((cause as Error)?.message ?? JSON.stringify(cause)))) throw cause;
+      await new Promise((r) => setTimeout(r, 25_000));
+      return fund();
+    });
     await waitTx(provider, hash, address);
     return Response.json({ hash });
   } catch (cause) {
