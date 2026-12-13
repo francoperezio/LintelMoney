@@ -13,6 +13,7 @@ type ActionKey = keyof typeof ACTIONS;
 
 function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
   const [act, setAct] = useState<ActionKey>("price");
+  const [edit, setEdit] = useState(false);
   const t = s.tokens.stable, p = m.pool, { current, pending } = m.settings;
   const fresh = Boolean(m.price?.fresh);
   const since = m.price ? ago(s.asOf - m.price.created) : null;
@@ -27,15 +28,15 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
   );
   return (
     <>
-      <Top back="/app/admin" eyebrow="Lintel" title={m.name} />
-      <div className="a-col">
+      <Top back="/app/admin" title={m.name} />
+      <div className="a-col a-mk">
           <Hero>
             <div className="l-between a-wrap">
               <p className="l-label">Price</p>
-              <StatusChip tone={fresh ? "ok" : "bad"}>{fresh ? "Price fresh" : m.price ? `No fresh price for ${since}` : "No price yet"}</StatusChip>
+              <StatusChip tone={fresh ? "ok" : "bad"}>{fresh ? "Price up to date" : m.price ? `No fresh price for ${since}` : "No price yet"}</StatusChip>
             </div>
-            <Amount value={priceText(s, m)} currency={t.ticker} />
-            <p className="l-hint">{m.price ? `Per ${m.ticker}, published ${since} ago` : "No price published yet"}</p>
+            <Amount value={<Dec text={priceText(s, m)} />} currency="USD" />
+            {!m.price && <p className="l-hint">No price published yet</p>}
           </Hero>
           {minis}
           {!fresh && (
@@ -44,7 +45,7 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
             </Notice>
           )}
           <Sheet>
-            <p className="l-label">How they are</p>
+            <p className="l-label">Health</p>
             <HealthBar {...health(m)} />
           </Sheet>
           <section className="a-col" aria-label="To watch">
@@ -66,8 +67,8 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
             ...SETTINGS.map(([label, key, kind]): [string, string] => [label,
               pending && pending[key] !== current[key] ? `${showSetting(current, key, kind)} → ${showSetting(pending, key, kind)} from ${time(pending.applyAfter)}` : showSetting(current, key, kind)]),
           ]} />
-          <section className="a-col" aria-label="Operator actions">
-            <div className="l-sech"><h2 className="l-h2">Operator actions</h2></div>
+          <button type="button" className="l-btn a-edit" aria-expanded={edit} onClick={() => setEdit(!edit)}>Edit rules</button>
+          {edit && <section className="a-col" aria-label="Operator actions">
             <Segmented label="Action" value={act} onChange={setAct} options={(Object.keys(ACTIONS) as ActionKey[]).map((k) => ({ value: k, label: ACTIONS[k] }))} />
             <Flow key={act} success={() => ({
               title: `${m.ticker} ${ACTIONS[act].toLowerCase()}: done`,
@@ -76,10 +77,16 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
             })}>
               <Panel s={s} m={m} />
             </Flow>
-          </section>
+          </section>}
       </div>
     </>
   );
+}
+
+/** A figure with its decimals dimmed, as "2,640" + ".00". */
+function Dec({ text }: { text: string }) {
+  const i = text.lastIndexOf(".");
+  return i < 0 ? <>{text}</> : <>{text.slice(0, i)}<span className="a-dec">{text.slice(i)}</span></>;
 }
 
 export function Market({ slug }: { slug: string }) {

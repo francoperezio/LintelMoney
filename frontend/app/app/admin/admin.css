@@ -26,6 +26,9 @@
 .a-kpis .l-kpi b small { margin: 0 6px 0 0; }
 .a-col .l-btn.sm { min-height: 44px; }
 .a-field .l-input { align-items: center; }
+.a-dec { font-size: 24px; font-weight: 600; color: var(--mut2); letter-spacing: -.01em; margin-left: -6px; }
+.a-edit { background: #fff; color: var(--hierro); box-shadow: var(--shadow); }
 @container app (min-width: 900px) {
-  .a-col { gap: 20px; }
+  .a-col { gap: 20px; } .a-col.a-mk { gap: 14px; }
+  .l-main:has(.a-mk) .l-top.sub .l-h1 { font-size: 28px; line-height: 34px; }
 }

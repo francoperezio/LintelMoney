@@ -167,6 +167,7 @@ export function assetMark(ticker: string): [string, "au" | "ag" | "sp" | "other"
 export function AssetChip({ ticker }: { ticker: string }) {
   const [text, kind] = assetMark(ticker);
   const k = useId();
+  if (/USD/i.test(ticker)) return <span className="l-achip usd" aria-hidden="true" />;
   const c = kind === "au" ? ["#FFF3C4", "#F5C640", "#D9951A", "#9C620C"] : kind === "ag" ? ["#FFFFFF", "#D3DAE2", "#97A3B1", "#5F6A77"] : null;
   if (!c) return <span className={`l-achip ${kind}`} aria-hidden="true">{kind === "sp" ? "BH" : text}</span>;
   // A 3D ingot: light top, metal front, shaded side and a stamp.
