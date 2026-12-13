@@ -144,6 +144,10 @@
         "seed": {
           "txHash": "51af64f33847ab766f17ddf3c0225641f7ddf00864e831325380bab61aeeef0c",
           "outputIndex": 0
+        },
+        "source": {
+          "api": "coingecko",
+          "id": "kinesis-silver"
         }
       },
       "market": {
