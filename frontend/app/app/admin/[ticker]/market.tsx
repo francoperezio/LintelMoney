@@ -22,14 +22,13 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
   const minis = (
     <div className="l-two">
       <Mini icon={<AssetChip ticker={t.ticker} />} label="Lent" value={`${t.ticker} ${usd(p?.borrowed ?? 0n, t)}`} />
-      <Mini icon="loan" label="Loans" value={m.lines.length} />
+      <Mini icon="assets" label="Loans" value={m.lines.length} />
     </div>
   );
   return (
     <>
       <Top back="/app/admin" eyebrow="Lintel" title={m.name} />
-      <div className="l-wide l-dg2">
-        <div className="a-col">
+      <div className="a-col">
           <Hero>
             <div className="l-between a-wrap">
               <p className="l-label">Price</p>
@@ -38,7 +37,7 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
             <Amount value={priceText(s, m)} currency={t.ticker} />
             <p className="l-hint">{m.price ? `Per ${m.ticker}, published ${since} ago` : "No price published yet"}</p>
           </Hero>
-          <div className="l-only-m">{minis}</div>
+          {minis}
           {!fresh && (
             <Notice tone="bad" title="This market is paused">
               The operator publishes the {m.ticker} price, and the market accepts one for {Number(current.oracleMaxAgeMs) / 3_600_000} hours. No fresh price arrived in that time, so the contract stops new spending, taking collateral back and liquidations. Repaying, adding collateral and closing a line still work. It resumes on its own once a fresh price is published.
@@ -60,9 +59,6 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
               </section>
             </>}
           </section>
-        </div>
-        <div className="a-col">
-          <div className="l-only-d">{minis}</div>
           <Tech label="Market rules" rows={[
             ["Lines", `${lines(m.lines.length)}, ${t.ticker} ${usd(p?.borrowed ?? 0n, t)}${p ? ` of ${usd(p.cash + p.borrowed, t)}` : ""}`],
             ["Pool use", p ? percent(p.utilizationBps) : "No pool yet"],
@@ -81,7 +77,6 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
               <Panel s={s} m={m} />
             </Flow>
           </section>
-        </div>
       </div>
     </>
   );
