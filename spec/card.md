@@ -223,11 +223,13 @@ Every formula of `synthetic-markets` stands. New:
 
 Decided 2026-12-13, set by `market-add` (`RISK` in `off-chain/src/cli.ts`) at the redeploy. The fee is 10% everywhere. The preprod markets tXAU/tXAG/tUSTB still run the old settings until then.
 
-| Market | Rate a year | `max_ltv_bps` | Threshold | Discount | Why |
-|---|---|---|---|---|---|
-| lXAU | 6% | 7000 | 8000 | 500 | Moves least, most liquid |
-| lXAG | 9% | 5500 | 6500 | 800 | Moves about twice as much as gold, thin market |
-| lBRKB | 7% | 6000 | 7000 | 700 | Medium volatility, priced only in New York regular hours (09:30 to 16:00) |
+| Market | Rate a year | `max_ltv_bps` | Threshold | Discount | `oracle_max_age_ms` | Why |
+|---|---|---|---|---|---|---|
+| lXAU | 6% | 7000 | 8000 | 500 | 96 h | Moves least, most liquid |
+| lXAG | 9% | 5500 | 6500 | 800 | 96 h | Moves about twice as much as gold, thin market |
+| lBRKB | 7% | 6000 | 7000 | 700 | 96 h | Medium volatility, priced only in New York regular hours (09:30 to 16:00) |
+
+None of the three has a price on weekends (metals close Friday 17:00 to Sunday 18:00 New York, lBRKB Friday 16:00 to Monday 09:30). A price stays usable 96 h, so Friday's close carries a long weekend with a holiday and allowances keep paying; the lower LTVs absorb the gap at the reopen.
 
 ### Demo values
 
