@@ -1,0 +1,90 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+
+import { useWallet } from "../../../lib/wallet";
+import { useApp } from "../shell";
+import { Sheet, Top, TxLink } from "../ui";
+
+// Try it without a wallet: a throwaway preprod wallet in this browser, funded by the operator (ada), enabled
+// and given lXAU by the issuer, then it mints its own test USDrf. Every later screen signs with it, in the page.
+
+type Step = { label: string; state: "todo" | "busy" | "done" | "error"; hash?: string; note?: string };
+const STEPS: Step[] = [
+  { label: "Receive 30 test ada from Lintel", state: "todo" },
+  { label: "The issuer enables your wallet (KYC) and sends you 100 lXAU. About two minutes: the issuer's list change waits a minute before it applies", state: "todo" },
+  { label: "Mint 100,000 test USDrf", state: "todo" },
+];
+const USDRF = 100_000n * 1_000_000n;
+
+async function post(url: string, body: unknown): Promise<{ ok: boolean; status: number; json: { hash?: string; txs?: Record<string, string>; reason?: string } }> {
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { ok: r.ok, status: r.status, json: await r.json().catch(() => ({})) };
+}
+
+export default function Demo() {
+  const wallet = useWallet();
+  const app = useApp();
+  const [steps, setSteps] = useState(STEPS);
+  const [running, setRunning] = useState(false);
+  const set = (i: number, s: Partial<Step>) => setSteps((all) => all.map((x, j) => (j === i ? { ...x, ...s } : x)));
+  const demo = wallet.kind === "demo" && wallet.status === "connected";
+
+  async function run() {
+    setRunning(true);
+    try {
+      const { walletKey } = await import("stocky-off-chain");
+      const { address, keyHash } = await walletKey(wallet.api!);
+      set(0, { state: "busy" });
+      const fund = await post("/api/demo", { address });
+      if (!fund.ok && fund.status !== 409) throw Object.assign(new Error(fund.json.reason ?? "Funding failed"), { step: 0 });
+      set(0, { state: "done", hash: fund.json.hash });
+      set(1, { state: "busy" });
+      // Two visitors at once race for the issuer's list: try once more.
+      let kyc = await post("/api/issuer", { keyHash });
+      if (kyc.status === 502) kyc = await post("/api/issuer", { keyHash });
+      if (!kyc.ok && kyc.status !== 409) throw Object.assign(new Error(kyc.json.reason ?? "The issuer could not enable the wallet"), { step: 1 });
+      set(1, { state: "done", hash: kyc.json.txs?.["token-mint"] });
+      set(2, { state: "busy" });
+      const hash = await app.sign((s) => s.mintUsdrf(USDRF), () => {});
+      set(2, { state: "done", hash });
+      app.reload();
+    } catch (cause) {
+      const step = (cause as { step?: number }).step ?? 2;
+      set(step, { state: "error", note: cause instanceof Error ? cause.message : String(cause) });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const ready = steps.every((s) => s.state === "done");
+  return (
+    <>
+      <Top eyebrow="Preprod" title="Try Lintel without a wallet" />
+      <Sheet title="A demo wallet in this browser">
+        <p className="l-p">Lintel makes a throwaway wallet on the Cardano test network and keeps its words in this browser only. It holds test funds with no value. Every screen then signs with it, with no extension to install. Exit it from the wallet menu.</p>
+        {!demo ? (
+          <button type="button" className="l-btn" disabled={wallet.status === "connecting"} onClick={() => void wallet.startDemo()}>Create a demo wallet</button>
+        ) : (
+          <>
+            <ol className="l-steps">
+              {steps.map((s) => (
+                <li key={s.label}>
+                  <b>{s.state === "done" ? "Done" : s.state === "busy" ? "Working…" : s.state === "error" ? "Failed" : "Next"}</b> {s.label}
+                  {s.hash && <> · <TxLink hash={s.hash} /></>}
+                  {s.note && <p className="l-err" role="alert">{s.note}</p>}
+                </li>
+              ))}
+            </ol>
+            {ready ? (
+              <p className="l-p">Ready. <Link href="/app/user/borrow">Borrow against your lXAU</Link> or <Link href="/app/provider/deposit">lend USDrf</Link>.</p>
+            ) : (
+              <button type="button" className="l-btn" disabled={running} onClick={() => void run()}>{running ? "Setting up…" : "Fund it and get test assets"}</button>
+            )}
+          </>
+        )}
+      </Sheet>
+    </>
+  );
+}

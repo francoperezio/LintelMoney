@@ -160,11 +160,12 @@ function Frame({ children }: { children: ReactNode }) {
     sign: async (build, step, ix) => {
       const s = await stockyFor(preprod, ix);
       const built = await build(s, (await import("stocky-off-chain")).setup);
-      step(SIGN_STEP);
+      // The demo wallet signs in the page: no Lace sheet to wait for.
+      step(wallet.kind === "demo" ? "Signing with the demo wallet…" : SIGN_STEP);
       const hash = await s.send(built);
       return hash;
     },
-  }, [market, connected, wallet.networkId, preprod, reload]);
+  }, [market, connected, wallet.networkId, wallet.kind, preprod, reload]);
 
   const role = roleOf(pathname);
 
@@ -252,11 +253,13 @@ function Account({ role }: { role?: RoleNav }) {
     const way = wallet.installed
       ? <button type="button" className={role ? "l-btn sm" : "l-wbtn"} onClick={() => void wallet.connect()} disabled={busy}>{busy ? "Connecting…" : "Connect Lace"}</button>
       : <a className={role ? "l-btn sm" : "l-wbtn"} href="https://www.lace.io" target="_blank" rel="noreferrer">Install Lace</a>;
-    if (!role) return way;
+    const demo = <Link className={role ? "l-btn sm alt" : "l-wbtn alt"} href="/app/demo">Try without a wallet</Link>;
+    if (!role) return <>{demo}{way}</>;
     return (
       <div className={`${where} off`}>
         <span className="l-me-row"><span className="l-avatar" aria-hidden="true">{role.ident.letter}</span><span><b>{role.ident.name}</b><small>{role.ident.detail}</small></span></span>
         {way}
+        {demo}
       </div>
     );
   }
@@ -277,14 +280,15 @@ function Account({ role }: { role?: RoleNav }) {
       <div className="l-me-menu">
         <div className="l-me-head">
           <span><small>Balance</small><b>{ada ?? "—"} <em>ADA</em></b></span>
-          <span className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />{wallet.networkId === 0 ? "Preprod" : "Wrong network"}</span>
+          <span className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />{wallet.networkId !== 0 ? "Wrong network" : wallet.kind === "demo" ? "Demo wallet · Preprod" : "Preprod"}</span>
         </div>
         <button type="button" className="l-me-addr" onClick={copy} title={address} aria-label={copied ? "Address copied" : "Copy address"}>
           <span className="l-mono">{short(address, 12, 6)}</span>
           <span className="l-me-copy">{copied ? <><Icon name="check" size={16} />Copied</> : <Icon name="copy" size={16} />}</span>
         </button>
+        {wallet.kind === "demo" && <p className="l-hint l-me-note">A demo wallet: its words live in this browser only and it holds test funds with no value.</p>}
         <a className="l-me-item" href={addressUrl(address)} target="_blank" rel="noreferrer"><Icon name="external" size={18} />View on explorer</a>
-        <button type="button" className="l-me-item out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}><Icon name="logout" size={18} />Disconnect</button>
+        <button type="button" className="l-me-item out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}><Icon name="logout" size={18} />{wallet.kind === "demo" ? "Exit demo (forgets this wallet)" : "Disconnect"}</button>
       </div>
     </details>
   );

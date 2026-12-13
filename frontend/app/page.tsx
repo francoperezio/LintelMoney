@@ -104,6 +104,7 @@ export default function Landing() {
                 <p>Open the app, see what you can spend and pay. Nothing to install but the wallet.</p>
               </div>
               <Link className="lp-cta" href="/app/user">Open my allowance <span aria-hidden="true">→</span></Link>
+              <Link className="lp-cta line" href="/app/demo">Try it without a wallet <span aria-hidden="true">→</span></Link>
             </div>
           </div>
         </section>
@@ -163,6 +164,7 @@ export default function Landing() {
           <span className="lp-brand sm"><Mark /> Lintel</span>
           <span>Cardano preprod · built with cardano-init and ContractsLibrary</span>
           <Link href="/app/judges">For judges</Link>
+          <Link href="/app/demo">Try without a wallet</Link>
           <a href={REPO}>GitHub</a>
         </div>
       </footer>

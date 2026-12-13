@@ -9,6 +9,8 @@ import type { Wallet } from "./market";
 
 const WALLET = "lace";
 const STORAGE_KEY = "stocky.wallet";
+/** The demo wallet's words: a throwaway preprod wallet that lives in this browser only. */
+const DEMO_KEY = "stocky.demo";
 
 type Status = "idle" | "connecting" | "connected" | "error";
 
@@ -22,7 +24,11 @@ type WalletContext = {
   holdings: Holding[];
   /** The connected Mesh BrowserWallet, passed to the off-chain library to build and sign. */
   api: Wallet | null;
+  /** Lace, or the demo wallet that signs in this page. */
+  kind: "lace" | "demo" | null;
   connect: () => Promise<void>;
+  /** A fresh demo wallet (preprod), kept in this browser; /app/demo funds it. */
+  startDemo: () => Promise<void>;
   disconnect: () => void;
   refresh: () => Promise<void>;
 };
@@ -42,6 +48,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [networkId, setNetworkId] = useState<number | null>(null);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [wallet, setWallet] = useState<Api | null>(null);
+  const [kind, setKind] = useState<"lace" | "demo" | null>(null);
 
   const refresh = useCallback(async () => {
     if (!api.current) return;
@@ -59,7 +66,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       api.current = (await BrowserWallet.enable(WALLET)) as unknown as Api;
       await refresh();
       setWallet(api.current);
+      setKind("lace");
       localStorage.setItem(STORAGE_KEY, WALLET);
+      localStorage.removeItem(DEMO_KEY);
       setStatus("connected");
     } catch (cause) {
       api.current = null;
@@ -77,10 +86,42 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, [refresh]);
 
+  /** Signs in the page with the words saved in this browser, through the keyed chain proxy. */
+  const openDemo = useCallback(async (words: string[]) => {
+    setStatus("connecting");
+    setError(null);
+    try {
+      const { MeshWallet, BlockfrostProvider } = await import("@meshsdk/core");
+      const provider = new BlockfrostProvider(`${location.origin}/api/chain`);
+      const demo = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words } });
+      await demo.init();
+      api.current = demo as unknown as Api;
+      await refresh();
+      setWallet(api.current);
+      setKind("demo");
+      setStatus("connected");
+    } catch (cause) {
+      console.error(cause);
+      api.current = null;
+      setError("The demo wallet did not open. Reload the page and try again.");
+      setStatus("error");
+    }
+  }, [refresh]);
+
+  const startDemo = useCallback(async () => {
+    const { MeshWallet } = await import("@meshsdk/core");
+    const words = MeshWallet.brew() as string[];
+    localStorage.setItem(DEMO_KEY, JSON.stringify(words));
+    localStorage.removeItem(STORAGE_KEY);
+    await openDemo(words);
+  }, [openDemo]);
+
   const disconnect = useCallback(() => {
     api.current = null;
     setWallet(null);
+    setKind(null);
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(DEMO_KEY);
     setAddress(null);
     setNetworkId(null);
     setHoldings([]);
@@ -98,17 +139,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const resume = () => {
       if (check() && localStorage.getItem(STORAGE_KEY) === WALLET) void connect();
     };
+    const demo = localStorage.getItem(DEMO_KEY);
+    if (demo) {
+      check();
+      void openDemo(JSON.parse(demo) as string[]);
+      return;
+    }
     if (check()) {
       resume();
       return;
     }
     const timer = setTimeout(resume, 600);
     return () => clearTimeout(timer);
-  }, [connect]);
+  }, [connect, openDemo]);
 
   const value = useMemo(
-    () => ({ installed, status, error, address, networkId, holdings, api: wallet, connect, disconnect, refresh }),
-    [installed, status, error, address, networkId, holdings, wallet, connect, disconnect, refresh],
+    () => ({ installed, status, error, address, networkId, holdings, api: wallet, kind, connect, startDemo, disconnect, refresh }),
+    [installed, status, error, address, networkId, holdings, wallet, kind, connect, startDemo, disconnect, refresh],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

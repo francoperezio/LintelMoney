@@ -226,3 +226,9 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 @keyframes l-in { from { transform: translateY(100%); opacity: 0; } }
 @keyframes l-out { to { transform: translateY(-100%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Try without a wallet (/app/demo) */
+.l-wbtn.alt { border-color: transparent; background: var(--tinte); color: var(--porton); }
+.l-steps { display: grid; gap: 10px; margin: 0 0 16px; padding-left: 20px; }
+.l-steps li { line-height: 1.45; }
+.l-me-menu .l-me-note { margin: 0 0 var(--sp2); padding: 0 var(--sp3); font-size: 12px; }
