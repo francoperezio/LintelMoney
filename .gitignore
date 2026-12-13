@@ -29,3 +29,5 @@ Thumbs.db
 # Vercel CLI link
 .vercel
 *.tsbuildinfo
+# Mainnet deploy-only wallet (Phase 3). Never commit.
+.env.mainnet
