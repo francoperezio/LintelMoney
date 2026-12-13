@@ -249,7 +249,8 @@ function Account({ role }: { role?: RoleNav }) {
       </div>
     );
   }
-  const ada = wallet.holdings.find((h) => h.policyId === "")?.display;
+  const lovelace = wallet.holdings.find((h) => h.policyId === "")?.quantity;
+  const ada = lovelace === undefined ? null : (Number(lovelace) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 });
   const copy = () => void navigator.clipboard.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   return (
     <details className={where} ref={menu}>
@@ -263,7 +264,7 @@ function Account({ role }: { role?: RoleNav }) {
         ) : <span className="l-wbtn"><i className="l-acct-dot" aria-hidden="true" />{short(address, 6, 4)}</span>}
       </summary>
       <div className="l-me-menu">
-        <p className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />Lace on {wallet.networkId === 0 ? "Preprod" : "another network"}{ada ? <b>{ada} ADA</b> : null}</p>
+        <p className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />{wallet.networkId === 0 ? "Preprod" : "Wrong network"}{ada ? <b>{ada} ADA</b> : null}</p>
         <p className="l-me-addr l-mono">{address}</p>
         <button type="button" onClick={copy}>{copied ? "Copied" : "Copy address"}</button>
         <a href={addressUrl(address)} target="_blank" rel="noreferrer">View on explorer</a>

@@ -65,7 +65,7 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-me.off { display: grid; gap: var(--sp3); } .l-me.off .l-btn { width: 100%; }
 .l-me-menu { position: absolute; z-index: 30; left: 0; right: 0; bottom: calc(100% + 6px); background: #fff; color: var(--hierro); border: 1px solid var(--linea); border-radius: var(--r2); padding: var(--sp2); display: grid; gap: 2px; box-shadow: 0 12px 32px #15191A33; }
 .l-me.top .l-me-menu { left: auto; right: 0; bottom: auto; top: calc(100% + 6px); width: 280px; }
-.l-me-net { display: flex; align-items: center; gap: 6px; margin: 0; padding: var(--sp2) var(--sp3) 0; font-size: 13px; color: var(--mut); }
+.l-me-net { display: flex; align-items: center; gap: 6px; white-space: nowrap; margin: 0; padding: var(--sp2) var(--sp3) 0; font-size: 13px; color: var(--mut); }
 .l-me-net b { margin-left: auto; color: var(--hierro); }
 .l-me-addr { margin: 0; padding: var(--sp2) var(--sp3) var(--sp3); font-size: 12px; line-height: 18px; word-break: break-all; color: var(--hierro); border-bottom: 1px solid var(--linea); margin-bottom: var(--sp1); }
 .l-me-menu button, .l-me-menu a { min-height: 44px; display: flex; align-items: center; border: 0; background: none; text-align: left; padding: 0 var(--sp3); border-radius: var(--r1); font: inherit; font-size: 14px; cursor: pointer; color: inherit; text-decoration: none; }
