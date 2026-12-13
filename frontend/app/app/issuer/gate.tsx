@@ -40,7 +40,7 @@ export function AskForm({ onAsk, disabled, placeholder = "Ask a question", base 
   return (
     <form className={`i-askf${base ? " base" : ""}`} onSubmit={(e) => { e.preventDefault(); const q = text.trim(); if (!q || disabled) return; setText(""); onAsk(q); }}>
       <input aria-label="Your question" value={text} maxLength={500} autoComplete="off" placeholder={placeholder} onChange={(e) => setText(e.target.value)} />
-      <button type="submit" aria-label="Ask" disabled={disabled || !text.trim()}><Icon name="send" size={20} /></button>
+      <button type="submit" aria-label="Ask" disabled={disabled}><Icon name="chevron" size={20} /></button>
     </form>
   );
 }

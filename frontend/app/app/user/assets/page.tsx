@@ -13,7 +13,7 @@ import "../user.css";
 export default function Assets() {
   return (
     <>
-      <Top title="Your assets" />
+      <Top title="Assets" />
       <Gate>{(s) => <Body s={s} />}</Gate>
     </>
   );
@@ -31,7 +31,7 @@ function Body({ s }: { s: MarketSnapshot }) {
   if (!rows.length) return <Empty title="No assets">This network lists no issuer assets.</Empty>;
   const borrow = (
     <Link className="l-gtile" href="/app/user/borrow">
-      <span className="arr"><span className="l-ficha"><Icon name="borrow" size={18} /></span><span style={{ marginLeft: "auto" }}><Icon name="chevron" size={18} /></span></span>
+      <span className="arr"><span className="l-ficha"><Icon name="loan" size={18} /></span><span style={{ marginLeft: "auto" }}><Icon name="chevron" size={18} /></span></span>
       <span><small>You can borrow up to</small><b>{t.ticker} {money(cap, t)}</b></span>
     </Link>
   );
@@ -39,10 +39,9 @@ function Body({ s }: { s: MarketSnapshot }) {
   return (
     <div className="l-wide u-stack">
       <div className="u-atop">
-        <Hero label="Worth in total">
+        <Hero label="Total value">
           <Amount value={money(total, t)} currency="USD" />
           {total > 0n && <Split label="Your assets by value" parts={rows.map(({ m, value }) => ({ label: m.ticker, value: num(value, t), color: assetColor(m.ticker) }))} />}
-          <p className="l-hint">The issuer mints these tokens. They stay yours, locked only while a loan is open.</p>
         </Hero>
         <div className="l-only-d">{borrow}</div>
       </div>
@@ -53,7 +52,6 @@ function Body({ s }: { s: MarketSnapshot }) {
             <span>
               <small>{m.name} · {money(free + locked, m.collateral)} {m.ticker}</small>
               <b>{m.price ? `USD ${money(value, t)}` : "No price"}</b>
-              <small>Free {money(free, m.collateral)}</small>
             </span>
           </div>
         ))}

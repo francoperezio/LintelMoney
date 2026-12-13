@@ -7,7 +7,7 @@ import type { MarketSnapshot } from "../../../../lib/market";
 import { withdrawalFor } from "../../../../lib/quote";
 import { amount, Sign } from "../../shell";
 import { AssetChip, Chips, Mini, Notice, Segmented, Tech, Top } from "../../ui";
-import { Flow, pickMarket, position, usd, WithSnapshot } from "../shared";
+import { Flow, pickMarket, position, shortName, usd, WithSnapshot } from "../shared";
 
 const PARTS = [25, 50, 75, 100];
 
@@ -34,7 +34,7 @@ function Withdraw({ s }: { s: MarketSnapshot }) {
     })}>
       <Top back="/app/provider" title="Withdraw" />
       <h2 className="l-q">From where and how much?</h2>
-      <Segmented label="Market" value={ix} onChange={(v) => { setIx(v); setPart(null); }} options={s.markets.map((x) => ({ value: x.ix, label: x.ticker }))} />
+      <Segmented label="Market" value={ix} onChange={(v) => { setIx(v); setPart(null); }} options={s.markets.map((x) => ({ value: x.ix, label: shortName(x) }))} />
       {!p ? <Notice title="No pool yet">The operator has not created this market&apos;s pool.</Notice> : <>
         {options.length > 0 && <Chips label="How much" value={pick?.pct} onPick={setPart}
           options={options.map((o) => ({ value: o.pct, label: o.pct === 100 ? `All, ${usd(o.paid, t)}` : `${o.pct}%, ${usd(o.paid, t)}` }))} />}

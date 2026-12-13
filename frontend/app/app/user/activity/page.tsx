@@ -45,7 +45,7 @@ function Body({ s }: { s: MarketSnapshot }) {
           <tbody>
             {list.map((x) => (
               <tr key={x.hash}>
-                <td className="u-mut">{date(x.time)}</td>
+                <td className="u-mut">{date(x.time)}, {new Date(x.time).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC</td>
                 <td><Link className="u-mov" href={RECEIPT(x.hash)}><span className="l-ficha"><Icon name={movIcon(x)} size={16} /></span>{x.title}</Link></td>
                 <td className="r"><b className={x.net > 0n ? "u-pos" : undefined}>{movAmount(x, t)}</b></td>
               </tr>

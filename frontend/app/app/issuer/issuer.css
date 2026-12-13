@@ -2,20 +2,22 @@
 
 .i-stack { display: grid; gap: 12px; min-width: 0; }
 .i-chart { width: 100%; min-height: 1px; margin-top: 12px; }
+.i-none { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--cal); color: var(--mut); font-size: 14px; line-height: 20px; }
+.i-chart[hidden] { display: none; }
 .i-asset + .i-asset { border-top: 1px solid var(--linea); margin-top: 12px; padding-top: 12px; }
 .i-states { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 
 /* Ask your data: card head, question pill with a round submit, suggestions */
 .i-askh { display: flex; align-items: center; gap: 8px; }
 .i-askf { display: flex; gap: 8px; flex: 1; min-width: 0; }
-.i-askf input { flex: 1; min-width: 0; height: 48px; border-radius: 999px; border: 0; padding: 0 18px; font: inherit; font-size: 16px; background: var(--cal); color: var(--hierro); }
+.i-askf input { flex: 1; min-width: 0; height: 50px; border-radius: 999px; border: 0; padding: 0 18px; font: inherit; font-size: 16px; background: var(--cal); color: var(--hierro); }
 .i-askf.base input { background: #fff; }
 .i-askf input::placeholder { color: var(--mut); }
 .i-askf input:focus-visible { outline: 2px solid var(--porton); outline-offset: 2px; }
-.i-askf button { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--porton); color: var(--ac-t); display: grid; place-items: center; flex: none; cursor: pointer; }
+.i-askf button { width: 50px; height: 50px; border-radius: 50%; border: 0; background: var(--porton); color: var(--ac-t); display: grid; place-items: center; flex: none; cursor: pointer; }
 .i-askf button:disabled { background: var(--tinte); color: var(--mut); cursor: not-allowed; }
 .i-sugs { display: flex; flex-direction: column; gap: 8px; }
-.i-sug { border: 0; background: var(--cal); color: var(--hierro); border-radius: 16px; padding: 12px 16px; font: inherit; font-size: 14px; line-height: 20px; text-align: left; min-height: 44px; cursor: pointer; }
+.i-sug { border: 0; background: var(--cal); color: var(--hierro); border-radius: 16px; padding: 12px 16px; font: inherit; font-size: 14px; line-height: 20px; text-align: left; min-height: 50px; cursor: pointer; }
 .i-sug:disabled { color: var(--mut); cursor: not-allowed; }
 
 /* Chat bubbles */
@@ -26,12 +28,13 @@
 .i-bubble.ai { background: #fff; border-bottom-left-radius: 8px; padding: 20px; box-shadow: var(--shadow); }
 .i-bubble.err { color: var(--peligro); }
 .i-bubble p { margin: 0; }
+.l-main > .i-askfoot { margin-top: auto; } /* the question bar rests at the bottom of the screen, like a chat */
 
 /* Tools: recipient card, token radio rows, fields */
 .l-hero.i-to { flex-direction: row; align-items: center; gap: 12px; }
 .i-to > span:nth-child(2), .i-to > label { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.i-to b { font-size: 17px; line-height: 22px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.i-to input { width: 100%; height: 44px; border-radius: 14px; border: 0; background: var(--cal); padding: 0 14px; font: inherit; font-size: 15px; color: var(--hierro); }
+.i-to b { font-size: 17px; line-height: 22px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.i-to input { width: 100%; height: 50px; border-radius: 14px; border: 0; background: var(--cal); padding: 0 14px; font: inherit; font-size: 15px; color: var(--hierro); }
 .i-pick[aria-pressed="true"] .l-radio { border-color: var(--hierro); background: var(--hierro); }
 .i-pick[aria-pressed="true"] .l-radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
 .i-field { display: grid; gap: 6px; }

@@ -63,7 +63,7 @@ function Chat({ s }: { s: MarketSnapshot }) {
         ["Covers", "Current figures only; no history is stored"],
         ["Sent to the model", "Supply, locked, borrowed, lines by state and price per asset"],
       ]} />
-      <div className="l-foot"><AskForm base onAsk={(q) => void ask(q)} disabled={busy} placeholder={turns.length ? "Ask something else" : "Ask a question"} /></div>
+      <div className="l-foot i-askfoot"><AskForm base onAsk={(q) => void ask(q)} disabled={busy} placeholder={turns.length ? "Ask something else" : "Ask a question"} /></div>
     </>
   );
 }

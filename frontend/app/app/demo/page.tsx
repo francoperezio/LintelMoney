@@ -10,11 +10,11 @@ import { Sheet, StatusChip, Top, TxLink } from "../ui";
 // Try it without a wallet: a throwaway preprod wallet in this browser, funded by the operator (ada), enabled
 // and given lXAU by the issuer, then it mints its own test USDrf. Every later screen signs with it, in the page.
 
-type Step = { label: string; state: "todo" | "busy" | "done" | "error"; hash?: string; note?: string };
+type Step = { label: string; hint?: string; state: "todo" | "busy" | "done" | "error"; hash?: string; note?: string };
 const STEPS: Step[] = [
-  { label: "Receive 30 test ada from Lintel", state: "todo" },
-  { label: "The issuer enables your wallet (KYC) and sends you 100 lXAU. Up to five minutes: the issuer's list change waits a minute before it applies, then the chain confirms three transactions", state: "todo" },
-  { label: "Mint 100,000 test USDrf", state: "todo" },
+  { label: "Receive 30 test ada", hint: "Sent by Lintel, to pay the network fees.", state: "todo" },
+  { label: "Receive 100 lXAU", hint: "The issuer adds your wallet to its KYC list and sends the gold. Up to five minutes: the list change waits a minute, then the chain confirms three transactions.", state: "todo" },
+  { label: "Mint 100,000 test USDrf", hint: "Your demo wallet signs this one in the page.", state: "todo" },
 ];
 const USDRF = 100_000n * 1_000_000n;
 
@@ -73,8 +73,12 @@ export default function Demo() {
             <ol className="l-steps">
               {steps.map((s) => (
                 <li key={s.label}>
-                  <StatusChip tone={s.state === "done" ? "ok" : s.state === "busy" ? "warn" : s.state === "error" ? "bad" : "muted"}>{s.state === "done" ? "Done" : s.state === "busy" ? "Working…" : s.state === "error" ? "Failed" : "Next"}</StatusChip> {s.label}
-                  {s.hash && <> · <TxLink hash={s.hash} /></>}
+                  <div className="l-between">
+                    <b>{s.label}</b>
+                    <StatusChip tone={s.state === "done" ? "ok" : s.state === "busy" ? "warn" : s.state === "error" ? "bad" : "muted"}>{s.state === "done" ? "Done" : s.state === "busy" ? "Working…" : s.state === "error" ? "Failed" : "Next"}</StatusChip>
+                  </div>
+                  {s.hint && <p className="l-hint">{s.hint}</p>}
+                  {s.hash && <p className="l-hint"><TxLink hash={s.hash} /></p>}
                   {s.note && <p className="l-err" role="alert">{s.note}</p>}
                 </li>
               ))}

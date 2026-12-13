@@ -81,14 +81,14 @@ function Desk({ s }: { s: MarketSnapshot }) {
     <>
       <section className="l-hero i-to">
         <Avatar letter="U" />
-        <span><span className="l-label">To</span><b>{me ? <>Your wallet · <span className="l-mono" title={me.keyHash}>{short(me.keyHash, 6, 4)}</span></> : "Your wallet"}</b></span>
+        <span><span className="l-label">To{me && <> · <span className="l-mono" title={me.keyHash}>{short(me.keyHash, 6, 4)}</span></>}</span><b>Your wallet</b></span>
         <Chip>Demo only</Chip>
       </section>
-      <p className="l-p">The demo issuer enables your key (KYC) and sends you 100 of the asset you pick, in transactions it signs itself. The first time takes a few minutes; after that, about one.</p>
       {!me ? <p className="l-hint">Connect Lace on Preprod to get test tokens.</p>
         : on === false ? <p className="l-hint">The demo issuer is off on this deployment.</p>
         : <>
             <TokenRows s={s} unit={unit} onPick={setUnit} sub={(r) => (r.held > 0n ? `You hold ${formatUnits(r.held, r.asset.decimals)}` : "")} />
+            <p className="l-hint">The demo issuer enables your key (KYC) and sends you 100 of the asset you pick, in transactions it signs itself. The first time takes a few minutes; after that, about one.</p>
             <Tech rows={[["Transfer", "CIP-113 mint"], ["Requires", "Your key enabled by the issuer (KYC), done here"], ["Signed by", "The demo issuer, on the server"], ["Network", "Cardano Preprod"]]} />
             {state.busy && <p className="l-hint" role="status">The issuer is signing {state.busy}<Dots /></p>}
             {state.txs && Object.entries(state.txs).map(([label, hash]) => <p key={label} className="l-hint">{label}: <TxLink hash={hash} /></p>)}

@@ -44,8 +44,7 @@ function Body({ s }: { s: MarketSnapshot }) {
         <Row chip={<AssetChip ticker={s.tokens.stable.ticker} />} name={s.tokens.stable.ticker} sub="The dollars you borrow, send and pay with" />
         {s.markets.map((m) => <Row key={m.ticker} chip={<AssetChip ticker={m.ticker} />} name={m.ticker} sub={`${m.name} · backs up to ${Number(m.settings.current.maxLtvBps) / 100} % of its value`} />)}
       </section>
-      <p className="l-hint">Receive {s.tokens.stable.ticker} and your asset tokens here, from the Cardano network only.</p>
-      <Tech rows={[["Network", "Cardano Preprod"], ["Accepts", `ADA, ${s.tokens.stable.ticker} and CIP-113 tokens`]]} />
+      <Tech rows={[["Network", "Cardano Preprod only"], ["Accepts", `ADA, ${s.tokens.stable.ticker} and CIP-113 tokens`]]} />
     </>
   );
 }

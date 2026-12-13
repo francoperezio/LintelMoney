@@ -16,7 +16,7 @@ const REPO = "https://github.com/francoperezio/LintelMoney";
 /** The official criteria, short; the README holds the full table with links. */
 const CRITERIA: [string, string][] = [
   ["Technical execution", "One Aiken validator for the pool, the lines, the vaults and every NFT; integer math in math.ak mirrored by quote.ts and shown before signing"],
-  ["Innovation", "Credit against CIP-113 real-world assets with KYC, where the issuer buys the collateral back instead of an open auction; deposit and withdraw also in Tx3; Ask your data"],
+  ["Innovation", "Credit against CIP-113 real-world assets with KYC, where the token's issuer is the one buyer of the collateral; deposit and withdraw also in Tx3; Ask your data"],
   ["Completeness", "Three live markets on preprod (lXAU, lXAG, lBRKB), screens for every role, and a demo wallet to try it with no extension"],
   ["Security", "192 Aiken tests, 129 of them attacks that must fail; attacks also submitted to a devnet and rejected by the node, each next to an honest control"],
   ["cardano-init, ContractsLibrary", "Scaffolded with cardano-init; Settings for the issuer's KYC list and each market's risk, the CIP-113 core, registerWithdrawalScript"],
@@ -39,6 +39,9 @@ const CHECKS: [string, string][] = [
   ["Lines and vaults", "A line UTxO needs its line NFT, minted only by OpenLine; a vault must carry the id of the line spent with it; a UTxO sent to the market without an NFT can never be spent"],
   ["Collateral holder", "The vault never leaves the CIP-113 address, and only a holder the issuer enabled can receive the token"],
 ];
+
+/** The headline figures, as KPI tiles: the same numbers as the tables below. */
+const FACTS: [string, string][] = [["Aiken tests", "192"], ["Attacks that must fail", "129"], ["Markets on preprod", "3"], ["Bytes per payment", "1,318"]];
 
 const MEASURED: [string, string, string][] = [
   ["Spend", "1,318", "372M"],
@@ -85,11 +88,21 @@ export default function Judges() {
   return (
     <>
       <Top eyebrow="For judges" title="Dollars against tokenized gold" />
-      <Sheet>
-        <p className="l-p">A dollar credit line on Cardano against a CIP-113 token: one person per line, a due date, and the token&apos;s issuer as the only buyer on default. Numbers are Rosa&apos;s demo line, computed with the protocol&apos;s own formulas.</p>
-        <Link className="l-btn" href="/app/demo">Try it without a wallet</Link>
-        <p className="l-hint">No Lace needed: a demo wallet in this browser, funded with test assets in about five minutes.</p>
-      </Sheet>
+      <div className="l-dg2 l-wide">
+        <Sheet>
+          <p className="l-p">A dollar credit line on Cardano against a CIP-113 token: one person per line, a due date, and the token&apos;s issuer as the only buyer on default. Numbers are Rosa&apos;s demo line, computed with the protocol&apos;s own formulas.</p>
+          <Link className="l-btn" href="/app/demo">Try it without a wallet</Link>
+          <p className="l-hint">No Lace needed: a demo wallet in this browser, funded with test assets in about five minutes.</p>
+        </Sheet>
+        <Sheet title="Where it stands">
+          {market.status === "none" && <p className="l-p">No market is deployed on the test network yet.</p>}
+          {market.status === "error" && <p className="l-p">A market is deployed on the test network, but this page could not read it just now. Reload in a minute.</p>}
+          {market.status === "live" && <p className="l-p">A market is live on the Cardano test network{market.snapshot.pool ? `, with ${market.snapshot.lines.length} open line(s)` : ", waiting for its pool"}. The other screens read it from the chain.</p>}
+        </Sheet>
+      </div>
+      <div className="l-dg4 l-wide">
+        {FACTS.map(([k, v]) => <div key={k} className="l-kpi"><span className="l-label">{k}</span><b>{v}</b></div>)}
+      </div>
 
       <Sheet title="Criteria and evidence" className="tbl l-wide">
         <Table head={["Criterion", "What Lintel does"]} rows={CRITERIA} />
@@ -119,21 +132,29 @@ export default function Judges() {
         </div>
       </section>
 
-      <div className="lj">
+      <div className="lj l-wide">
         <Sheet title="1. The problem">
-          <p className="l-p">Latin Americans working in Australia save in AUD and send money home every month. Each transfer costs: the World Bank&apos;s average remittance cost is around 6% (to confirm against <em>Remittance Prices Worldwide</em>). On a temporary visa they have no Australian credit history, so no bank lends to them.</p>
-          <p className="l-p">Lock part of the savings, held as a tokenized asset, and get a dollar line. Send from it to any address when needed; the savings stay invested, and the debt is repaid by the due date.</p>
+          <div className="lj-cols even">
+            <p className="l-p">Latin Americans working in Australia save in AUD and send money home every month, paying a fee on each transfer. On a temporary visa they have no local credit history to borrow on.</p>
+            <p className="l-p">Lock part of the savings, held as a tokenized asset, and get a dollar line. Send from it to any address when needed; the savings stay invested, and the debt is repaid by the due date.</p>
+          </div>
         </Sheet>
 
         <Sheet title="2. How it works, in Rosa's numbers">
-          <ol className="lj-steps">{STEPS.map(([k, v]) => <li key={k}><b>{k}</b><span>{v}</span></li>)}</ol>
-          <PlanViz />
+          <div className="lj-cols">
+            <ol className="lj-steps">{STEPS.map(([k, v]) => <li key={k}><b>{k}</b><span>{v}</span></li>)}</ol>
+            <PlanViz />
+          </div>
         </Sheet>
 
         <Sheet title="3. Architecture">
-          <p className="l-p">One Aiken <code>market</code> script per collateral token. Its single pool UTxO holds the providers&apos; USDrf and a borrow index. Each line is a UTxO at the same script, with its debt, credit limit and due date in the datum. The collateral sits apart, in a vault UTxO at the CIP-113 programmable address, owned by the market.</p>
-          <ArchViz />
-          <p className="l-p"><strong>Why the vault is split from the line.</strong> Every payment updates the line&apos;s debt. If the collateral lived in the line, every payment would be a CIP-113 transfer (registry proofs, the token&apos;s transfer logic). Split, Spend touches two plain UTxOs:</p>
+          <div className="lj-cols">
+            <div>
+              <p className="l-p">One Aiken <code>market</code> script per collateral token. Its single pool UTxO holds the providers&apos; USDrf and a borrow index. Each line is a UTxO at the same script, with its debt, credit limit and due date in the datum. The collateral sits apart, in a vault UTxO at the CIP-113 programmable address, owned by the market.</p>
+              <p className="l-p"><strong>Why the vault is split from the line.</strong> Every payment updates the line&apos;s debt. If the collateral lived in the line, every payment would be a CIP-113 transfer (registry proofs, the token&apos;s transfer logic). Split, Spend touches two plain UTxOs.</p>
+            </div>
+            <ArchViz />
+          </div>
           <Table head={["Transaction", "Bytes · CPU steps"]} rows={MEASURED.map(([k, b, s]) => [k, `${b} · ${s}`])} />
           <p className="l-hint">Measured on a Yaci devnet on 2026-12-12, every redeemer summed. Scaffolded with cardano-init (Aiken, MeshJS, Yaci DevKit, Next.js, one blueprint between them). From ContractsLibrary: <code>is_authorized</code> for owners (key or script), and Settings instances for the market&apos;s rate, risk and oracle, and for the issuer&apos;s KYC list, each change behind an on-chain delay.</p>
         </Sheet>
@@ -141,22 +162,22 @@ export default function Judges() {
         <Sheet title="4. Security">
           <p className="l-p">What the validator checks, action by action:</p>
           <Table rows={CHECKS} />
-          <p className="l-p">Debt grows only by a Spend signed by the line&apos;s owner, before its due date. Only the issuer buys collateral back, and only when the line is past the threshold or in default. If gold falls, spending stops well before anything is bought back:</p>
-          <DropViz />
-          <PriceAgeViz />
-          <p className="l-p"><strong>Honest limits.</strong> Every payment, repayment and deposit of a market spends its one pool UTxO: one per block per market, about one every 20 seconds for every line on that collateral. A batcher or several pool UTxOs lift it; both are later work. The oracle and the operator&apos;s risk settings are trusted; on the test network the price feed is ours.</p>
+          <div className="lj-cols">
+            <p className="l-p">Debt grows only by a Spend signed by the line&apos;s owner, before its due date. Only the issuer buys collateral back, and only when the line is past the threshold or in default. If gold falls, spending stops well before anything is bought back.</p>
+            <DropViz />
+          </div>
+          <div className="lj-cols">
+            <p className="l-p">A feed price is good for one hour. After that, payments, collateral withdrawals and buybacks wait for a new price; repaying, adding collateral and closing go on.</p>
+            <PriceAgeViz />
+          </div>
         </Sheet>
 
         <Sheet title="5. Business">
-          <p className="l-p">Providers deposit USDrf and earn the interest the lines pay. Lintel keeps <code>fee_bps</code> (10%) of that interest and 1% of the debt of every buyback, both in the market&apos;s reserve and both read from its Settings on chain. Issuance (CIP-113) and a white-label app are priced per tokenizer. Users pay interest only on what was spent, only until they repay.</p>
-          <MoneyViz />
+          <div className="lj-cols">
+            <p className="l-p">Providers deposit USDrf and earn the interest the lines pay. Lintel keeps <code>fee_bps</code> (10%) of that interest and 1% of the debt of every buyback, both in the market&apos;s reserve and both read from its Settings on chain. Issuance (CIP-113) and a white-label app are priced per tokenizer. Users pay interest only on what was spent, only until they repay.</p>
+            <MoneyViz />
+          </div>
           <p className="l-hint">Unit economics and the tokenizer scenario are in <a href={`${REPO}/blob/main/docs/business-model.md`} target="_blank" rel="noreferrer">docs/business-model.md</a>.</p>
-        </Sheet>
-
-        <Sheet title="Where it stands">
-          {market.status === "none" && <p className="l-p">No market is deployed on the test network yet.</p>}
-          {market.status === "error" && <p className="l-p">A market is deployed on the test network, but it could not be read: {market.reason}</p>}
-          {market.status === "live" && <p className="l-p">A market is live on the Cardano test network{market.snapshot.pool ? `, with ${market.snapshot.lines.length} open line(s)` : ", waiting for its pool"}. The other screens read it from the chain.</p>}
         </Sheet>
       </div>
     </>

@@ -4,11 +4,11 @@
 import { useState } from "react";
 import { ago, byRisk, slugOf, type MarketColumn, type MarketSnapshot } from "../../../../lib/market";
 import { percent } from "../../shell";
-import { Amount, Chip, Empty, HealthBar, Hero, Mini, Notice, Row, Segmented, Sheet, StatusChip, Tech, Top } from "../../ui";
+import { Amount, AssetChip, Chip, Empty, HealthBar, Hero, Mini, Notice, Row, Segmented, Sheet, StatusChip, Tech, Top } from "../../ui";
 import { Liquidate, PublishPrice, Reserve, Settings, SETTINGS, showSetting, time } from "../actions";
 import { Flow, health, lines, owner, priceText, TONE, usd, WithSnapshot } from "../shared";
 
-const ACTIONS = { price: "Publish price", risk: "Buybacks", settings: "Rules", reserve: "Reserve" } as const;
+const ACTIONS = { price: "Price", risk: "Buybacks", settings: "Rules", reserve: "Reserve" } as const;
 type ActionKey = keyof typeof ACTIONS;
 
 function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
@@ -21,13 +21,13 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
   const Panel = { price: PublishPrice, risk: Liquidate, settings: Settings, reserve: Reserve }[act];
   const minis = (
     <div className="l-two">
-      <Mini icon="pay" label="Lent" value={`${t.ticker} ${usd(p?.borrowed ?? 0n, t)}`} />
+      <Mini icon={<AssetChip ticker={t.ticker} />} label="Lent" value={`${t.ticker} ${usd(p?.borrowed ?? 0n, t)}`} />
       <Mini icon="loan" label="Loans" value={m.lines.length} />
     </div>
   );
   return (
     <>
-      <Top back="/app/admin" eyebrow="Lintel" title={m.name === m.ticker ? m.ticker : `${m.name} (${m.ticker})`} />
+      <Top back="/app/admin" eyebrow="Lintel" title={m.name} />
       <div className="l-wide l-dg2">
         <div className="a-col">
           <Hero>
@@ -36,7 +36,7 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
               <StatusChip tone={fresh ? "ok" : "bad"}>{fresh ? "Price fresh" : m.price ? `No fresh price for ${since}` : "No price yet"}</StatusChip>
             </div>
             <Amount value={priceText(s, m)} currency={t.ticker} />
-            <p className="l-hint">{m.price ? `Per ${m.ticker}, published ${since} ago, expires ${time(m.price.expiry)}` : "No price published yet"}</p>
+            <p className="l-hint">{m.price ? `Per ${m.ticker}, published ${since} ago` : "No price published yet"}</p>
           </Hero>
           <div className="l-only-m">{minis}</div>
           {!fresh && (
@@ -66,6 +66,7 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
           <Tech label="Market rules" rows={[
             ["Lines", `${lines(m.lines.length)}, ${t.ticker} ${usd(p?.borrowed ?? 0n, t)}${p ? ` of ${usd(p.cash + p.borrowed, t)}` : ""}`],
             ["Pool use", p ? percent(p.utilizationBps) : "No pool yet"],
+            ["Price expires", m.price ? time(m.price.expiry) : "No price yet"],
             ...SETTINGS.map(([label, key, kind]): [string, string] => [label,
               pending && pending[key] !== current[key] ? `${showSetting(current, key, kind)} → ${showSetting(pending, key, kind)} from ${time(pending.applyAfter)}` : showSetting(current, key, kind)]),
           ]} />
@@ -73,7 +74,7 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
             <div className="l-sech"><h2 className="l-h2">Operator actions</h2></div>
             <Segmented label="Action" value={act} onChange={setAct} options={(Object.keys(ACTIONS) as ActionKey[]).map((k) => ({ value: k, label: ACTIONS[k] }))} />
             <Flow key={act} success={() => ({
-              title: `${ACTIONS[act]}: done`,
+              title: `${m.ticker} ${ACTIONS[act].toLowerCase()}: done`,
               subtitle: `On-chain for ${m.ticker}. The market is read again.`,
               actions: [{ label: "Back to markets", href: "/app/admin" }],
             })}>

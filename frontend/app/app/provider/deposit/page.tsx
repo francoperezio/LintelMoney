@@ -8,8 +8,7 @@ import type { MarketSnapshot } from "../../../../lib/market";
 import { sharesFor } from "../../../../lib/quote";
 import { amount, percent, Sign } from "../../shell";
 import { Amount, AmountInput, Chip, Chips, Hero, Notice, Segmented, Tech, Top } from "../../ui";
-import { PartBar } from "../../ui/drawings";
-import { Flow, pickMarket, position, usd, WithSnapshot } from "../shared";
+import { Flow, pickMarket, PoolRing, position, shortName, usd, WithSnapshot } from "../shared";
 
 const PRESETS = ["1000", "10000", "50000"];
 
@@ -22,7 +21,6 @@ function Deposit({ s }: { s: MarketSnapshot }) {
   const p = m?.pool;
   const qty = parseUnits(text, t.decimals) ?? 0n;
   const shares = p && qty > 0n ? sharesFor(qty, p.datum, p.cash) : 0n;
-  const num = (q: bigint) => Number(q) / 10 ** t.decimals;
   // ponytail: a display estimate at today's APY; the real yield moves with the pool's use.
   const monthly = p ? (qty * p.supplyRateBps) / 10_000n / 12n : 0n;
   return (
@@ -33,19 +31,18 @@ function Deposit({ s }: { s: MarketSnapshot }) {
     })}>
       <Top back="/app/provider" title="Deposit" />
       <h2 className="l-q">Where and how much?</h2>
-      <Segmented label="Market" value={ix} onChange={setIx} options={s.markets.map((x) => ({ value: x.ix, label: x.ticker }))} />
+      <Segmented label="Market" value={ix} onChange={setIx} options={s.markets.map((x) => ({ value: x.ix, label: shortName(x) }))} />
       {!p ? <Notice title="No pool yet">The operator has not created this market&apos;s pool.</Notice> : <>
         <Chips label="Quick amounts" value={PRESETS.find((x) => x === text)} onPick={setText} options={PRESETS.map((x) => ({ value: x, label: Number(x).toLocaleString("en") }))} />
         <AmountInput label={`Or type how much ${t.ticker}`} value={text} onChange={setText} currency={t.ticker} />
         <Hero label="You would earn a month">
           <Amount value={usd(monthly, t)} currency={t.ticker} />
           <div><Chip>Yields {percent(p.supplyRateBps)} a year</Chip></div>
-          <p className="l-hint">At today&apos;s use. It rises as more of the pool is lent.</p>
         </Hero>
         {!m.price?.fresh && <Notice title="Lending paused">No fresh price for {m.ticker}, so its lines cannot draw new dollars. Your deposit is safe and lending resumes when a price arrives.</Notice>}
-        <Tech label={`The ${m.ticker} pool`}>
-          <div className="p-draw"><PartBar width={560} total={num(p.cash + p.borrowed)} part={num(p.borrowed)} totalLabel="Pool" partLabel="Lent" restLabel="Free" /></div>
-          <p className="l-hint">You can withdraw whatever is free, any time.</p>
+        <Tech label="How the pool is doing">
+          <PoolRing used={Number(p.utilizationBps) / 10_000} total={usd(p.cash + p.borrowed, t)} lent={usd(p.borrowed, t)} free={usd(p.cash, t)} currency={t.ticker} />
+          <p className="l-hint">The yield is at today&apos;s use and rises as more of the pool is lent. You can withdraw whatever is free, any time.</p>
         </Tech>
         <Tech rows={[
           ["Open lines", String(m.lines.length)],

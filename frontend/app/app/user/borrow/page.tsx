@@ -10,7 +10,7 @@ import { plan } from "../../../../lib/quote";
 import { lineFor } from "../../../../lib/send";
 import { Icon } from "../../icons";
 import { DoneContext, percent, Sign } from "../../shell";
-import { Amount, AssetChip, AssetPicker, BarPicker, BigAmount, Chips, Empty, Gauge, GaugeLegend, Hero, Keypad, ListRows, Mini, Progress, Sheet, StepTitle, Tech, Top, useToast } from "../../ui";
+import { Amount, AssetChip, AssetPicker, BarPicker, BigAmount, Chips, Empty, Gauge, GaugeLegend, Hero, Keypad, Mini, Progress, Sheet, StepTitle, Tech, Top, useToast } from "../../ui";
 import { capOf, date, fmt, Flow, Gate, money, num, perUnit, saveTerm, targetBps } from "../shared";
 import "../user.css";
 import "./borrow.css";
@@ -64,7 +64,7 @@ function Body({ s, step, setStep }: { s: MarketSnapshot; step: Step; setStep: (v
       <AssetPicker label="What do you lock?" selected={m.ticker} onPick={(id) => { setPick(id); setText(null); }} onBlocked={(r) => toast(r)}
         items={caps.map((c) => ({ id: c.m.ticker, ticker: c.m.ticker, name: c.m.name, sub: c.reason ? undefined : `Up to ${t.ticker} ${money(c.cap, t)}`, disabled: c.reason }))} />
       <p className="l-hint">One asset per line. It stays yours and comes back when you repay.</p>
-      <div className="l-foot"><button type="button" className="l-btn" onClick={() => setStep(2)}>Continue</button></div>
+      <div className="l-foot u-b-foot"><button type="button" className="l-btn" onClick={() => setStep(2)}>Continue</button></div>
     </>
   );
 
@@ -80,8 +80,10 @@ function Body({ s, step, setStep }: { s: MarketSnapshot; step: Step; setStep: (v
           <Chips label="Quick amounts" value={amountWhole} onPick={(v) => setText(String(v))}
             options={[...quick.map((v) => ({ value: v, label: v.toLocaleString("en") })), { value: max, label: "Max" }]} />
         </div>
-        <div className="u-b-kp"><Keypad value={shown} onChange={setText} decimals={0} label={`Amount in ${t.ticker}`} /></div>
-        <div className="l-foot"><button type="button" className="l-btn" disabled={bad} onClick={() => setStep(3)}>Continue</button></div>
+        <div className="u-b-kp u-b-foot">
+          <Keypad value={shown} onChange={setText} decimals={0} label={`Amount in ${t.ticker}`} />
+          <button type="button" className="l-btn" disabled={bad} onClick={() => setStep(3)}>Continue</button>
+        </div>
       </>
     );
   }
@@ -103,8 +105,8 @@ function Body({ s, step, setStep }: { s: MarketSnapshot; step: Step; setStep: (v
         <Mini icon="pay" label="Total to repay" value={`${t.ticker} ${fmt(sched.total)}`} />
         <Mini icon="price" label="Rate a year" value={percent(rate)} />
       </div>
-      <p className="l-hint">A suggested plan: pay any time. The term sets the line's due date on-chain: repay in full by then, or the issuer may buy the gold back a week later.</p>
-      <div className="l-foot"><button type="button" className="l-btn" onClick={() => { setFrozen({ mIx: m.ix, amt, qty: lock.qty, months, sched }); setStep(4); }}>Review</button></div>
+      <p className="l-hint">A suggested plan: pay any time. The term sets the line's due date on-chain: repay in full by then, or the issuer may buy your {m.ticker} back a week later.</p>
+      <div className="l-foot u-b-foot"><button type="button" className="l-btn" onClick={() => { setFrozen({ mIx: m.ix, amt, qty: lock.qty, months, sched }); setStep(4); }}>Review</button></div>
     </>
   );
 }
@@ -130,21 +132,20 @@ function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: 
         <Mini icon="activity" label="First payment" value={sched.rows[0] ? date(sched.rows[0].due) : "—"} />
       </div>
       <Sheet className="u-b-gauge">
-        <p className="l-label">Your collateral</p>
-        <Gauge ratio={ratio} warnAt={warnAt} sellAt={sellAt}>{Math.round(ratio * 100)} %</Gauge>
+        <div className="l-between"><p className="l-label">Your collateral</p><p className="l-label"><b>{Math.round(ratio * 100)} %</b> of its value</p></div>
+        <Gauge ratio={ratio} warnAt={warnAt} sellAt={sellAt} />
         <GaugeLegend warnAt={warnAt} sellAt={sellAt} />
-        <ListRows rows={[
-          ["Due", `${date(Date.now() + months * 30 * 86_400_000)}: repay in full by then`],
-          ["Total to repay", `${t.ticker} ${fmt(sched.total)}`], ["Interest", `${t.ticker} ${fmt(sched.interest)}`],
-          ["You lock", `${formatShort(qty, m.collateral.decimals, 4)} ${m.ticker}`],
-        ]} />
-        <p className="l-hint">The collateral sits in a contract and comes back to you when you repay. Pay any time before the due date; if the debt is still open a week after it, or the gold falls past the sell line, the issuer buys it back and you keep the rest.</p>
       </Sheet>
-      <Tech label="Loan terms" rows={[
+      <Tech rows={[
+        ["Total to repay", `${t.ticker} ${fmt(sched.total)}`], ["Interest", `${t.ticker} ${fmt(sched.interest)}`],
+        ["You lock", `${formatShort(qty, m.collateral.decimals, 4)} ${m.ticker}`],
         ["Rate", `${percent(Number(m.pool!.rateBpsYear))} a year, on what you owe`], ["Plan", "Equal monthly payments (suggested)"],
         ["Loan to value", `${percent(targetBps(m))} when you borrow`], ["Watch at", percent(cfg.maxLtvBps)], ["Sell at", `${percent(cfg.liquidationThresholdBps)}, ${percent(cfg.liquidationBonusBps)} discount`],
         ["Price", `USD ${money(perUnit(m), t)} per ${m.ticker}`], ["Market", m.ticker], ["Paying early", "No cost"],
+        ["Action", "OpenLine"], ["Contract", `Market ${m.ticker} (Aiken)`], ["Vault", "CIP-113 address"], ["Signed with", "Lace"],
       ]} />
+      <p className="l-hint">Due {date(Date.now() + months * 30 * 86_400_000)}: pay any time before. If the debt is still open a week after it, or the price falls past the sell line, the issuer buys your {m.ticker} back and you keep the rest.</p>
+      <div className="u-b-foot u-b-sign">
       <Flow title={`You got ${t.ticker} ${money(amt, t)}`} subtitle="The dollars are in your balance." next={[{ label: "See my loan", href: "/app/user/loan" }]}>
         {!opened ? (
           <DoneContext.Provider value={(_, hash) => setOpened(hash)}>
@@ -152,7 +153,6 @@ function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: 
             <Sign need="holder" market={m.ix} label="Confirm and sign"
               summary={<>Locks {formatShort(qty, m.collateral.decimals, 4)} {m.ticker} and opens a line of {t.ticker} {money(limit, t)}.</>}
               build={(st) => st.openLine({ collateralQty: qty, creditLimit: limit, cards: [{ holder: { kind: "key", hash: me.keyHash }, limit }], termMs: BigInt(months) * 30n * 86_400_000n })} />
-            <Tech rows={[["Action", "OpenLine"], ["Contract", `Market ${m.ticker} (Aiken)`], ["Vault", "CIP-113 address"], ["Signed with", "Lace"]]} />
           </DoneContext.Provider>
         ) : (
           <>
@@ -168,6 +168,7 @@ function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: 
           </>
         )}
       </Flow>
+      </div>
     </>
   );
 }

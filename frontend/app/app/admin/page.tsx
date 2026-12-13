@@ -31,9 +31,9 @@ export default function Page() {
             </Hero>
           </div>
           <div className="l-only-d l-wide">
-            <div className="l-dg4">
-              <section className="l-kpi"><p className="l-label">Lent</p><b>{usd(borrowed, t)}<small>{t.ticker}</small></b></section>
-              <section className="l-kpi"><p className="l-label">In the pools</p><b>{usd(cash, t)}<small>{t.ticker}</small></b></section>
+            <div className="l-dg4 a-kpis">
+              <section className="l-kpi"><p className="l-label">Lent</p><b><small>{t.ticker}</small>{usd(borrowed, t)}</b></section>
+              <section className="l-kpi"><p className="l-label">In the pools</p><b><small>{t.ticker}</small>{usd(cash, t)}</b></section>
               <section className="l-kpi"><p className="l-label">Open lines</p><b>{open}</b></section>
               <section className="l-kpi"><p className="l-label">Paused</p><b>{frozen}</b></section>
             </div>

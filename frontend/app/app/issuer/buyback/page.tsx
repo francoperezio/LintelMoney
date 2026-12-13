@@ -46,9 +46,11 @@ function Desk({ s }: { s: MarketSnapshot }) {
       <Hero label="Lines to buy back">
         <Amount value={due.length} currency={due.length === 1 ? "line" : "lines"} after />
         {due.length > 0 && <p className="l-hint">{amount(total, t)} to pay in total</p>}
-        <p className="l-p">You are the only buyer of your tokens in Lintel. When a loan passes its liquidation line or its due date, you pay the debt and Lintel&apos;s fee, and take tokens worth the debt plus your buyback discount and the fee. The rest stays with the borrower, so your token is never dumped on the open market.</p>
         {due.length === 0 && <p className="l-hint">No loan needs a buyback now.</p>}
       </Hero>
+      <Sheet title="How a buyback works">
+        <p className="l-p">You are the only buyer of your tokens in Lintel. When a loan passes its liquidation line or its due date, you pay the debt and Lintel&apos;s fee, and take tokens worth the debt plus your buyback discount and the fee. The rest stays with the borrower, so your token is never dumped on the open market.</p>
+      </Sheet>
       {state.error && <Notice tone="bad" title="The buyback failed">{state.error}</Notice>}
       {state.tx && <p className="l-hint">Bought back: <TxLink hash={state.tx} /></p>}
       {due.length > 0 && (

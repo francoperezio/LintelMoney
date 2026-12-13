@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { formatShort } from "../../../../lib/assets";
 import type { MarketSnapshot } from "../../../../lib/market";
 import { ltvBps } from "../../../../lib/quote";
 import { Icon } from "../../icons";
 import { Sign } from "../../shell";
 import { Amount, Chip, Empty, Hero, Mini, Notice, Segmented, Tech, Top } from "../../ui";
-import { date, Flow, Gate, money, owing, units, usePlan, type Owned } from "../shared";
+import { date, Flow, Gate, fmt, money, num, owing, units, usePlan, type Owned } from "../shared";
 import "../loan/loan.css";
 
 /** Pay: pick the line, the suggested installment or everything, checked against the balance. */
@@ -53,19 +54,17 @@ function PayLine({ o }: { o: Owned }) {
         <Hero>
           <Segmented label="How much" options={[{ value: "one", label: "The payment" }, { value: "all", label: "All" }]} value={all ? "all" : "one"} onChange={(v) => setAll(v === "all")} />
           <p className="l-label">{full ? `You close the loan and get your ${m.ticker} back` : plan?.rows[0] ? `Suggested for ${date(plan.rows[0].due)}` : "Suggested plan"}</p>
-          <Amount value={money(pay, t)} currency={t.ticker} after />
+          <Amount value={fmt(num(pay, t))} currency={t.ticker} after />
           {after !== null && <div className="u-l-chips"><Chip><Icon name="loan" size={14} />Your loan ends at {after.toFixed(0)} % of collateral</Chip></div>}
         </Hero>
         <div className="l-two">
-          <Mini icon="assets" label="Your balance" value={`${t.ticker} ${money(balance, t)}`} />
-          <Mini icon="pay" label="You keep" value={short ? "Not enough" : `${t.ticker} ${money(balance - pay, t)}`} />
+          <Mini icon="assets" label="Your balance" value={`${t.ticker} ${formatShort(balance, t.decimals, 0)}`} />
+          <Mini icon="pay" label="You keep" value={short ? "Not enough" : `${t.ticker} ${formatShort(balance - pay, t.decimals, 0)}`} />
         </div>
-        {short > 0n
-          ? <Notice title={`You are ${t.ticker} ${money(short, t)} short`} action={<Link className="l-btn sm" href="/app/user/receive">Receive dollars</Link>} />
-          : <p className="l-hint">Pay any time: paying earlier means less interest.</p>}
+        {short > 0n && <Notice title={`You are ${t.ticker} ${money(short, t)} short`} action={<Link className="l-btn sm" href="/app/user/receive">Receive dollars</Link>} />}
         <Tech rows={[["Action", "Repay"], ["Who can pay", "Anyone"], ["Oracle", "Not needed"], ["Interest", "Read again when it builds, so “everything” pays it all"]]} />
         <div className="l-foot u-l-foot">
-          <Sign market={m.ix} label={`Pay ${t.ticker} ${money(pay, t)}`} problem={short ? "Not enough in your balance" : pay <= 0n ? "Nothing to pay" : null}
+          <Sign market={m.ix} label={`Pay ${t.ticker} ${fmt(num(pay, t))}`} problem={short ? "Not enough in your balance" : pay <= 0n ? "Nothing to pay" : null}
             build={(st) => st.repay(line.out, full ? "all" : pay)} />
         </div>
       </div>

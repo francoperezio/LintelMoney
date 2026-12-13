@@ -20,12 +20,22 @@ export default function Page() {
       return (
         <>
           <Top eyebrow="Lintel" title="Borrowers" />
-          <Hero label="Owed across markets">
-            <Amount value={usd(owed, t)} currency={t.ticker} />
-            <div className="a-chips"><Chip>{all.length} borrower{all.length === 1 ? "" : "s"}</Chip><Chip tone={risky ? "warn" : undefined}>{risky} at risk</Chip></div>
-          </Hero>
-          {all.length === 0 ? <Empty title="No open lines">No market has an open line yet.</Empty> : <>
-            <div className="l-sech"><h2 className="l-h2">Riskiest line first</h2></div>
+          <div className="l-only-m">
+            <Hero label="Owed across markets">
+              <Amount value={usd(owed, t)} currency={t.ticker} />
+              <div className="a-chips"><Chip>{all.length} borrower{all.length === 1 ? "" : "s"}</Chip><Chip tone={risky ? "warn" : undefined}>{risky} at risk</Chip></div>
+            </Hero>
+          </div>
+          <div className="l-only-d l-wide">
+            <div className="l-dg4 a-kpis">
+              <section className="l-kpi"><p className="l-label">Owed across markets</p><b><small>{t.ticker}</small>{usd(owed, t)}</b></section>
+              <section className="l-kpi"><p className="l-label">Borrowers</p><b>{all.length}</b></section>
+              <section className="l-kpi"><p className="l-label">Open lines</p><b>{all.reduce((n, x) => n + x.lines.length, 0)}</b></section>
+              <section className="l-kpi"><p className="l-label">At risk</p><b>{risky}</b></section>
+            </div>
+          </div>
+          {all.length === 0 ? <div className="l-wide"><Empty title="No open lines">No market has an open line yet.</Empty></div> : <>
+            <div className="l-sech l-wide"><h2 className="l-h2">Riskiest line first</h2></div>
             <section className="l-sheet lst l-only-m">
               {all.map((b) => (
                 <Row key={b.owner} href={href(b)} chevron

@@ -37,3 +37,27 @@ export function Flow({ success, children }: { success: (hash: string) => { title
 /** `?m=<slug>` picks the market; else the first with a pool. */
 export const pickMarket = (s: MarketSnapshot, slug: string | null) =>
   s.markets.find((m) => m.ticker.toLowerCase() === slug)?.ix ?? s.markets.find((m) => m.pool)?.ix ?? 0;
+
+/** The pool as a ring: how much of it is lent, with the three figures beside it. Figures are already formatted. */
+export function PoolRing({ used, total, lent, free, currency }: { used: number; total: string; lent: string; free: string; currency: string }) {
+  const u = Math.min(1, Math.max(0, used)), R = 44, C = 2 * Math.PI * R;
+  return (
+    <div className="p-pool" role="img" aria-label={`Lent ${lent} of the ${currency} ${total} pool, ${free} free`}>
+      <div className="p-ring">
+        <svg viewBox="0 0 112 112" aria-hidden="true">
+          <circle className="fo" cx="56" cy="56" r={R} />
+          {u > 0 && <circle className="us" cx="56" cy="56" r={R} strokeDasharray={`${(C * u).toFixed(1)} ${C.toFixed(1)}`} transform="rotate(-90 56 56)" />}
+        </svg>
+        <span className="c"><b>{Math.round(u * 100)} %</b><small>in use</small></span>
+      </div>
+      <div className="p-ley">
+        <p className="t"><span>Pool</span><b>{currency} {total}</b></p>
+        <p><i className="us" /><span>Lent</span><b>{lent}</b></p>
+        <p><i className="fo" /><span>Free</span><b>{free}</b></p>
+      </div>
+    </div>
+  );
+}
+
+/** ponytail: the market's short name for a segmented control is the first word of its name (Gold, Silver, Berkshire); add a field to the market if a name ever needs more. */
+export const shortName = (m: MarketColumn) => m.name.split(" ")[0] || m.ticker;

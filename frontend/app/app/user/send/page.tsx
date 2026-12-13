@@ -37,9 +37,10 @@ function Body({ s }: { s: MarketSnapshot }) {
   const src: Source | undefined = sources.find((x) => x.key === key);
   const self = src?.kind === "line" && (src.self === null || src.raise) ? selfCards(src.line, me.keyHash, amt) : null;
   const two = first !== null || src?.kind === "lock" || self !== null;
-  const label = amt <= 0n ? "Choose an amount" : to === "other" && !isAddress(addr) ? "Paste the address"
-    : first ? `Send ${t.ticker} ${money(amt, t)}` : !src ? "Choose where it comes from" : src.disabled ? "More than you can use" : `Send ${t.ticker} ${money(amt, t)}`;
-  const problem = label.startsWith("Send") ? null : label;
+  // The button always names the action; why it is blocked shows once, under it.
+  const label = amt > 0n ? `Send ${t.ticker} ${money(amt, t)}` : "Send";
+  const problem = first ? null : amt <= 0n ? "Choose an amount" : to === "other" && !isAddress(addr) ? "Paste the address"
+    : !src ? "Choose where it comes from" : src.disabled ? "More than you can use" : null;
   const delta = src?.kind === "line" && src.line.debt > 0n ? (() => {
     const m = s.markets.find((x) => x.ix === src.market)!, term = termOf(src.line.id), rate = Number(m.pool?.rateBpsYear ?? 0n);
     return [schedule(num(src.line.debt, t), rate, term.months).payment, schedule(num(src.line.debt + amt, t), rate, term.months).payment, term.months] as const;
@@ -72,7 +73,7 @@ function Body({ s }: { s: MarketSnapshot }) {
     <Flow title={`You sent ${t.ticker} ${money(amt, t)}`} subtitle={to === "me" ? "To your wallet." : <>To <span className="l-mono">{short(dest, 10, 6)}</span>.</>} next={[{ label: "Back home", href: "/app/user" }]}>
       <h2 className="l-q">How much do you want to send?</h2>
       <Hero label={`Amount in ${t.ticker}`}>
-        <AmountInput label={`Amount in ${t.ticker}`} currency={t.ticker} value={text} onChange={setText} />
+        <div className="u-amt"><AmountInput label={`Amount in ${t.ticker}`} currency={t.ticker} value={text} onChange={setText} /></div>
         <Chips label="Quick amounts" options={CHIPS.map((v) => ({ value: v, label: `${v}` }))} value={Number(text) || undefined} onPick={(v) => setText(String(v))} />
       </Hero>
       <Sheet title="To whom?">
@@ -89,16 +90,18 @@ function Body({ s }: { s: MarketSnapshot }) {
         <Mini icon="send" label="Arrives in" value="About 20 s" />
       </div>
       <p className="l-hint">Your balance sends from Lace itself: this screen sends from a line.</p>
-      {two ? <>
-        <p className="l-label">Step 1 of 2</p>
-        {step1 && <DoneContext.Provider value={(_, hash) => setFirst({ hash, ix: step1.ix, market: src!.market, amt })}>
-          <Sign need={step1.need} market={src!.market} label={step1.label} problem={problem ?? src!.disabled} summary={step1.summary} build={step1.build} />
-        </DoneContext.Provider>}
-        {first && <p className="l-hint">Step 1 is on-chain.</p>}
-        <p className="l-label">Step 2 of 2</p>
-        {send}
-      </> : send}
       <Tech rows={[["Action", "Spend"], ["From", src ? `${src.ticker} market pool` : "—"], ["To", dest ? short(dest, 10, 6) : "—"], ["Arrives", "In about 20 seconds"]]} />
+      <div className="l-foot u-sendfoot">
+        {two ? <>
+          <p className="l-label">Step 1 of 2</p>
+          {step1 && <DoneContext.Provider value={(_, hash) => setFirst({ hash, ix: step1.ix, market: src!.market, amt })}>
+            <Sign need={step1.need} market={src!.market} label={step1.label} problem={problem ?? src!.disabled} summary={step1.summary} build={step1.build} />
+          </DoneContext.Provider>}
+          {first && <p className="l-hint">Step 1 is on-chain.</p>}
+          <p className="l-label">Step 2 of 2</p>
+          {send}
+        </> : send}
+      </div>
     </Flow>
   );
 }

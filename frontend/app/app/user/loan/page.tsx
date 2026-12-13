@@ -58,27 +58,15 @@ function LineBlock({ o, total }: { o: Owned; total?: bigint }) {
           { label: "Borrow", icon: "borrow", href: "/app/user/borrow", primary: true },
           ...(owes ? [{ label: "Pay", icon: "pay", href: payHref }, { label: "Add collateral", icon: "loan", onClick: () => document.getElementById(ADD)?.scrollIntoView({ behavior: "smooth", block: "center" }) }] : []),
         ]}>
-          <Amount value={money(line.debt, t)} currency={t.ticker} after />
+          <Amount value={fmt(num(line.debt, t))} currency={t.ticker} after />
           <div className="u-l-chips">
             <Chip tone={tone}><Icon name="loan" size={14} />Loan at {Math.round(ratio * 100)} % of collateral</Chip>
             {total !== undefined && <Chip>{t.ticker} {money(total, t)} in all your loans</Chip>}
           </div>
         </Hero>
-        <Sheet className="u-l-gauge">
-          <div className="u-l-top"><p className="l-label">Your loan with {m.name} is at</p><Chip tone={tone}>{state}</Chip></div>
-          <Gauge ratio={ratio} warnAt={warnAt} sellAt={sellAt}>{Math.round(ratio * 100)}<small>%</small></Gauge>
-          <GaugeLegend warnAt={warnAt} sellAt={sellAt} />
-          <p className="l-p">{line.state === "healthy" ? "The price is well above the watch line. Nothing to do." : line.state === "watch" ? "The price fell under the watch line: spending is paused. Add collateral or pay part of the loan." : line.defaulted ? "The loan is past its due date: your issuer can buy back part of your collateral to pay it. Repay now to keep it all." : "The price is past the sell line: your issuer can buy back part of your collateral to pay the debt, and you keep the rest. Act now."}</p>
-          <ListRows rows={[
-            ["Collateral", `${money(line.collateralQty, c)} ${m.ticker} · USD ${money(line.value, t)}`],
-            m.price && [`${m.ticker} price`, `${t.ticker} ${fmt(num(perUnit(m), t))}`],
-          ]} />
-        </Sheet>
-      </div>
-      <div className="u-l-stack">
         {owes && (
           <div className="l-two">
-            <Mini icon="pay" label="Next suggested payment" value={plan && plan.payment > 0 ? `${t.ticker} ${fmt(plan.payment)}` : "—"} href={payHref} />
+            <Mini icon="pay" label="Next payment" value={plan && plan.payment > 0 ? `${t.ticker} ${fmt(plan.payment)}` : "—"} href={payHref} />
             <Mini icon="activity" label="Due" value={new Date(Number(line.due)).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })} />
           </div>
         )}
@@ -98,6 +86,18 @@ function LineBlock({ o, total }: { o: Owned; total?: bigint }) {
             </Tech>
           </Sheet>
         )}
+      </div>
+      <div className="u-l-stack">
+        <Sheet className="u-l-gauge">
+          <div className="u-l-top"><p className="l-label">Your loan with {m.name} is at</p><Chip tone={tone}>{state}</Chip></div>
+          <Gauge ratio={ratio} warnAt={warnAt} sellAt={sellAt}>{Math.round(ratio * 100)}<small>%</small></Gauge>
+          <GaugeLegend warnAt={warnAt} sellAt={sellAt} />
+          <p className="l-p">{line.state === "healthy" ? "The price is well above the watch line. Nothing to do." : line.state === "watch" ? "The price fell under the watch line: spending is paused. Add collateral or pay part of the loan." : line.defaulted ? "The loan is past its due date: your issuer can buy back part of your collateral to pay it. Repay now to keep it all." : "The price is past the sell line: your issuer can buy back part of your collateral to pay the debt, and you keep the rest. Act now."}</p>
+          <ListRows rows={[
+            ["Collateral", `${money(line.collateralQty, c)} ${m.ticker} · USD ${money(line.value, t)}`],
+            m.price && [`${m.ticker} price`, `${t.ticker} ${fmt(num(perUnit(m), t))}`],
+          ]} />
+        </Sheet>
         {owes ? <Fix o={o} /> : <Close o={o} />}
         <Sheet>
           <Tech label={`Credit limit, ${t.ticker} ${money(line.creditLimit, t)}`}><Limit o={o} /></Tech>

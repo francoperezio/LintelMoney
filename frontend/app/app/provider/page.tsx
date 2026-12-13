@@ -20,19 +20,15 @@ export default function Page() {
           <Top eyebrow={<span className="l-only-d">Lender</span>} title="Your deposits" />
           <div className="p-head">
             <Hero label="You deposited" actions={[
-              { label: "Deposit", icon: "deposit", href: "/app/provider/deposit", primary: true },
+              { label: "Deposit", icon: "deposit", href: "/app/provider/deposit" },
               { label: "Withdraw", icon: "withdraw", href: "/app/provider/withdraw" },
             ]}>
               <Amount value={usd(total, t)} currency={t.ticker} />
               {monthly > 0n && <div><Chip>About +{t.ticker} {usd(monthly, t)} a month at today&apos;s yield</Chip></div>}
             </Hero>
-            <Sheet title={`Test ${t.ticker} to lend`}>
-              <p className="l-p">Demo only: test {t.ticker} stands in for RealFi&apos;s dollar on preprod. Anyone can mint it and it has no value.{s.wallet ? ` You hold ${t.ticker} ${usd(s.wallet.stable, t)}.` : ""}</p>
-              <Sign label={`Get ${amount(faucet, t)}`} build={(st) => st.mintUsdrf(faucet)} />
-            </Sheet>
           </div>
 
-          <div className="l-sech"><h2>By market</h2></div>
+          <div className="l-sech l-only-m"><h2>By market</h2></div>
           <section className="l-sheet lst l-only-m">
             {rows.map(({ m, value, frozen }) => (
               <Row key={m.ix} chip={<AssetChip ticker={m.ticker} />} href={to(m.ticker)}
@@ -50,7 +46,7 @@ export default function Page() {
                     <tr key={m.ix}>
                       <td><Link className="who" href={to(m.ticker)}><AssetChip ticker={m.ticker} />{m.name}{frozen && <StatusChip tone="warn">Paused</StatusChip>}</Link></td>
                       <td>{t.ticker} {usd(value, t)}</td>
-                      <td className="p-use">{p ? <><Usage value={used} label={`${(used * 100).toFixed(0)}% of the ${m.ticker} pool is lent`} /><span className="p-sub">{(used * 100).toFixed(0)} % of {usd(p.cash + p.borrowed, t)}</span></> : <span className="p-sub">No pool yet</span>}</td>
+                      <td className="p-use">{p ? <><Usage value={used} label={`${(used * 100).toFixed(0)}% of the ${m.ticker} pool is lent`} /><span className="p-sub">{(used * 100).toFixed(0)} %</span></> : <span className="p-sub">No pool yet</span>}</td>
                       <td className="r"><b>{p ? percent(p.supplyRateBps) : "—"}</b></td>
                     </tr>
                   );
@@ -59,6 +55,10 @@ export default function Page() {
             </table>
           </section>
 
+          <Sheet className="p-faucet" title={`Test ${t.ticker} to lend`}>
+            <p className="l-p">Demo only: test {t.ticker} stands in for RealFi&apos;s dollar on preprod. Anyone can mint it and it has no value.{s.wallet ? ` You hold ${t.ticker} ${usd(s.wallet.stable, t)}.` : ""}</p>
+            <Sign label={`Get ${amount(faucet, t)}`} build={(st) => st.mintUsdrf(faucet)} />
+          </Sheet>
           <Tech rows={[
             ["Currency", t.ticker],
             ["Your deposits are worth", "Each pool's share value today; it grows as borrowers pay interest"],

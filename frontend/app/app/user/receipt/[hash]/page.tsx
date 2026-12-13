@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { loadMovement, type Movement } from "../../../../../lib/activity";
 import type { MarketSnapshot } from "../../../../../lib/market";
 import { Icon } from "../../../icons";
-import { Amount, Chip, Hero, ListRows, Mini, Tech, Top, TxLink, txUrl, useToast } from "../../../ui";
+import { Amount, Chip, Hero, ListRows, Mini, Tech, Top, TxLink, useToast } from "../../../ui";
 import { date, Gate, money, movIcon } from "../../shared";
 import "../../user.css";
 
@@ -57,8 +57,7 @@ function Body({ s }: { s: MarketSnapshot }) {
       </section>
       <Tech label="Chain data" rows={[["Action", x.label ?? "Not built by Lintel"], ["Network", "Cardano Preprod"], ["Hash", <span key="h" className="l-mono">{hash}</span>]]} />
       <div className="l-foot">
-        <a className="l-btn alt" href={txUrl(hash)} target="_blank" rel="noreferrer">Open in the explorer</a>
-        <button type="button" className="l-btn" onClick={() => void share()}>Copy receipt</button>
+        <button type="button" className="l-btn alt" onClick={() => void share()}><Icon name="send" size={18} />Share</button>
       </div>
     </>
   );

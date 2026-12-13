@@ -2,7 +2,16 @@
 .lj, .lj-try { display: flex; flex-direction: column; gap: var(--sp3); }
 .lj code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em; background: var(--cal); border-radius: 6px; padding: 1px 5px; }
 .lj strong { color: var(--hierro); font-weight: 600; }
-@container app (min-width: 900px) { .lj { gap: 20px; } }
+.lj code, .lj-t { overflow-wrap: anywhere; }
+/* A section's prose beside its picture from 900px; stacked in the phone frame. */
+.lj-cols { display: grid; gap: var(--sp3); min-width: 0; }
+.lj-cols > div { display: grid; gap: var(--sp3); align-content: start; min-width: 0; }
+@container app (min-width: 900px) {
+  .lj { gap: 20px; }
+  .lj > .l-sheet { padding: 24px 28px; }
+  .lj-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 28px; align-items: start; }
+  .lj-cols.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* Try this, per role: a sheet with its Rows. */
 .lj-role-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp2); }
@@ -22,13 +31,32 @@
 .lj-t tbody th { width: 34%; padding: 14px 16px 14px 0; font-size: 15px; font-weight: 600; color: var(--hierro); overflow-wrap: anywhere; }
 .lj-t tbody tr:last-child th { border-bottom: 0; }
 .lj-t td { color: var(--mut); padding-right: 0; }
+/* Phone frame: each row stacks (header over its cells), so no table scrolls sideways. */
+.lj-t { width: 100%; }
+.lj-t thead { display: none; }
+.lj-t tbody tr { display: grid; padding: 12px 0; border-bottom: 1px solid var(--linea); }
+.lj-t tbody tr:last-child { border-bottom: 0; }
+.lj-t tbody th, .lj-t tbody td { width: auto; padding: 2px 0; border: 0; text-align: left; }
+@container app (min-width: 900px) {
+  .lj-t thead { display: table-header-group; }
+  .lj-t tbody tr { display: table-row; padding: 0; border: 0; }
+  .lj-t tbody th, .lj-t tbody td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--linea); }
+  .lj-t tbody th { width: 34%; }
+  .lj-t td { padding-right: 0; }
+  .lj-t tbody tr:last-child th, .lj-t tbody tr:last-child td { border-bottom: 0; }
+}
 
 /* Charts, on the Lintel tokens: hierro for what holds, porton for the one highlighted series, alerta/peligro for thresholds. */
-.lj .viz { margin: 0; padding: var(--sp3) var(--sp4); border-radius: 20px; background: var(--cal); display: grid; gap: var(--sp2); overflow-x: auto; }
-.lj .viz svg { display: block; width: 100%; min-width: 540px; height: auto; overflow: visible; font-family: var(--font); }
-/* Only the drawing scrolls sideways on the phone: the caption stays put and wraps at the tile's width. */
-.lj .viz { container-type: inline-size; }
-.lj .viz figcaption { font-size: 13px; line-height: 18px; color: var(--mut); position: sticky; left: 0; width: 100cqi; }
+.lj .viz { margin: 0; padding: 12px; border-radius: 20px; background: var(--cal); display: grid; gap: var(--sp2); min-width: 0; }
+/* Two drawings per figure (charts.tsx): 260 wide in the phone frame, 640 wide from 900px. Neither scrolls sideways. */
+.lj .viz svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font); }
+.lj .viz .lj-vd { display: none; }
+.lj .viz figcaption { font-size: 13px; line-height: 18px; color: var(--mut); }
+@container app (min-width: 900px) {
+  .lj .viz { padding: var(--sp3) var(--sp4); }
+  .lj .viz .lj-vm { display: none; }
+  .lj .viz .lj-vd { display: block; }
+}
 .lj .viz text { fill: var(--mut); font-size: 12px; animation: lj-fade 400ms ease-out both; }
 .lj .viz text .strong, .lj .viz text.strong { fill: var(--hierro); font-weight: 600; }
 .lj .viz text.mark { fill: var(--porton); font-weight: 600; }
