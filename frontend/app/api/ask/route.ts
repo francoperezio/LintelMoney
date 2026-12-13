@@ -3,6 +3,7 @@ import { xai } from "@ai-sdk/xai";
 import { generateText, jsonSchema, Output } from "ai";
 
 import { chartOf, sanitizeAsk } from "../../../lib/issuer";
+import { overLimit } from "../../../lib/limit";
 
 // "Ask your data" for the issuer: one question about the current snapshot, answered by Anthropic directly, xAI when Anthropic fails.
 // The client builds the summary, so sanitizeAsk keeps only numbers and short strings before the model sees it.
@@ -44,6 +45,8 @@ const schema = jsonSchema<Reply>({
 });
 
 export async function POST(request: Request) {
+  const ip = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]!.trim() || "unknown";
+  if (overLimit(ip)) return Response.json({ reason: "Too many questions: try again in a few minutes." }, { status: 429 });
   if (!MODELS.length) {
     return Response.json({ reason: "Ask your data is off: set ANTHROPIC_API_KEY or XAI_API_KEY." }, { status: 503 });
   }
