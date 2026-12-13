@@ -3,8 +3,8 @@
 // with the protocol's own formulas (off-chain/src/quote.ts), not typed in.
 
 import {
-  accrue, cardAvailable, DAY_MS, liquidatable, plan, RAY, seize,
-  type Card, type MarketSettings,
+  accrue, DAY_MS, liquidatable, plan, RAY, seize,
+  type MarketSettings,
 } from "../../../lib/quote";
 
 const W = 640;
@@ -27,7 +27,7 @@ const pct = (p: bigint) => `${n(Math.round((1 - usd(p) / usd(PRICE)) * 1000) / 1
 export function ArchViz() {
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 250`} role="img" aria-label="Providers deposit into the pool UTxO at the market script. The line UTxO, also at the market script, holds the allowances in its datum. The vault UTxO at the CIP-113 address holds the collateral, owned by the market. A payment spends the pool and the line and reads the settings and the oracle feed; it never touches the vault.">
+      <svg viewBox={`0 0 ${W} 250`} role="img" aria-label="Providers deposit into the pool UTxO at the market script. The line UTxO, also at the market script, holds the debt and the due date in its datum. The vault UTxO at the CIP-113 address holds the collateral, owned by the market. A payment spends the pool and the line and reads the settings and the oracle feed; it never touches the vault.">
         <g className="lit">
           <rect className="box" x={20} y={14} width={180} height={52} rx={8} />
           <text x={110} y={36} textAnchor="middle" className="strong">Pool UTxO</text>
@@ -36,7 +36,7 @@ export function ArchViz() {
         <g className="lit" style={{ animationDelay: "120ms" }}>
           <rect className="box" x={230} y={14} width={180} height={52} rx={8} />
           <text x={320} y={36} textAnchor="middle" className="strong">Line UTxO</text>
-          <text x={320} y={54} textAnchor="middle">market script · datum: debt, allowances</text>
+          <text x={320} y={54} textAnchor="middle">market script · datum: debt, due date</text>
         </g>
         <g style={{ animationDelay: "240ms" }}>
           <rect className="box" x={440} y={14} width={180} height={52} rx={8} />
@@ -52,7 +52,7 @@ export function ArchViz() {
         <text x={530} y={128} textAnchor="middle">Oracle feed · price, age</text>
 
         <rect className="box lit-box" x={230} y={176} width={180} height={34} rx={17} />
-        <text x={320} y={198} textAnchor="middle" className="strong">Spend · signed by an allowance holder</text>
+        <text x={320} y={198} textAnchor="middle" className="strong">Spend · signed by the owner</text>
         <path className="flow" pathLength={1} d="M290 176C290 120 110 120 110 66" />
         <path className="flow" pathLength={1} d="M320 176V66" />
         <path className="flow back" pathLength={1} d="M230 193H200V140" />
@@ -84,39 +84,6 @@ export function PlanViz() {
   );
 }
 
-const CARDS: { name: string; card: Card }[] = [
-  { name: "Mother", card: { limit: 500n * USD, spent: 35n * USD, periodStart: 0n, frozen: false } },
-  { name: "Brother", card: { limit: 200n * USD, spent: 190n * USD, periodStart: 0n, frozen: false } },
-  { name: "Rosa (Bali)", card: { limit: 300n * USD, spent: 0n, periodStart: 0n, frozen: false } },
-];
-
-/** What each allowance has spent this period and what it can still spend, from `cardAvailable`. */
-export function CardsViz() {
-  const debt = CARDS.reduce((a, c) => a + c.card.spent, 0n);
-  const line = { debt, creditLimit: LINE, collateralQty: ROSA.qty };
-  const x0 = 110, s = (v: bigint) => (usd(v) / 500) * 400;
-  return (
-    <figure className="viz">
-      <svg viewBox={`0 0 ${W} 150`} role="img" aria-label={CARDS.map((c) => `${c.name}: spent ${n(usd(c.card.spent))} of ${n(usd(c.card.limit))}, ${n(usd(cardAvailable(c.card, PERIOD, 1n, line, PRICE, S, 100_000n * USD)))} left`).join(". ")}>
-        {CARDS.map((c, r) => {
-          const left = cardAvailable(c.card, PERIOD, 1n, line, PRICE, S, 100_000n * USD);
-          const y = 8 + r * 40;
-          return (
-            <g key={c.name}>
-              <text x={0} y={y + 17} className="strong">{c.name}</text>
-              <rect className="tank" x={x0} y={y} width={s(c.card.limit)} height={24} rx={4} />
-              <rect className="bar ink" x={x0} y={y} width={s(c.card.spent)} height={24} rx={4} style={{ animationDelay: `${r * 150}ms` }} />
-              <text x={x0 + s(c.card.limit) + 8} y={y + 17}>{n(usd(c.card.spent))} of {n(usd(c.card.limit))} · <tspan className="strong">{n(usd(left))} left</tspan></text>
-            </g>
-          );
-        })}
-        <text x={0} y={140}>Line debt <tspan className="strong">{n(usd(debt))}</tspan> of 1,000. The brother&apos;s next 20 fails on-chain: 210 is over his 200.</text>
-      </svg>
-      <figcaption>Available is the least of the allowance&apos;s limit left, the line&apos;s credit left, the 70% limit left and the pool&apos;s cash. Each allowance resets 30 days after its period started.</figcaption>
-    </figure>
-  );
-}
-
 /** Gold falls with the line fully used: spending stops first, liquidation later, and Rosa keeps the rest. */
 export function DropViz() {
   const T = 24, B = 196, L = 64, R = 600, top = 2_100, bottom = 1_100;
@@ -139,7 +106,7 @@ export function DropViz() {
         <circle className="dot" cx={360} cy={y(1_400)} r={5} /><text x={370} y={y(1_400) + 16}>at 1,400: nothing sold</text>
         {sold && <><circle className="dot bad" cx={430} cy={y(1_240)} r={5} /><text x={440} y={y(1_240) + 16} className="bad-text">at 1,240: pool {n(usd(toPool))}, Rosa keeps {kept} lXAU</text></>}
       </svg>
-      <figcaption>Between the two lines Rosa can repay or add collateral. Past the second, any enabled holder buys the vault at 5% under the feed price; the debt goes to the pool and the rest to Rosa.</figcaption>
+      <figcaption>Between the two lines Rosa can repay or add collateral. Past the second, only the issuer may buy the gold back: it pays the debt to the pool plus Lintel&apos;s 1% fee, takes gold worth the debt plus its 5% discount and the fee, and the rest stays with Rosa.</figcaption>
     </figure>
   );
 }
@@ -178,7 +145,7 @@ export function PriceAgeViz() {
   const x0 = 20, span = 600, d = (min: number) => x0 + (min / 90) * span;
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 86`} role="img" aria-label="A price is accepted for one hour. After that payments, collateral withdrawals and liquidations stop; repayments, allowance changes, adding collateral and closing continue.">
+      <svg viewBox={`0 0 ${W} 86`} role="img" aria-label="A price is accepted for one hour. After that payments, collateral withdrawals and liquidations stop; repayments, adding collateral and closing continue.">
         <rect className="bar ok" x={x0} y={18} width={d(60) - x0} height={14} rx={3} />
         <rect className="bar stale" x={d(60)} y={18} width={d(90) - d(60)} height={14} rx={3} style={{ animationDelay: "250ms" }} />
         <text x={x0} y={12}>the feed publishes a price</text>
