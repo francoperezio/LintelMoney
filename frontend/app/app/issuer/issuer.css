@@ -44,3 +44,20 @@
 
 /* Buybacks */
 .i-act { width: auto; white-space: nowrap; }
+
+/* Test tokens: the wait that covers nothing, then the success screen and receipt coming in one piece after another */
+.i-busy { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 20px; padding: 14px 16px; animation: i-rise .4s cubic-bezier(.2,.8,.2,1) both; }
+.i-busy .l-spin { width: 22px; height: 22px; border-width: 3px; margin: 0; flex: none; }
+.i-ok { width: 100%; max-width: 480px; margin: 24px auto 0; display: grid; gap: 8px; }
+.i-ok > * { animation: i-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+.i-ok > .l-sheet:has(.l-success) { padding: 24px 20px; }
+.i-ok .l-success { animation: none; }
+.i-ok .l-success-mark { position: relative; animation-delay: .15s; animation-fill-mode: both; }
+.i-ok .l-success-mark::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--porton); animation: i-ring .9s .45s ease-out both; }
+.i-ok .l-success h2 { animation: i-rise .5s .3s cubic-bezier(.2,.8,.2,1) both; }
+.i-ok .l-success p { animation: i-rise .5s .38s cubic-bezier(.2,.8,.2,1) both; }
+.i-ok > .l-btns { flex-direction: column; animation: none; }
+.i-ok > .l-btns > .l-btn { flex: none; animation: i-rise .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(.5s + var(--i, 0) * .08s); }
+.i-ok > .l-btns > .l-btn:nth-child(2) { --i: 1; } .i-ok > .l-btns > .l-btn:nth-child(3) { --i: 2; }
+@keyframes i-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@keyframes i-ring { from { opacity: .5; transform: scale(1); } to { opacity: 0; transform: scale(1.7); } }

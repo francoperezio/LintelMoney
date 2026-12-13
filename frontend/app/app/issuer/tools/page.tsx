@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { formatUnits, parseUnits, short } from "../../../../lib/assets";
 import type { MarketSnapshot, Stocky } from "../../../../lib/market";
 import { amount, Dots, Sign, useApp } from "../../shell";
-import { AssetChip, Avatar, Chip, Chips, Notice, Segmented, Sheet, Tech, Top, TxLink, useToast } from "../../ui";
+import { AssetChip, Avatar, Chip, Chips, Actions, Notice, Receipt, Segmented, Sheet, Success, Tech, Top, TxLink } from "../../ui";
 import { IssuerGate } from "../gate";
 import "../issuer.css";
 
@@ -23,11 +23,11 @@ export default function IssuerTools() {
   const [tool, setTool] = useState<Tool>("send");
   return (
     <IssuerGate>
-      {(s) => (
+      {(s) => !s.wallet?.roles.issuer ? <Desk s={s} /> : (
         <>
           <Top back="/app/issuer" title="Tools" />
           <Segmented label="Tool" options={TOOLS} value={tool} onChange={setTool} />
-          {tool === "send" && (s.wallet?.roles.issuer ? <Move s={s} mint={false} /> : <Desk s={s} />)}
+          {tool === "send" && <Move s={s} mint={false} />}
           {tool === "mint" && <Move s={s} mint />}
           {tool === "holder" && <Holder s={s} />}
           {tool === "asset" && <Asset s={s} />}
@@ -62,23 +62,53 @@ function TokenRows({ s, unit, onPick, sub }: { s: MarketSnapshot; unit: string; 
   );
 }
 
-/** Test tokens for any wallet: the demo issuer (`/api/issuer`, signed on the server) enables the key once and mints 100 of the picked asset. */
+const QTYS = ["0.5", "1", "5"];
+
+// The issuer's answer outlives the screen: it takes minutes the first time, so the request keeps going
+// while the user looks around, and the result waits here until the screen is open again.
+type Sent = { n: string; ticker: string; name: string; at: number; txs: Record<string, string> };
+type Job = { busy?: string; error?: string; txs?: Record<string, string>; sent?: Sent };
+let job: Job = {};
+const subs = new Set<() => void>();
+const setJob = (j: Job) => { job = j; subs.forEach((f) => f()); };
+const useJob = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => job, () => job);
+
+/** Test tokens for any wallet but the issuer's, the only tool it sees: the demo issuer (`/api/issuer`, signed on the server) enables the key once and sends the picked amount. Nothing covers the screen while it signs; then the success screen and its receipt. */
 function Desk({ s }: { s: MarketSnapshot }) {
-  const app = useApp(), toast = useToast(), me = s.wallet;
+  const app = useApp(), me = s.wallet, j = useJob();
   const [on, setOn] = useState<boolean | null>(null);
   const [unit, setUnit] = useState(s.assets[0]?.asset.unit ?? "");
-  const [state, setState] = useState<{ busy?: string; error?: string; txs?: Record<string, string> }>({});
+  const [qty, setQty] = useState("1");
+  const [done, setDone] = useState<Sent | null>(null), [receipt, setReceipt] = useState(false);
   useEffect(() => { void fetch("/api/issuer").then((r) => r.json()).then((b: { on?: boolean }) => setOn(Boolean(b.on)), () => setOn(false)); }, []);
+  // A finished send is shown once: it moves into this screen and leaves the store.
+  useEffect(() => { if (j.sent) { setDone(j.sent); setJob({}); } }, [j]);
   async function get(ticker: string) {
-    setState({ busy: ticker });
-    const r = await fetch("/api/issuer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keyHash: me!.keyHash, ticker }) }).catch(() => null);
+    setJob({ busy: `${qty} ${ticker}` });
+    const r = await fetch("/api/issuer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keyHash: me!.keyHash, ticker, qty }) }).catch(() => null);
     const body = ((await r?.json().catch(() => null)) ?? {}) as { reason?: string; txs?: Record<string, string> };
-    if (r?.ok) { setState({ txs: body.txs }); app.reload(); toast(`You got 100 ${ticker}`); }
-    else setState({ error: body.reason ?? "The issuer did not answer", txs: body.txs });
+    if (r?.ok) { setJob({ sent: { n: qty, ticker, name: s.markets.find((m) => m.ticker === ticker)?.name ?? ticker, at: Date.now(), txs: body.txs ?? {} } }); app.reload(); }
+    else setJob({ error: body.reason ?? "The issuer did not answer", txs: body.txs });
   }
   const picked = s.assets.find((r) => r.asset.unit === unit)?.asset;
+  if (done && receipt) return (
+    <div className="i-ok">
+      <Top title="Receipt" />
+      <Receipt type="You sent" amount={done.n} currency={done.ticker} date={`Confirmed · ${time(done.at)}`}
+        rows={[["To", "Your wallet"], ["Wallet", <span key="w" className="l-mono" title={me?.address}>{short(me?.address ?? "", 12, 4)}</span>], ["Token", done.name]]}
+        chain={[["Transfer", "CIP-113 mint"], ["Requires", "Your key enabled by the issuer (KYC)"], ["Network", "Cardano Preprod"], ...Object.entries(done.txs).map(([label, h]): [ReactNode, ReactNode] => [label, <TxLink key={label} hash={h} />])]} />
+      <Actions actions={[{ label: "Back", onClick: () => setReceipt(false), alt: true }]} />
+    </div>
+  );
+  if (done) return (
+    <div className="i-ok">
+      <section className="l-sheet"><Success title={`You sent ${done.n} ${done.ticker} to your wallet`} subtitle="It adds to your collateral. Switch to the User view." /></section>
+      <Actions actions={[{ label: "See receipt", onClick: () => setReceipt(true), alt: true }, { label: "View as user", href: "/app/user", alt: true }, { label: "Back to panel", href: "/app/issuer" }]} />
+    </div>
+  );
   return (
     <>
+      <Top back="/app/issuer" title="Test tokens" />
       <section className="l-hero i-to">
         <Avatar letter="U" />
         <span><span className="l-label">To{me && <> · <span className="l-mono" title={me.keyHash}>{short(me.keyHash, 6, 4)}</span></>}</span><b>Your wallet</b></span>
@@ -87,15 +117,15 @@ function Desk({ s }: { s: MarketSnapshot }) {
       {!me ? <p className="l-hint">Connect Lace on Preprod to get test tokens.</p>
         : on === false ? <p className="l-hint">The demo issuer is off on this deployment.</p>
         : <>
-            <TokenRows s={s} unit={unit} onPick={setUnit} sub={(r) => (r.held > 0n ? `You hold ${formatUnits(r.held, r.asset.decimals)}` : "")} />
-            <p className="l-hint">The demo issuer enables your key (KYC) and sends you 100 of the asset you pick, in transactions it signs itself. The first time takes a few minutes; after that, about one.</p>
-            <Tech rows={[["Transfer", "CIP-113 mint"], ["Requires", "Your key enabled by the issuer (KYC), done here"], ["Signed by", "The demo issuer, on the server"], ["Network", "Cardano Preprod"]]} />
-            {state.busy && <p className="l-hint" role="status">The issuer is signing {state.busy}<Dots /></p>}
-            {state.txs && Object.entries(state.txs).map(([label, hash]) => <p key={label} className="l-hint">{label}: <TxLink hash={hash} /></p>)}
-            {state.error && <p className="l-err" role="alert">{state.error}</p>}
+            <TokenRows s={s} unit={unit} onPick={setUnit} sub={() => ""} />
+            <Chips label="Amount" options={QTYS.map((v) => ({ value: v, label: v }))} value={qty} onPick={setQty} />
+            <Tech rows={[["In real life", "Holders buy their tokens from the issuer"], ["Transfer", "CIP-113 mint"], ["Requires", "Your key enabled by the issuer (KYC), done here"], ["Signed by", "The demo issuer, on the server"], ["Network", "Cardano Preprod"]]} />
+            {j.busy && <p className="l-hint i-busy" role="status"><span className="l-spin" aria-hidden="true" /><span>The issuer is sending {j.busy}<Dots /> The first time takes a few minutes. Keep using the app: the result waits for you here.</span></p>}
+            {j.error && <p className="l-err" role="alert">{j.error}</p>}
+            {j.error && j.txs && Object.entries(j.txs).map(([label, h]) => <p key={label} className="l-hint">{label}: <TxLink hash={h} /></p>)}
             <div className="l-foot">
-              <button type="button" className="l-btn" disabled={on !== true || Boolean(state.busy) || !picked} onClick={() => picked && void get(picked.ticker)}>
-                {picked ? `Get 100 ${picked.ticker}` : "No assets yet"}
+              <button type="button" className="l-btn" disabled={on !== true || Boolean(j.busy) || !picked} onClick={() => picked && void get(picked.ticker)}>
+                {j.busy ? "Sending" : picked ? `Send ${qty} ${picked.ticker}` : "No assets yet"}
               </button>
             </div>
           </>}
