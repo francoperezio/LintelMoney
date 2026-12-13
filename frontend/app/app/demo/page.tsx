@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { useWallet } from "../../../lib/wallet";
 import { useApp } from "../shell";
-import { Sheet, Top, TxLink } from "../ui";
+import { Sheet, StatusChip, Top, TxLink } from "../ui";
 
 // Try it without a wallet: a throwaway preprod wallet in this browser, funded by the operator (ada), enabled
 // and given lXAU by the issuer, then it mints its own test USDrf. Every later screen signs with it, in the page.
@@ -33,6 +33,7 @@ export default function Demo() {
 
   async function run() {
     setRunning(true);
+    setSteps((all) => all.map((x) => ({ ...x, note: undefined }))); // a retry starts without the last try's error
     try {
       const { walletKey } = await import("stocky-off-chain");
       const { address, keyHash } = await walletKey(wallet.api!);
@@ -72,7 +73,7 @@ export default function Demo() {
             <ol className="l-steps">
               {steps.map((s) => (
                 <li key={s.label}>
-                  <b>{s.state === "done" ? "Done" : s.state === "busy" ? "Working…" : s.state === "error" ? "Failed" : "Next"}</b> {s.label}
+                  <StatusChip tone={s.state === "done" ? "ok" : s.state === "busy" ? "warn" : s.state === "error" ? "bad" : "muted"}>{s.state === "done" ? "Done" : s.state === "busy" ? "Working…" : s.state === "error" ? "Failed" : "Next"}</StatusChip> {s.label}
                   {s.hash && <> · <TxLink hash={s.hash} /></>}
                   {s.note && <p className="l-err" role="alert">{s.note}</p>}
                 </li>

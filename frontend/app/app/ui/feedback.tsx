@@ -59,7 +59,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 /** The toast pill itself; renders nothing without text. */
 export function Toast({ text }: { text: string | null }) {
-  return <div aria-live="polite">{text && <div className="l-toast">{text}</div>}</div>;
+  // Portaled into the frame's layer so it stays inside the phone frame (same as SigningSheet).
+  const layer = typeof document === "undefined" ? null : document.getElementById("l-layer");
+  const toast = <div aria-live="polite">{text && <div className="l-toast">{text}</div>}</div>;
+  return layer ? createPortal(toast, layer) : toast;
 }
 
 export type Action = { label: string; href?: string; onClick?: () => void; alt?: boolean };

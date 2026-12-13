@@ -19,6 +19,7 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 :focus-visible { outline: 2px solid var(--bronce); outline-offset: 2px; }
 .l-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .l-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em; overflow-wrap: anywhere; }
+a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction links in the accent, not the browser blue */
 
 /* Frame: judge bar on top (viewport media queries), then the app (container `app`: its width decides sidebar or bottom nav,
    so the same screens fit the phone frame). Fixed layers (tabbar, toast, signing sheet) live outside the container. */
@@ -49,6 +50,8 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-wbtn:disabled { opacity: .6; cursor: default; }
 .l-jnote { padding: var(--sp2) var(--sp3); border-radius: var(--r1); background: var(--peligro-f); color: var(--peligro); font-size: 14px; }
 @media (max-width: 899px) { .l-roles { order: 3; flex-basis: 100%; } .l-role { flex: 1 0 auto; } .l-role small { display: none; } .l-logo { display: none; } }
+/* On a real phone the four roles fit without scrolling: names only. */
+@media (max-width: 480px) { .l-role .ri { display: none; } .l-role { padding: 6px 12px; justify-content: center; } }
 @media (min-width: 900px) {
   .l-disp { display: flex; }
   .l-strip { flex-wrap: nowrap; }
@@ -85,8 +88,9 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-body { flex: 1; display: flex; min-height: 0; }
 .l-side { display: none; }
 .l-main { flex: 1; min-width: 0; padding: var(--sp2) var(--m) 112px; display: flex; flex-direction: column; gap: var(--sp3); }
-.l-main > * { width: 100%; max-width: 640px; margin-inline: auto; }
-.l-main > .l-wide { max-width: 1100px; }
+.l-main > * { width: 100%; max-width: 640px; }
+.l-body > .l-main > * { margin-inline: auto; } /* two classes: a child's own `margin` shorthand cannot undo the centering */
+.l-main > .l-wide, .l-main:has(> .l-wide) > .l-top { max-width: 1100px; } /* the header lines up with wide content */
 /* Bottom nav: a floating pill with the tabs and, beside it, the round primary action in the brand color. */
 .l-tabbar { position: fixed; left: var(--m); right: var(--m); bottom: calc(24px + env(safe-area-inset-bottom)); height: 60px; display: flex; align-items: center; gap: 10px; z-index: 15; }
 .l-tabbar .pill { flex: 1; height: 60px; background: #fff; border-radius: 30px; box-shadow: var(--shadow-nav); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; padding: 0 6px; }
@@ -122,6 +126,8 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
 .l-scroll::-webkit-scrollbar { display: none; }
 .l-scroll .l-side { height: auto; }
+/* Inside the phone the app grows with its content, so main's bottom padding ends the scroll and clears the tab bar. */
+.l-scroll .l-app, .l-scroll .l-body { flex: 1 0 auto; min-height: auto; }
 .l-homebar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: var(--hierro); opacity: .85; z-index: 33; }
 .is-phone .l-tabbar { bottom: 24px; }
 
@@ -197,6 +203,7 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-seg { display: flex; background: var(--cal); border-radius: 999px; padding: 3px; gap: 3px; }
 .l-seg button { flex: 1; min-height: 38px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--mut); }
 .l-seg button[aria-pressed="true"] { background: #fff; color: var(--hierro); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.l-seg button { position: relative; } .l-seg button::after { content: ""; position: absolute; inset: -3px 0; } /* 44px touch target, the full height of the track */
 .l-main > .l-seg { background: #fff; } .l-main > .l-seg button[aria-pressed="true"] { background: var(--cal); box-shadow: none; }
 .l-opt { display: flex; align-items: center; gap: var(--sp3); width: 100%; background: #fff; border: 2px solid transparent; border-radius: var(--r3); padding: 14px 16px; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: 76px; box-shadow: var(--shadow); transition: border-color .15s; }
 .l-opt > span:nth-child(2) { flex: 1; } .l-opt b { display: block; font-size: 16px; } .l-opt small { display: block; color: var(--mut); font-size: 13px; }
@@ -282,3 +289,80 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-feat b { font-size: 18px; line-height: 22px; font-weight: 700; letter-spacing: -.02em; }
 .l-feat span { align-self: flex-start; background: #fff; color: #1C1C1E; font-size: 14px; font-weight: 600; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; }
 .l-pattern { position: absolute; inset: 0; width: 100%; height: 100%; color: #fff; opacity: .2; z-index: -1; -webkit-mask-image: linear-gradient(115deg, transparent 30%, #000 72%); mask-image: linear-gradient(115deg, transparent 30%, #000 72%); }
+
+/* ---------- Kit (ui/kit.tsx): the prototype's secondary screens ---------- */
+.l-ficha { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cal); color: var(--ink2); }
+.l-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.l-mini { background: #fff; border-radius: var(--r3); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; justify-content: space-between; min-height: 104px; box-shadow: var(--shadow); color: var(--hierro); text-decoration: none; }
+.l-mini small { display: block; font-size: 13px; line-height: 17px; color: var(--mut); }
+.l-mini b { display: block; font-size: 19px; line-height: 24px; font-weight: 700; letter-spacing: -.025em; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.l-mini .l-achip { width: 36px; height: 36px; }
+.l-step { display: flex; flex-direction: column; gap: 6px; }
+.l-step-bar { display: flex; gap: 4px; } .l-step-bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--tinte); } .l-step-bar i.on { background: var(--ink2); }
+.l-q { font-size: 26px; line-height: 31px; font-weight: 700; letter-spacing: -.025em; margin-block: 4px 6px; text-wrap: balance; }
+.l-prog { height: 8px; border-radius: 4px; background: var(--tinte); overflow: hidden; } .l-prog b { display: block; height: 100%; background: var(--ink2); border-radius: 4px; transition: width .2s; }
+.l-use { height: 6px; border-radius: 3px; background: var(--tinte); overflow: hidden; } .l-use b { display: block; height: 100%; background: var(--ink2); }
+.l-gauge { position: relative; } .l-gauge svg { display: block; width: 100%; max-width: 260px; margin: 4px auto 0; overflow: visible; }
+.l-gauge path { fill: none; stroke-width: 16; stroke-linecap: round; }
+.l-gauge .z1 { stroke: var(--tinte); } .l-gauge .z2 { stroke: var(--alerta-f); } .l-gauge .z3 { stroke: var(--peligro-f); } .l-gauge .zr { stroke: var(--ink2); } .l-gauge .zn { stroke: var(--mut2); }
+.l-gauge .knob { fill: #fff; stroke: var(--hierro); stroke-width: 4; }
+.l-gauge-n { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1; }
+.l-gauge-n small { font-size: 22px; color: var(--mut); margin-left: 2px; }
+.l-legend { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--mut); }
+.l-legend.start { justify-content: flex-start; font-size: 13px; margin-top: 10px; }
+.l-legend span { display: flex; align-items: center; gap: 6px; } .l-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.l-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .l-between b { color: var(--hierro); font-weight: 600; }
+.l-split { display: flex; height: 8px; gap: 3px; margin-top: 16px; } .l-split i { display: block; border-radius: 4px; }
+.l-bars { display: grid; gap: 8px; height: 120px; margin-top: 16px; align-items: end; }
+.l-bars button { border: 0; background: none; height: 100%; min-width: 44px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; padding: 0; color: var(--mut); font-size: 14px; font-weight: 600; cursor: pointer; }
+.l-bars .b { width: 100%; border-radius: 10px; background: var(--tinte); min-height: 8px; transition: background .2s; }
+.l-bars button[aria-pressed="true"] { color: var(--hierro); } .l-bars button[aria-pressed="true"] .b { background: var(--ink2); }
+.l-kp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; }
+.l-kp button { border: 0; background: none; height: 54px; border-radius: 16px; font-size: 27px; font-weight: 500; color: var(--hierro); cursor: pointer; }
+.l-kp button:active { background: var(--tinte); }
+.l-big { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 24px 0 12px; }
+.l-big .cur { font-size: 20px; font-weight: 600; color: var(--mut); }
+.l-big .n { font-size: 60px; line-height: 64px; font-weight: 700; letter-spacing: -.045em; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.l-big .n i { width: 3px; height: 52px; background: var(--porton); border-radius: 2px; animation: l-blink 1s steps(1) infinite; }
+.l-big .n.err { color: var(--peligro); } .l-big .n.empty { color: var(--mut2); } .l-big .l-hint { min-height: 19px; }
+@keyframes l-blink { 50% { opacity: 0; } }
+.l-sw { width: 46px; height: 28px; border-radius: 14px; background: var(--tinte); position: relative; flex: none; transition: background .2s; }
+.l-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s; }
+[aria-checked="true"] .l-sw { background: var(--ink2); } [aria-checked="true"] .l-sw::after { transform: translateX(18px); }
+.l-apil { display: flex; gap: 3px; height: 12px; border-radius: 6px; overflow: hidden; } .l-apil i { display: block; } .l-apil.mini { height: 8px; width: 120px; }
+.l-ley { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.l-ley div { font-size: 12px; line-height: 16px; color: var(--mut); } .l-ley b { display: block; font-size: 20px; line-height: 24px; color: var(--hierro); font-weight: 700; }
+.l-ley i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+/* List card: a white card whose children are l-row. Section header: title left, link right. */
+.l-sheet.lst { padding: 4px 20px; gap: 0; }
+.l-sech { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding: 0 4px; }
+.l-day { font-size: 13px; font-weight: 600; color: var(--mut); padding: 8px 4px 0; }
+/* Grid of square tiles (assets 2×2): header row with a logo and a chip, label and big value at the bottom. */
+.l-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.l-gtile { background: #fff; border-radius: var(--r3); padding: 16px; min-height: 142px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: var(--shadow); color: var(--hierro); text-decoration: none; border: 0; text-align: left; cursor: pointer; }
+.l-gtile .arr { display: flex; align-items: center; gap: 6px; } .l-gtile .arr .l-chip { height: 24px; font-size: 12px; padding: 0 8px; margin-left: auto; }
+.l-gtile small { display: block; font-size: 13px; line-height: 17px; color: var(--mut); } .l-gtile b { display: block; font-size: 20px; line-height: 25px; font-weight: 700; letter-spacing: -.03em; margin-top: 2px; }
+/* Footer of a flow screen: the final action(s), full width on the phone, right-aligned pills on desktop. */
+.l-foot { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+/* Desktop pieces (container ≥ 900px): header with eyebrow, 2 and 4 column grids, table inside a card. They stack on the phone. */
+.l-dg2, .l-dg2e, .l-dg4 { display: grid; gap: 12px; align-items: start; }
+.l-dg4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.l-kpi { background: #fff; border-radius: 28px; padding: 20px 22px; box-shadow: var(--shadow); min-width: 0; }
+.l-kpi b { display: block; font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: -.035em; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .l-kpi b small { font-size: 16px; font-weight: 600; color: var(--mut); margin-left: 6px; letter-spacing: 0; }
+.l-table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 20px; }
+.l-table th { text-align: left; font-size: 13px; font-weight: 500; color: var(--mut); padding: 0 16px 12px 0; border-bottom: 1px solid var(--linea); white-space: nowrap; }
+.l-table td { white-space: nowrap; padding: 14px 16px 14px 0; border-bottom: 1px solid var(--linea); vertical-align: middle; }
+.l-table tr:last-child td { border-bottom: 0; } .l-table .r { text-align: right; padding-right: 0; }
+.l-table td a { color: inherit; text-decoration: none; } .l-table tbody tr:hover td { background: var(--cal); }
+.l-table .who { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+/* Hide-only rules: neither class ever sets a display value, so a grid or flex element keeps its own layout. */
+@container app (max-width: 899.98px) { .l-only-d { display: none !important; } }
+@container app (min-width: 900px) {
+  .l-only-m { display: none !important; }
+  .l-dg2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; }
+  .l-dg2e { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .l-dg4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .l-sheet.tbl { padding: 24px 28px; }
+  .l-foot { flex-direction: row; justify-content: flex-end; gap: 12px; } .l-foot .l-btn { width: auto; padding: 0 32px; }
+  .l-top .l-h1 { line-height: 40px; }
+}

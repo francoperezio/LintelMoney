@@ -1,0 +1,13 @@
+/* Borrow: the four steps. Everything else comes from the l-* system. */
+.u-b-back { border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.u-b-amount { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.u-b-amount .l-prog { width: 200px; }
+.u-b-amount .l-chips { justify-content: center; }
+.u-b-kp { width: 100%; max-width: 360px; margin: 0 auto; }
+.u-b-lock { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.u-b-lock .l-label { margin: 0; }
+.u-b-gauge { display: flex; flex-direction: column; gap: 12px; }
+
+@container app (min-width: 900px) {
+  .u-b-amount { padding-bottom: 8px; }
+}

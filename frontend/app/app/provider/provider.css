@@ -1,19 +1,9 @@
 /* Lender screens (/app/provider). Shared look comes from the l-* classes in globals.css. */
-.p-on-hero { color: inherit; opacity: .8; margin-top: 4px; }
-.p-big { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 4px 0; }
-.p-desk { display: none; }
-.p-split { display: grid; grid-template-columns: 64px 1fr 56px; gap: 12px; align-items: center; min-height: 32px; }
-.p-bar { display: block; height: 8px; border-radius: 4px; background: var(--tinte, #DCE6DF); overflow: hidden; }
-.p-bar i { display: block; height: 100%; background: var(--porton, #1D4535); }
-.p-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.p-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--mut, #57605C); padding: 8px; }
-.p-table td { padding: 12px 8px; border-top: 1px solid var(--tinte, #DCE6DF); vertical-align: middle; }
-.p-table .num { text-align: right; }
-.p-mkt { display: inline-flex; align-items: center; gap: 8px; }
-.p-use { display: grid; gap: 4px; min-width: 140px; }
-.p-acts { display: flex; gap: 8px; justify-content: flex-end; }
-.p-acts .l-btn { width: auto; padding: 0 16px; }
+.p-home, .p-head { display: flex; flex-direction: column; gap: var(--sp3); }
+.p-sub { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--mut); }
+.p-use { min-width: 160px; }
+.p-use .p-sub { margin-top: 4px; }
+.p-draw { overflow-x: auto; }
 @container app (min-width: 900px) {
-  .p-phone { display: none; }
-  .p-desk { display: grid; gap: 16px; }
+  .p-head { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
 }

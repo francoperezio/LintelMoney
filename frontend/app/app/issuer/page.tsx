@@ -1,9 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { assetStats, holdersWithLoan } from "../../../lib/issuer";
+import { Icon } from "../icons";
 import { Bars } from "../ui/drawings";
-import { AssetChip, ListRows, Row, Sheet, StatusChip, Top } from "../ui";
-import { IssuerGate, useWidth } from "./gate";
+import { AssetChip, Hero, ListRows, Mini, Row, Sheet, StatusChip, Tech, Top } from "../ui";
+import { AskForm, IssuerGate, Suggestions, useWidth } from "./gate";
 import "./issuer.css";
 
 const n = (x: number, digits = 0) => x.toLocaleString("en", { maximumFractionDigits: digits });
@@ -11,6 +14,8 @@ const n = (x: number, digits = 0) => x.toLocaleString("en", { maximumFractionDig
 /** Panel: how much of each token backs loans today, read from the chain. No history exists, so no period switcher. */
 export default function IssuerPanel() {
   const [ref, width] = useWidth();
+  const router = useRouter();
+  const ask = (q: string) => router.push(`/app/issuer/ask?q=${encodeURIComponent(q)}`);
   return (
     <IssuerGate>
       {(s) => {
@@ -20,26 +25,29 @@ export default function IssuerPanel() {
         const borrowed = stats.reduce((t, a) => t + a.borrowed, 0);
         return (
           <>
-            <Top eyebrow="Issuer" title="Your tokens in Lintel" />
-            <div className="i-grid l-wide">
-              <Sheet className="i-big">
-                <p className="l-label">Collateralized today</p>
-                <p className="i-figure">{supply > 0 && known ? `${n((locked / supply) * 100, 1)}%` : "—"}<small> of your tokens back a loan</small></p>
+            <Top title="Your tokens" />
+            <div className="l-dg2 l-wide">
+              <Hero label="Collateralized today">
+                <span className="l-amount">{supply > 0 && known ? `${n((locked / supply) * 100, 1)}%` : "—"}</span>
+                <p className="l-hint">of your tokens back a loan</p>
                 <div ref={ref} className="i-chart">
                   {width > 0 && <Bars width={width} values={stats.map((a) => a.lockedPct ?? 0)} labels={stats.map((a) => a.ticker)} title="Locked in loan vaults, % of supply" />}
                 </div>
                 {!known && <p className="l-hint">The provider could not read the supply of every asset; those show 0%.</p>}
-              </Sheet>
-              <div className="i-side">
-                <Sheet title="Today">
-                  <ListRows rows={[
-                    ["Holders with a loan", n(holdersWithLoan(s))],
-                    ["Borrowed against your tokens", `${n(borrowed, 2)} ${s.tokens.stable.ticker}`],
-                    ["Holders enabled (KYC)", n(s.holders.current.length)],
-                  ]} />
-                </Sheet>
-                <Row href="/app/issuer/ask" chip={<span className="i-ico" aria-hidden="true">?</span>} name="Ask your data" sub="Questions about these figures" chevron />
-                <Row href="/app/issuer/tools" chip={<span className="i-ico" aria-hidden="true">+</span>} name="Send test tokens" chevron />
+              </Hero>
+              <div className="i-stack">
+                <div className="l-two">
+                  <Mini icon="people" label="Holders with a loan" value={n(holdersWithLoan(s))} />
+                  <Mini icon="pay" label="Borrowed" value={`${n(borrowed, 2)} ${s.tokens.stable.ticker}`} />
+                </div>
+                <section className="l-sheet">
+                  <div className="i-askh"><Icon name="chat" size={20} /><h2 className="l-h2">Ask your data</h2></div>
+                  <AskForm onAsk={ask} placeholder="E.g. lines near liquidation" />
+                  <Suggestions onAsk={ask} />
+                </section>
+                <section className="l-sheet lst">
+                  <Row href="/app/issuer/tools" chip={<span className="l-ficha"><Icon name="send" size={20} /></span>} name="Send test tokens" sub="Demo only" chevron />
+                </section>
               </div>
             </div>
             <Sheet title="By asset" className="l-wide">
@@ -60,6 +68,12 @@ export default function IssuerPanel() {
                 </div>
               ))}
             </Sheet>
+            <Tech rows={[
+              ["Holders enabled (KYC)", n(s.holders.current.length)],
+              ["Holders with a loan", n(holdersWithLoan(s))],
+              ["Borrowed against your tokens", `${n(borrowed, 2)} ${s.tokens.stable.ticker}`],
+              ["Source", "Chain reads on Cardano Preprod"],
+            ]} />
           </>
         );
       }}

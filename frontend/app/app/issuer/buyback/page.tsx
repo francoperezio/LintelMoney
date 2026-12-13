@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { MarketSnapshot } from "../../../../lib/market";
 import { amount, percent, useApp } from "../../shell";
 import { owner } from "../../admin/shared";
-import { ListRows, Notice, Sheet, Top, TxLink, useToast } from "../../ui";
+import { Amount, AssetChip, Hero, ListRows, Notice, Row, Sheet, StatusChip, Top, TxLink, useToast } from "../../ui";
 import { IssuerGate } from "../gate";
 import "../issuer.css";
 
@@ -14,7 +14,7 @@ export default function IssuerBuyback() {
     <IssuerGate>
       {(s) => (
         <>
-          <Top eyebrow="Issuer" title="Buybacks" />
+          <Top title="Buybacks" />
           <Desk s={s} />
         </>
       )}
@@ -34,16 +34,49 @@ function Desk({ s }: { s: MarketSnapshot }) {
     if (r?.ok) { setState({ tx: body.tx }); app.reload(); toast("Bought back"); }
     else setState({ error: body.reason ?? "The issuer did not answer" });
   }
+  const total = due.reduce((a, { l }) => a + l.liquidation.paid, 0n);
+  const why = (l: (typeof due)[number]["l"]) => <StatusChip tone={l.defaulted ? "warn" : "bad"}>{l.defaulted ? "Past due" : "Past the liquidation line"}</StatusChip>;
+  const action = (m: (typeof due)[number]["m"], l: (typeof due)[number]["l"], small?: boolean) => (
+    <button type="button" className={small ? "l-btn sm i-act" : "l-btn"} disabled={Boolean(state.busy) || !m.price?.fresh} onClick={() => void buy(m.ix, l.out, l.id)}>
+      {state.busy === l.id ? "Buying back…" : m.price?.fresh ? (small ? "Buy back" : `Buy back for ${amount(l.liquidation.paid, t)}`) : "The price is stale"}
+    </button>
+  );
   return (
-    <Sheet title="Lines to buy back">
-      <p className="l-p">You are the only buyer of your tokens in Lintel. When a loan passes its liquidation line or its due date, you pay the debt and Lintel&apos;s fee, and take tokens worth the debt plus your buyback discount and the fee. The rest stays with the borrower, so your token is never dumped on the open market.</p>
-      {due.length === 0 && <p className="l-hint">No loan needs a buyback now.</p>}
+    <div className="l-wide i-stack">
+      <Hero label="Lines to buy back">
+        <Amount value={due.length} currency={due.length === 1 ? "line" : "lines"} after />
+        {due.length > 0 && <p className="l-hint">{amount(total, t)} to pay in total</p>}
+        <p className="l-p">You are the only buyer of your tokens in Lintel. When a loan passes its liquidation line or its due date, you pay the debt and Lintel&apos;s fee, and take tokens worth the debt plus your buyback discount and the fee. The rest stays with the borrower, so your token is never dumped on the open market.</p>
+        {due.length === 0 && <p className="l-hint">No loan needs a buyback now.</p>}
+      </Hero>
+      {state.error && <Notice tone="bad" title="The buyback failed">{state.error}</Notice>}
+      {state.tx && <p className="l-hint">Bought back: <TxLink hash={state.tx} /></p>}
+      {due.length > 0 && (
+        <section className="l-sheet tbl l-only-d">
+          <table className="l-table">
+            <thead><tr><th>Token</th><th>Borrower</th><th>Why</th><th className="r">You pay</th><th className="r">You receive</th><th className="r">Your discount</th><th className="r">Lintel fee</th><th className="r">The borrower keeps</th><th className="r"><span className="l-sr">Action</span></th></tr></thead>
+            <tbody>
+              {due.map(({ m, l }) => (
+                <tr key={l.id}>
+                  <td><span className="who"><AssetChip ticker={m.ticker} />{m.ticker}</span></td>
+                  <td>{owner(l.ownerKey)}</td>
+                  <td>{why(l)}{l.liquidation.shortfall > 0n && <> <StatusChip tone="bad">{amount(l.liquidation.shortfall, t)} not covered</StatusChip></>}</td>
+                  <td className="r">{amount(l.liquidation.paid, t)}</td>
+                  <td className="r">{amount(l.liquidation.taken, m.collateral)}</td>
+                  <td className="r">{percent(m.settings.current.liquidationBonusBps)}</td>
+                  <td className="r">{amount(l.liquidation.fee, t)}</td>
+                  <td className="r">{amount(l.liquidation.kept, m.collateral)}</td>
+                  <td className="r">{action(m, l, true)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {due.map(({ m, l }) => (
-        <div className="a-sub" key={l.id}>
+        <Sheet key={l.id} className="l-only-m">
+          <Row chip={<AssetChip ticker={m.ticker} />} name={m.ticker} sub={owner(l.ownerKey)} value={why(l)} />
           <ListRows rows={[
-            ["Asset", m.ticker],
-            ["Borrower", owner(l.ownerKey)],
-            ["Why", l.defaulted ? "Past due" : "Past the liquidation line"],
             ["You pay", amount(l.liquidation.paid, t)],
             ["You receive", amount(l.liquidation.taken, m.collateral)],
             ["Your discount", percent(m.settings.current.liquidationBonusBps)],
@@ -51,13 +84,9 @@ function Desk({ s }: { s: MarketSnapshot }) {
             ["The borrower keeps", amount(l.liquidation.kept, m.collateral)],
             l.liquidation.shortfall > 0n && ["Not covered (bad debt)", amount(l.liquidation.shortfall, t)],
           ]} />
-          <button type="button" className="l-btn" disabled={Boolean(state.busy) || !m.price?.fresh} onClick={() => void buy(m.ix, l.out, l.id)}>
-            {state.busy === l.id ? "Buying back…" : m.price?.fresh ? `Buy back for ${amount(l.liquidation.paid, t)}` : "The price is stale"}
-          </button>
-        </div>
+          <div className="l-foot">{action(m, l)}</div>
+        </Sheet>
       ))}
-      {state.error && <Notice tone="bad" title="The buyback failed">{state.error}</Notice>}
-      {state.tx && <TxLink hash={state.tx} />}
-    </Sheet>
+    </div>
   );
 }

@@ -93,7 +93,7 @@ export function Settings({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
   return (
     <Sheet title="Rules">
       <p className="l-hint">Blank fields keep their value. A change waits the delay before it can be applied.</p>
-      <div className="a-fields">{SETTINGS.map(([label, key, kind]) => <Field key={key} label={`${label} (${kind === "pct" ? "%" : "minutes"}), now ${showSetting(base, key, kind)}`} value={form[key] ?? ""} set={(v) => setForm((f) => ({ ...f, [key]: v }))} />)}</div>
+      <div className="a-fields">{SETTINGS.map(([label, key, kind]) => <Field key={key} label={`${label} (${kind === "pct" ? "%" : "hours"}), now ${showSetting(base, key, kind)}`} value={form[key] ?? ""} set={(v) => setForm((f) => ({ ...f, [key]: v }))} />)}</div>
       <Sign need="operator" label="Propose the rules" market={m.ix}
         problem={!numbers ? "Use numbers only" : !usable ? "The validator would not accept these values" : !changed ? "Change at least one field" : null}
         build={async (st, setup) => st.build("market-propose", await setup.proposeMarketParts(st, next))} />

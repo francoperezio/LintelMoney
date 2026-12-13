@@ -7,7 +7,7 @@ import { schedule } from "../../../../lib/installments";
 import type { MarketSnapshot, Stocky } from "../../../../lib/market";
 import { lineFor, selfCards, sendSources, type Source } from "../../../../lib/send";
 import { DoneContext, percent, Sign } from "../../shell";
-import { AmountInput, Chips, OptionCard, Sheet, Tech, Top } from "../../ui";
+import { AmountInput, Chips, Hero, Mini, OptionCard, Sheet, Tech, Top } from "../../ui";
 import { fmt, Flow, Gate, isAddress, money, num, termOf, units } from "../shared";
 import "../user.css";
 
@@ -70,10 +70,11 @@ function Body({ s }: { s: MarketSnapshot }) {
   const sub = (x: Source) => x.disabled ?? (x.kind === "allowance" ? `${money(x.available, t)} left this period · the owner pays` : x.kind === "line" ? `${percent(x.rateBps)} a year · ${money(x.available, t)} can be drawn` : `${percent(x.rateBps)} a year · locks ${formatShort(x.qty, 6, 2)} ${x.ticker}`);
   return (
     <Flow title={`You sent ${t.ticker} ${money(amt, t)}`} subtitle={to === "me" ? "To your wallet." : <>To <span className="l-mono">{short(dest, 10, 6)}</span>.</>} next={[{ label: "Back home", href: "/app/user" }]}>
-      <Sheet>
+      <h2 className="l-q">How much do you want to send?</h2>
+      <Hero label={`Amount in ${t.ticker}`}>
         <AmountInput label={`Amount in ${t.ticker}`} currency={t.ticker} value={text} onChange={setText} />
         <Chips label="Quick amounts" options={CHIPS.map((v) => ({ value: v, label: `${v}` }))} value={Number(text) || undefined} onPick={(v) => setText(String(v))} />
-      </Sheet>
+      </Hero>
       <Sheet title="To whom?">
         <OptionCard selected={to === "other"} onSelect={() => { setTo("other"); document.getElementById(id)?.focus(); }} title="Other address" sub="A Cardano preprod address" />
         <OptionCard selected={to === "me"} onSelect={() => setTo("me")} title="My wallet" sub={short(me.address, 10, 6)} />
@@ -81,9 +82,13 @@ function Body({ s }: { s: MarketSnapshot }) {
       </Sheet>
       <Sheet title="From where?">
         {sources.map((x) => <OptionCard key={x.key} selected={key === x.key} disabled={Boolean(x.disabled) || Boolean(first)} onSelect={() => setKey(x.key)} title={name(x)} sub={sub(x)} />)}
-        <p className="l-hint">Your balance ({t.ticker} {money(me.stable, t)}) sends from Lace itself.</p>
         {delta && <p className="l-p">Your suggested payment goes from {t.ticker} {fmt(delta[0])} to {fmt(delta[1])} over {delta[2]} months.</p>}
       </Sheet>
+      <div className="l-two">
+        <Mini icon="assets" label="Your balance" value={`${t.ticker} ${money(me.stable, t)}`} />
+        <Mini icon="send" label="Arrives in" value="About 20 s" />
+      </div>
+      <p className="l-hint">Your balance sends from Lace itself: this screen sends from a line.</p>
       {two ? <>
         <p className="l-label">Step 1 of 2</p>
         {step1 && <DoneContext.Provider value={(_, hash) => setFirst({ hash, ix: step1.ix, market: src!.market, amt })}>

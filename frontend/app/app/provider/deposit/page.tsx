@@ -7,7 +7,7 @@ import { parseUnits } from "../../../../lib/assets";
 import type { MarketSnapshot } from "../../../../lib/market";
 import { sharesFor } from "../../../../lib/quote";
 import { amount, percent, Sign } from "../../shell";
-import { AmountInput, Chips, Notice, Segmented, Sheet, Tech, Top } from "../../ui";
+import { Amount, AmountInput, Chip, Chips, Hero, Notice, Segmented, Tech, Top } from "../../ui";
 import { PartBar } from "../../ui/drawings";
 import { Flow, pickMarket, position, usd, WithSnapshot } from "../shared";
 
@@ -32,20 +32,21 @@ function Deposit({ s }: { s: MarketSnapshot }) {
       actions: [{ label: "Back to my deposits", href: "/app/provider" }],
     })}>
       <Top back="/app/provider" title="Deposit" />
+      <h2 className="l-q">Where and how much?</h2>
       <Segmented label="Market" value={ix} onChange={setIx} options={s.markets.map((x) => ({ value: x.ix, label: x.ticker }))} />
       {!p ? <Notice title="No pool yet">The operator has not created this market&apos;s pool.</Notice> : <>
-        <AmountInput label={`How much ${t.ticker}`} value={text} onChange={setText} currency={t.ticker} />
-        <Chips label="Presets" value={PRESETS.find((x) => x === text)} onPick={setText} options={PRESETS.map((x) => ({ value: x, label: Number(x).toLocaleString("en") }))} />
-        <Sheet>
-          <p className="l-label">You&apos;d earn about, a month</p>
-          <p className="p-big">{t.ticker} {usd(monthly, t)}</p>
-          <p className="l-hint">Today it earns {percent(p.supplyRateBps)} a year. It rises as more of the pool is lent.</p>
-        </Sheet>
-        <Sheet title={`The ${m.ticker} pool`}>
-          <PartBar width={560} total={num(p.cash + p.borrowed)} part={num(p.borrowed)} totalLabel="Pool" partLabel="Lent" restLabel="Free" />
-          <p className="l-hint">You can withdraw whatever is free, any time.</p>
-        </Sheet>
+        <Chips label="Quick amounts" value={PRESETS.find((x) => x === text)} onPick={setText} options={PRESETS.map((x) => ({ value: x, label: Number(x).toLocaleString("en") }))} />
+        <AmountInput label={`Or type how much ${t.ticker}`} value={text} onChange={setText} currency={t.ticker} />
+        <Hero label="You would earn a month">
+          <Amount value={usd(monthly, t)} currency={t.ticker} />
+          <div><Chip>Yields {percent(p.supplyRateBps)} a year</Chip></div>
+          <p className="l-hint">At today&apos;s use. It rises as more of the pool is lent.</p>
+        </Hero>
         {!m.price?.fresh && <Notice title="Lending paused">No fresh price for {m.ticker}, so its lines cannot draw new dollars. Your deposit is safe and lending resumes when a price arrives.</Notice>}
+        <Tech label={`The ${m.ticker} pool`}>
+          <div className="p-draw"><PartBar width={560} total={num(p.cash + p.borrowed)} part={num(p.borrowed)} totalLabel="Pool" partLabel="Lent" restLabel="Free" /></div>
+          <p className="l-hint">You can withdraw whatever is free, any time.</p>
+        </Tech>
         <Tech rows={[
           ["Open lines", String(m.lines.length)],
           ["Borrow limit (max LTV)", percent(m.settings.current.maxLtvBps)],
@@ -56,9 +57,11 @@ function Deposit({ s }: { s: MarketSnapshot }) {
           ["You hold now", amount(position(m).value, t)],
           ["Action", "Deposit"],
         ]} />
-        <Sign label={`Deposit ${t.ticker} ${usd(qty, t)}`} market={m.ix}
-          problem={qty <= 0n ? "Type an amount" : me && qty > me.stable ? `You hold ${amount(me.stable, t)}` : shares <= 0n ? "Too small to buy a share" : null}
-          build={(st) => st.deposit(qty)} />
+        <div className="l-foot">
+          <Sign label={`Deposit ${t.ticker} ${usd(qty, t)}`} market={m.ix}
+            problem={qty <= 0n ? "Type an amount" : me && qty > me.stable ? `You hold ${amount(me.stable, t)}` : shares <= 0n ? "Too small to buy a share" : null}
+            build={(st) => st.deposit(qty)} />
+        </div>
       </>}
     </Flow>
   );

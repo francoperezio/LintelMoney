@@ -1,6 +1,6 @@
 /* User view: layouts only; the look comes from the l-* system in globals.css. */
 .u-stack { display: flex; flex-direction: column; gap: var(--sp4); }
-.u-home, .u-split, .u-cols, .u-line-grid { display: grid; gap: var(--sp4); }
+.u-home, .u-split, .u-line-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp4); }
 .u-onhero { color: inherit; opacity: .85; margin: var(--sp2) 0 0; display: block; }
 .u-owe { text-decoration: underline; text-underline-offset: 3px; }
 .u-chips { display: flex; flex-wrap: wrap; gap: var(--sp2); margin: var(--sp3) 0; }
@@ -17,14 +17,10 @@
 .u-table { width: 100%; border-collapse: collapse; margin: var(--sp3) 0; font-variant-numeric: tabular-nums; }
 .u-table th, .u-table td { text-align: left; padding: var(--sp2) 0; border-bottom: 1px solid var(--linea); }
 .u-num { text-align: right !important; }
-.u-receive { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--sp3); }
-.u-qr { width: min(280px, 100%); height: auto; border-radius: var(--r1); }
-.u-addr { word-break: break-all; margin: 0; }
-.u-line .l-draw, .u-result .l-draw, .u-cols .l-draw { max-width: 100%; height: auto; }
+.u-line .l-draw, .u-result .l-draw { max-width: 100%; height: auto; }
 @container app (min-width: 900px) {
-  .u-home { grid-template-columns: 1.4fr 1fr; align-items: start; }
+  .u-home { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; }
   .u-split { grid-template-columns: 1fr 1fr; align-items: start; }
-  .u-cols { grid-template-columns: repeat(3, 1fr); }
   .u-line-grid { grid-template-columns: 1fr 420px; align-items: start; }
 }
 /* Home, like the prototype: folder tabs over the protagonist card, two tiles, movements folded. */
@@ -37,7 +33,8 @@
 .u-dots { display: inline-flex; } .u-dots i { width: 9px; height: 9px; border-radius: 50%; margin-left: -3px; box-shadow: 0 0 0 1.5px var(--tinte); }
 .u-dots i:first-child { margin-left: 0; } .u-dots .au { background: #E2A520; } .u-dots .ag { background: #98A3B1; } .u-dots .sp { background: #1E3F7C; }
 .u-tabs button[aria-selected="true"] .u-dots i { box-shadow: 0 0 0 1.5px #fff; }
-.u-lnk { display: inline-flex; align-items: center; gap: 2px; color: inherit; text-decoration: none; }
+.u-lnk { display: inline-flex; align-items: center; gap: 2px; color: inherit; text-decoration: none; padding-block: 13px; margin-block: -13px; }
+.u-tabs button { position: relative; } .u-tabs button::after { content: ""; position: absolute; inset: -12px 0 0; } /* 44px touch target without a taller tab */
 .u-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .u-tile { min-height: 132px; justify-content: space-between; padding: 16px; text-decoration: none; color: var(--hierro); }
 .u-tile small { display: block; font-size: 13px; color: var(--mut); } .u-tile b { display: block; font-size: 20px; line-height: 25px; font-weight: 700; letter-spacing: -.03em; }
@@ -51,4 +48,19 @@
 .u-movs-l .u-more { display: inline-block; padding: 12px 0 4px; color: var(--mut); text-decoration: none; }
 @container app (min-width: 900px) {
   .u-movs .u-movs-l { display: block; } .u-movs-h { pointer-events: none; } .u-movs-h small, .u-movs-h > svg:last-child { display: none; }
+}
+/* Assets, Activity, Receipt, Receive, Send */
+.u-center { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 4px 0; }
+.u-center .l-label { margin: 0; }
+.u-still { cursor: default; }
+.u-qrbox { background: #fff; border: 1px solid var(--linea); border-radius: 20px; padding: 14px; line-height: 0; }
+.u-qrbox svg { width: 184px; height: 184px; }
+.u-addr { word-break: break-all; margin: 0; font-size: 15px; }
+.u-mov { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.u-mov .l-ficha { width: 32px; height: 32px; }
+.u-mut { color: var(--mut); }
+.u-pos { color: var(--pos); }
+@container app (min-width: 900px) {
+  .u-atop { display: grid; grid-template-columns: 420px 240px; gap: 20px; align-items: stretch; }
+  .u-atop .l-gtile { height: 100%; }
 }

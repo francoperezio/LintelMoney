@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 
 import { loadMovement, type Movement } from "../../../../../lib/activity";
 import type { MarketSnapshot } from "../../../../../lib/market";
-import { Receipt, Top, TxLink, useToast } from "../../../ui";
-import { date, Gate, money } from "../../shared";
+import { Icon } from "../../../icons";
+import { Amount, Chip, Hero, ListRows, Mini, Tech, Top, TxLink, txUrl, useToast } from "../../../ui";
+import { date, Gate, money, movIcon } from "../../shared";
 import "../../user.css";
 
 /** Receipt: one transaction, read from the chain: type, amount, date and the chain data. */
@@ -39,10 +40,26 @@ function Body({ s }: { s: MarketSnapshot }) {
   const share = () => navigator.clipboard.writeText(`${x.title} · ${t.ticker} ${money(abs, t)} · ${when} · ${hash}`).then(() => toast("Receipt copied"), () => toast("Copy did not work"));
   return (
     <>
-      <Receipt type={x.title} amount={money(abs, t)} currency={t.ticker} date={when}
-        rows={[["Movement", x.net > 0n ? "In" : x.net < 0n ? "Out" : "No dollars moved"], ["Date", date(x.time)]]}
-        chain={[["Action", x.label ?? "Not built by Lintel"], ["Transaction", <TxLink key="h" hash={hash} />]]} />
-      <button type="button" className="l-btn alt" onClick={() => void share()}>Share receipt</button>
+      <Hero>
+        <div className="u-center">
+          <span className="l-check"><Icon name={movIcon(x)} size={26} /></span>
+          <p className="l-label">{x.title}</p>
+          <Amount value={money(abs, t)} currency={t.ticker} after />
+          <Chip><Icon name="check" size={14} />Confirmed · {date(x.time)}</Chip>
+        </div>
+      </Hero>
+      <div className="l-two">
+        <Mini icon={x.net > 0n ? "receive" : x.net < 0n ? "send" : "activity"} label="Movement" value={x.net > 0n ? "In" : x.net < 0n ? "Out" : "No dollars moved"} />
+        <Mini icon="activity" label="Date" value={date(x.time)} />
+      </div>
+      <section className="l-sheet lst">
+        <ListRows rows={[["Time", when], ["Transaction", <TxLink key="h" hash={hash} />]]} />
+      </section>
+      <Tech label="Chain data" rows={[["Action", x.label ?? "Not built by Lintel"], ["Network", "Cardano Preprod"], ["Hash", <span key="h" className="l-mono">{hash}</span>]]} />
+      <div className="l-foot">
+        <a className="l-btn alt" href={txUrl(hash)} target="_blank" rel="noreferrer">Open in the explorer</a>
+        <button type="button" className="l-btn" onClick={() => void share()}>Copy receipt</button>
+      </div>
     </>
   );
 }

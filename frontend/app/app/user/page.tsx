@@ -14,7 +14,7 @@ import "./user.css";
 export default function Home() {
   return (
     <>
-      <header className="l-top u-hello"><Avatar letter="U" /><span>Hello</span></header>
+      <header className="l-top u-hello l-wide"><Avatar letter="U" /><span>Hello</span></header>
       <Gate>{(s) => <Body s={s} />}</Gate>
     </>
   );

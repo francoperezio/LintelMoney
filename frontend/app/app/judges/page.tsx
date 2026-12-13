@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { ROLES, type RoleKey } from "../nav";
 import { useApp } from "../shell";
-import { Sheet, Top } from "../ui";
+import { Chip, Row, Sheet, Top } from "../ui";
 import { ArchViz, DropViz, MoneyViz, PlanViz, PriceAgeViz } from "./charts";
 import "./judges.css";
 
@@ -71,8 +71,8 @@ const TRY: { role: RoleKey; about: string; steps: [string, string][] }[] = [
 
 function Table({ rows, head }: { rows: string[][]; head?: string[] }) {
   return (
-    <div className="lj-table">
-      <table>
+    <div className="lj-scroll">
+      <table className="l-table lj-t">
         {head && <thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>}
         <tbody>{rows.map(([k, ...v]) => <tr key={k}><th scope="row">{k}</th>{v.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
       </table>
@@ -84,32 +84,33 @@ export default function Judges() {
   const { market } = useApp();
   return (
     <>
-      <div className="lj-intro">
-        <Top eyebrow="For judges" title="Dollars against tokenized gold" />
+      <Top eyebrow="For judges" title="Dollars against tokenized gold" />
+      <Sheet>
         <p className="l-p">A dollar credit line on Cardano against a CIP-113 token: one person per line, a due date, and the token&apos;s issuer as the only buyer on default. Numbers are Rosa&apos;s demo line, computed with the protocol&apos;s own formulas.</p>
-        <p className="l-p"><Link className="l-btn" href="/app/demo">Try it without a wallet</Link> No Lace needed: a demo wallet in this browser, funded with test assets in about five minutes.</p>
-      </div>
+        <Link className="l-btn" href="/app/demo">Try it without a wallet</Link>
+        <p className="l-hint">No Lace needed: a demo wallet in this browser, funded with test assets in about five minutes.</p>
+      </Sheet>
 
-      <Sheet title="Criteria and evidence">
+      <Sheet title="Criteria and evidence" className="tbl l-wide">
         <Table head={["Criterion", "What Lintel does"]} rows={CRITERIA} />
         <p className="l-hint">Every row links to code, tests and preprod transactions in the <a href={`${REPO}#at-a-glance-criteria-and-evidence`} target="_blank" rel="noreferrer">README</a>, with the <a href={`${REPO}#attacks-rejected-by-the-node`} target="_blank" rel="noreferrer">attacks rejected by the node</a>.</p>
       </Sheet>
 
-      <section className="lj-try" aria-labelledby="lj-try">
-        <h2 id="lj-try" className="l-h2">Try this</h2>
-        <div className="lj-roles">
+      <section className="lj-try l-wide" aria-labelledby="lj-try">
+        <div className="l-sech"><h2 id="lj-try" className="l-h2">Try this</h2></div>
+        <div className="l-dg2e">
           {TRY.map(({ role, about, steps }) => {
             const r = ROLES.find((x) => x.key === role)!;
             return (
               <article key={role} className="l-sheet lj-role">
-                <header>
-                  <h3>{r.title}</h3>
-                  <span className="l-label">{r.sub}</span>
+                <header className="lj-role-h">
+                  <h3 className="l-h2">{r.title}</h3>
+                  <Chip>{r.sub}</Chip>
                 </header>
                 <p className="l-p">{about}</p>
                 <ol>
                   {steps.map(([href, label], i) => (
-                    <li key={label}><Link href={href}><span className="lj-n">{i + 1}</span>{label}<span aria-hidden="true" className="lj-go">→</span></Link></li>
+                    <li key={label}><Row chip={<span className="l-ficha lj-n">{i + 1}</span>} name={label} chevron href={href} /></li>
                   ))}
                 </ol>
               </article>
@@ -152,7 +153,7 @@ export default function Judges() {
           <p className="l-hint">Unit economics and the tokenizer scenario are in <a href={`${REPO}/blob/main/docs/business-model.md`} target="_blank" rel="noreferrer">docs/business-model.md</a>.</p>
         </Sheet>
 
-        <Sheet title="Where it stands" className="lj-note">
+        <Sheet title="Where it stands">
           {market.status === "none" && <p className="l-p">No market is deployed on the test network yet.</p>}
           {market.status === "error" && <p className="l-p">A market is deployed on the test network, but it could not be read: {market.reason}</p>}
           {market.status === "live" && <p className="l-p">A market is live on the Cardano test network{market.snapshot.pool ? `, with ${market.snapshot.lines.length} open line(s)` : ", waiting for its pool"}. The other screens read it from the chain.</p>}

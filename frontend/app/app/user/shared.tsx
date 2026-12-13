@@ -10,6 +10,7 @@ import { addMonths, schedule } from "../../../lib/installments";
 import { scoped, type Line, type MarketColumn, type MarketSnapshot, type Token } from "../../../lib/market";
 import { maxDebt, valueOf } from "../../../lib/quote";
 import { useWallet } from "../../../lib/wallet";
+import { Icon } from "../icons";
 import { DoneContext, useApp } from "../shell";
 import { Empty, Notice, Row, Success, useToast, type Action } from "../ui";
 import { loadActivity, type Movement } from "../../../lib/activity";
@@ -126,13 +127,19 @@ export function useActivity(s: MarketSnapshot, count = 20) {
   return list;
 }
 
-/** Movement rows that open their receipt. */
-export function MovementRows({ list, t, empty = "No movements yet." }: { list: Movement[] | null | "error"; t: Token; empty?: string }) {
+/** The icon of a movement: by what the library built, else by direction. */
+export const movIcon = (x: Movement) => (x.label?.includes("repay") ? "pay" : x.label?.includes("open") ? "loan" : x.net > 0n ? "receive" : x.net < 0n ? "send" : "activity");
+/** The signed amount of a movement, empty when no dollars moved. */
+export const movAmount = (x: Movement, t: Token) => (x.net === 0n ? "" : `${x.net > 0n ? "+" : "−"}${money(x.net > 0n ? x.net : -x.net, t)}`);
+
+/** Movement rows that open their receipt. `time` shows the hour instead of the date (for lists already grouped by day). */
+export function MovementRows({ list, t, empty = "No movements yet.", time }: { list: Movement[] | null | "error"; t: Token; empty?: string; time?: boolean }) {
   if (list === null) return <p className="l-hint" role="status">Reading the chain…</p>;
   if (list === "error") return <p className="l-hint">The chain provider did not answer. Try again in a moment.</p>;
   if (!list.length) return <p className="l-hint">{empty}</p>;
   return <>{list.map((x) => (
-    <Row key={x.hash} name={x.title} sub={date(x.time)} href={RECEIPT(x.hash)} chevron
-      value={x.net === 0n ? "" : `${x.net > 0n ? "+" : "−"}${money(x.net > 0n ? x.net : -x.net, t)}`} positive={x.net > 0n} />
+    <Row key={x.hash} chip={<span className="l-ficha"><Icon name={movIcon(x)} size={18} /></span>} name={x.title} href={RECEIPT(x.hash)} chevron
+      sub={time ? new Date(x.time).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC" : date(x.time)}
+      value={movAmount(x, t)} positive={x.net > 0n} />
   ))}</>;
 }

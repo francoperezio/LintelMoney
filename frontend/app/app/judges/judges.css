@@ -1,54 +1,49 @@
 /* /app/judges: lj-* classes on the Lintel tokens. The charts (charts.tsx) keep their class names; their colors live here. */
-.lj-intro, .lj, .lj-try { display: flex; flex-direction: column; gap: var(--sp4); }
-.lj-intro { gap: var(--sp2); }
+.lj, .lj-try { display: flex; flex-direction: column; gap: var(--sp3); }
 .lj code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em; background: var(--cal); border-radius: 6px; padding: 1px 5px; }
-.lj strong { color: var(--hierro); }
+.lj strong { color: var(--hierro); font-weight: 600; }
+@container app (min-width: 900px) { .lj { gap: 20px; } }
 
-/* Try this, per role. */
-.lj-roles { display: grid; gap: var(--sp3); }
-.lj-role header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp2); }
-.lj-role h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
-.lj-role ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp1); }
-.lj-role a { display: flex; align-items: center; gap: var(--sp3); min-height: 48px; padding: var(--sp2) var(--sp3); border-radius: var(--r1); background: var(--cal); color: var(--hierro); text-decoration: none; font-weight: 600; font-size: 15px; line-height: 20px; }
-.lj-role a:hover { background: var(--tinte); color: var(--porton); }
-.lj-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--porton); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
-.lj-go { margin-left: auto; color: var(--bronce); }
-@container app (min-width: 600px) { .lj-roles { grid-template-columns: 1fr 1fr; } }
+/* Try this, per role: a sheet with its Rows. */
+.lj-role-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp2); }
+.lj-role ol { list-style: none; margin: 0; padding: 0; }
+.lj-role li + li { border-top: 1px solid var(--linea); }
+.lj-n { font-size: 14px; font-weight: 700; }
 
-/* Rosa's steps and the tables. */
+/* Rosa's steps, and l-table with wrapping cells and a row header. */
 .lj-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; }
-.lj-steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 2px var(--sp3); padding: var(--sp3) 0; border-bottom: 1px solid var(--linea); font-size: 15px; line-height: 22px; }
+.lj-steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 2px var(--sp3); padding: var(--sp3) 0; border-bottom: 1px solid var(--linea); font-size: 15px; line-height: 21px; }
 .lj-steps li:last-child { border-bottom: 0; }
-.lj-steps li::before { content: counter(s); grid-row: span 2; width: 28px; height: 28px; border-radius: 50%; background: var(--tinte); color: var(--porton); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.lj-steps li::before { content: counter(s); grid-row: span 2; width: 36px; height: 36px; border-radius: 50%; background: var(--cal); color: var(--ink2); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.lj-steps b { font-weight: 600; }
 .lj-steps span { color: var(--mut); }
-.lj-table { overflow-x: auto; }
-.lj-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
-.lj-table th, .lj-table td { text-align: left; vertical-align: top; padding: var(--sp3) var(--sp3) var(--sp3) 0; border-bottom: 1px solid var(--linea); }
-.lj-table tr:last-child > * { border-bottom: 0; }
-.lj-table thead th { color: var(--mut); font-weight: 500; }
-.lj-table tbody th { font-weight: 700; width: 38%; }
-.lj-table td { color: var(--mut); }
-.lj-note { background: var(--tinte); }
+.lj-scroll { overflow-x: auto; }
+.lj-t th, .lj-t td { white-space: normal; vertical-align: top; }
+.lj-t tbody th { width: 34%; padding: 14px 16px 14px 0; font-size: 15px; font-weight: 600; color: var(--hierro); overflow-wrap: anywhere; }
+.lj-t tbody tr:last-child th { border-bottom: 0; }
+.lj-t td { color: var(--mut); padding-right: 0; }
 
-/* Charts, on the Lintel palette: porton for what holds, bronze for what moves, warn/danger for thresholds. */
-.lj .viz { margin: 0; padding: var(--sp3) var(--sp4); border-radius: var(--r2); background: var(--cal); display: grid; gap: var(--sp2); overflow-x: auto; }
+/* Charts, on the Lintel tokens: hierro for what holds, porton for the one highlighted series, alerta/peligro for thresholds. */
+.lj .viz { margin: 0; padding: var(--sp3) var(--sp4); border-radius: 20px; background: var(--cal); display: grid; gap: var(--sp2); overflow-x: auto; }
 .lj .viz svg { display: block; width: 100%; min-width: 540px; height: auto; overflow: visible; font-family: var(--font); }
-.lj .viz figcaption { font-size: 13px; line-height: 18px; color: var(--mut); }
+/* Only the drawing scrolls sideways on the phone: the caption stays put and wraps at the tile's width. */
+.lj .viz { container-type: inline-size; }
+.lj .viz figcaption { font-size: 13px; line-height: 18px; color: var(--mut); position: sticky; left: 0; width: 100cqi; }
 .lj .viz text { fill: var(--mut); font-size: 12px; animation: lj-fade 400ms ease-out both; }
 .lj .viz text .strong, .lj .viz text.strong { fill: var(--hierro); font-weight: 600; }
-.lj .viz text.mark { fill: var(--bronce); font-weight: 600; }
+.lj .viz text.mark { fill: var(--porton); font-weight: 600; }
 .lj .viz .bad-text { fill: var(--peligro); }
-.lj .viz path { fill: none; stroke: var(--off); stroke-width: 1.5; stroke-dasharray: 1; animation: lj-draw 700ms ease-out both; }
-.lj .viz .box, .lj .viz .tank { fill: #fff; stroke: var(--off); }
-.lj .viz .lit .box, .lj .viz .lit-box { stroke: var(--porton); stroke-width: 1.5; }
+.lj .viz path { fill: none; stroke: var(--mut2); stroke-width: 1.5; stroke-dasharray: 1; animation: lj-draw 700ms ease-out both; }
+.lj .viz .box, .lj .viz .tank { fill: #fff; stroke: var(--tinte); }
+.lj .viz .lit .box, .lj .viz .lit-box { stroke: var(--hierro); stroke-width: 1.5; }
 .lj .viz g { animation: lj-fade 400ms ease-out both; }
-.lj .viz .flow { stroke: var(--bronce); stroke-width: 2; animation-delay: 400ms; }
+.lj .viz .flow { stroke: var(--porton); stroke-width: 2; animation-delay: 400ms; }
 .lj .viz .flow.back { stroke-dasharray: .02 .015; animation: lj-fade 500ms 900ms both; }
 .lj .viz .bar { transform-box: fill-box; transform-origin: left; animation: lj-grow 700ms ease-out both; }
-.lj .viz .bar.ink { fill: var(--porton); }
-.lj .viz .bar.interest { fill: var(--bronce); }
+.lj .viz .bar.ink { fill: var(--hierro); }
+.lj .viz .bar.interest { fill: var(--porton); }
 .lj .viz .bar.fee { fill: var(--mut); }
-.lj .viz .bar.ok { fill: var(--porton); }
+.lj .viz .bar.ok { fill: var(--pos); }
 .lj .viz .bar.loss { fill: var(--peligro-f); stroke: var(--peligro); stroke-dasharray: 4 3; }
 .lj .viz .bar.stale { fill: var(--alerta-f); stroke: var(--alerta); }
 .lj .viz .limit path { stroke: var(--alerta); stroke-width: 2; }
@@ -57,9 +52,9 @@
 .lj .viz .zone.bad { fill: var(--peligro-f); }
 .lj .viz .threshold path { stroke: var(--alerta); stroke-width: 1.5; }
 .lj .viz .threshold.bad path { stroke: var(--peligro); }
-.lj .viz .price { stroke: var(--porton); stroke-width: 2.2; stroke-linejoin: round; animation: lj-draw 1400ms 300ms ease-in-out both; }
+.lj .viz .price { stroke: var(--hierro); stroke-width: 2.2; stroke-linejoin: round; animation: lj-draw 1400ms 300ms ease-in-out both; }
 .lj .viz .price.alt { stroke: var(--peligro); stroke-dasharray: .03 .02; animation: lj-fade 500ms 1500ms both; }
-.lj .viz .dot { fill: var(--porton); } .lj .viz .dot.bad { fill: var(--peligro); }
+.lj .viz .dot { fill: var(--hierro); } .lj .viz .dot.bad { fill: var(--peligro); }
 @keyframes lj-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes lj-fade { from { opacity: 0; } }
 @keyframes lj-grow { from { transform: scaleX(0); } }
