@@ -23,7 +23,7 @@ Every action is a transaction: rates, prices, deposits, lines, each payment and 
 
 ![A complete transfer](https://www.plantuml.com/plantuml/proxy?cache=no&src=https://raw.githubusercontent.com/francoperezio/LintelMoney/main/docs/transfer.puml)
 
-Source: [`docs/transfer.puml`](docs/transfer.puml). Every arrow is one Cardano transaction; the gold never leaves the vault.
+Source: [`docs/transfer.puml`](docs/transfer.puml). Each step is a Cardano transaction, and the gold stays in the vault the whole time.
 
 ## The math, on the three pools
 
