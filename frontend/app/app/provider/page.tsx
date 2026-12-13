@@ -2,12 +2,11 @@
 // Lender home: what the wallet's shares are worth across markets, each market's APY, and the way to deposit or withdraw.
 
 import Link from "next/link";
-import { amount, percent, Sign, useApp } from "../shell";
-import { Amount, AssetChip, Hero, Notice, Row, Sheet, StatusChip, Tech, Top } from "../ui";
+import { amount, percent, Sign } from "../shell";
+import { Amount, AssetChip, Hero, Row, Sheet, StatusChip, Tech, Top } from "../ui";
 import { position, usd, WithSnapshot } from "./shared";
 
 export default function Page() {
-  const { connected } = useApp();
   return (
     <WithSnapshot>{(s) => {
       const t = s.tokens.stable, faucet = 100_000n * 10n ** BigInt(t.decimals);
@@ -17,7 +16,6 @@ export default function Page() {
       return (
         <>
           <Top eyebrow="Lender" title="Your deposits" />
-          {!connected && <Notice title="Connect Lace">Connect your wallet to see your deposits. The markets below are live.</Notice>}
           <Hero label="Deposited, value now" actions={[
             { label: "Deposit", icon: "deposit", href: "/app/provider/deposit", primary: true },
             { label: "Withdraw", icon: "withdraw", href: "/app/provider/withdraw" },

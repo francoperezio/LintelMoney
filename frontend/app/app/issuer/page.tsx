@@ -39,7 +39,7 @@ export default function IssuerPanel() {
                   ]} />
                 </Sheet>
                 <Row href="/app/issuer/ask" chip={<span className="i-ico" aria-hidden="true">?</span>} name="Ask your data" sub="Questions about these figures" chevron />
-                <Row href="/app/issuer/tools" chip={<span className="i-ico" aria-hidden="true">+</span>} name="Send test tokens" sub="Demo only" chevron />
+                <Row href="/app/issuer/tools" chip={<span className="i-ico" aria-hidden="true">+</span>} name="Send test tokens" chevron />
               </div>
             </div>
             <Sheet title="By asset" className="l-wide">

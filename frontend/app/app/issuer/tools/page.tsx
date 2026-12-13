@@ -26,7 +26,6 @@ export default function IssuerTools() {
       {(s) => (
         <>
           <Top back="/app/issuer" eyebrow="Issuer" title="Tools" />
-          {!s.wallet?.roles.issuer && <Notice title="Read only">Connect the issuer wallet in Lace to create, enable, mint or send. Any wallet can get test tokens below.</Notice>}
           <Segmented label="Tool" options={TOOLS} value={tool} onChange={setTool} />
           {tool === "send" && (s.wallet?.roles.issuer ? <Move s={s} mint={false} /> : <Desk s={s} />)}
           {tool === "mint" && <Move s={s} mint />}
@@ -63,7 +62,6 @@ function Desk({ s }: { s: MarketSnapshot }) {
   }
   return (
     <Sheet title="Send test tokens to your wallet">
-      <Notice>Demo only. In real life, a holder buys the tokens from the issuer.</Notice>
       <p className="l-p">The demo issuer enables your key (KYC) and sends you 100 of the asset you pick, in transactions it signs itself. The first time takes a few minutes; after that, about one.</p>
       {!me ? <p className="l-hint">Connect Lace on Preprod to get test tokens.</p>
         : on === false ? <p className="l-hint">The demo issuer is off on this deployment.</p>
@@ -92,7 +90,6 @@ function Move({ s, mint }: { s: MarketSnapshot; mint: boolean }) {
     : q <= 0n ? "Type an amount" : !mint && q > row.held ? `You hold ${amount(row.held, a)}` : null;
   return (
     <Sheet title={mint ? "Mint to a holder" : "Send test tokens to a holder"}>
-      {!mint && <Notice>Demo only. In real life, a holder buys the tokens from the issuer.</Notice>}
       <AssetPicker label="Token" selected={unit} onPick={setUnit}
         items={s.assets.map(({ asset, held }) => ({ id: asset.unit, ticker: asset.ticker, name: asset.ticker, sub: mint ? `${asset.decimals} decimals` : `You hold ${formatUnits(held, asset.decimals)}` }))} />
       <Field label="Key hash of the holder" value={to} set={setTo} hint="Only a key the issuer already enabled can receive it." />
