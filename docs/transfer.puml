@@ -4,14 +4,12 @@ hide footbox
 
 actor "Lender" as L
 actor "Owner" as O
-actor "Holder" as H
 participant "Lintel" as M
 actor "Shop" as R
 
 L -> M : Deposit USDrf
 O -> M : Lock gold, open a line
-O -> M : Give a holder an allowance
-H -> M : Pay 35
+O -> M : Send 35
 M -> R : 35 USDrf
 O -> M : Repay
 M -> L : Interest

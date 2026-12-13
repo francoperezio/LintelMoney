@@ -4,17 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { short } from "../../../../lib/assets";
-import { cardsOf, debtLimit, scoped, type MarketSnapshot } from "../../../../lib/market";
+import { debtLimit, type MarketSnapshot } from "../../../../lib/market";
 import { TERMS } from "../../../../lib/installments";
 import { percent, Sign } from "../../shell";
-import { Amount, AmountInput, Empty, Hero, ListRows, Row, Segmented, Sheet, StatusChip, Tech, Top } from "../../ui";
+import { Amount, AmountInput, Empty, Hero, ListRows, Segmented, Sheet, StatusChip, Tech, Top } from "../../ui";
 import { PriceAxis } from "../../ui/drawings";
-import { capOf, date, fmt, Flow, Gate, heldOf, ManageAllowances, money, num, owned, perUnit, units, usePlan, type Owned } from "../shared";
+import { capOf, date, fmt, Flow, Gate, heldOf, money, num, owned, perUnit, units, usePlan, type Owned } from "../shared";
 import "../user.css";
 
 const STATE = { healthy: ["Calm", "ok"], watch: ["In watch", "warn"], liquidatable: ["Can be sold", "bad"] } as const;
 
-/** Loan: what is owed, one block per line (status, price axis, fixes, suggested plan, allowances), and allowances given to you. */
+/** Loan: what is owed, one block per line (status, price axis, fixes, suggested plan, credit limit). */
 export default function Loan() {
   return (
     <>
@@ -28,7 +28,6 @@ function Body({ s }: { s: MarketSnapshot }) {
   const t = s.tokens.stable, mine = owned(s);
   const total = mine.reduce((a, o) => a + o.line.debt, 0n);
   const cap = s.markets.reduce((a, m) => a + capOf(s, m).cap, 0n);
-  const given = s.markets.flatMap((m) => cardsOf(scoped(s, m), s.wallet!.keyHash).filter((c) => c.line.ownerKey !== s.wallet!.keyHash).map((c) => ({ ...c, m })));
   return (
     <div className="l-wide u-stack">
       {mine.length === 0 ? (
@@ -39,15 +38,6 @@ function Body({ s }: { s: MarketSnapshot }) {
         </Hero>
       )}
       {mine.map((o) => <LineBlock key={o.line.id} o={o} />)}
-      {given.length > 0 && (
-        <Sheet title="Allowances given to you">
-          {given.map(({ line, ix, card, m }) => (
-            <Row key={`${line.id}:${ix}`} name={`${m.name} line ${short(line.id, 6, 0)}`} sub={card.frozen ? "Frozen by the owner" : `${money(card.spentNow, t)} of ${money(card.limit, t)} spent this period`}
-              value={`${money(card.available, t)} left`} href="/app/user/send" chevron />
-          ))}
-          <p className="l-hint">The line&apos;s owner pays for what you spend. Use Send to pay with it.</p>
-        </Sheet>
-      )}
     </div>
   );
 }
@@ -88,10 +78,6 @@ function LineBlock({ o }: { o: Owned }) {
           <p className="l-hint">Suggested only: pay any time, no fixed due date on-chain. Interest runs only on what you owe.</p>
         </details>
       )}
-      <details className="l-tech">
-        <summary>Allowances ({line.cards.length})</summary>
-        <ManageAllowances o={o} />
-      </details>
       <details className="l-tech">
         <summary>Credit limit, {o.sm.tokens.stable.ticker} {money(line.creditLimit, o.sm.tokens.stable)}</summary>
         <Limit o={o} />

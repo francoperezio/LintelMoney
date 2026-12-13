@@ -1,17 +1,16 @@
 "use client";
 
 // What the User screens share: the gate, the wallet's lines and assets, borrowing caps, the suggested plan per line,
-// the allowance editor and the success flow. Every figure comes from the snapshot; protocol math comes from quote.ts.
+// and the success flow. Every figure comes from the snapshot; protocol math comes from quote.ts.
 
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { formatShort, formatUnits, parseUnits, short } from "../../../lib/assets";
+import { formatShort, formatUnits, parseUnits } from "../../../lib/assets";
 import { addMonths, schedule } from "../../../lib/installments";
-import { scoped, type Credential, type Line, type LineCard, type MarketColumn, type MarketSnapshot, type Token } from "../../../lib/market";
+import { scoped, type Line, type MarketColumn, type MarketSnapshot, type Token } from "../../../lib/market";
 import { maxDebt, valueOf } from "../../../lib/quote";
-import { MAX_CARDS } from "../../../lib/send";
 import { useWallet } from "../../../lib/wallet";
-import { DoneContext, Sign, useApp } from "../shell";
+import { DoneContext, useApp } from "../shell";
 import { Empty, Notice, Row, Success, useToast, type Action } from "../ui";
 import { loadActivity, type Movement } from "../../../lib/activity";
 
@@ -110,87 +109,8 @@ export function Flow({ title, subtitle, next = [], children }: { title: string; 
   return <DoneContext.Provider value={(label, h) => { if (show) show({ title, subtitle, next, hash: h }); else setHash(h); toast(`${label}: on-chain`); }}>{children}</DoneContext.Provider>;
 }
 
-// Allowances: one per person, a monthly limit, paid from the line.
-const KEYHASH = /^[0-9a-f]{56}$/;
 const ADDRESS = /^addr_test1[0-9a-z]+$/;
 export const isAddress = (text: string) => ADDRESS.test(text.trim());
-const holderOk = (text: string) => KEYHASH.test(text.trim()) || ADDRESS.test(text.trim());
-export async function holderOf(text: string): Promise<Credential> {
-  const t = text.trim();
-  if (KEYHASH.test(t)) return { kind: "key", hash: t };
-  const { deserializeAddress } = await import("@meshsdk/core");
-  const a = deserializeAddress(t);
-  return a.pubKeyHash ? { kind: "key", hash: a.pubKeyHash } : { kind: "script", hash: a.scriptHash };
-}
-
-export type AllowanceRow = { holder: string; limit: string; frozen: boolean; /** Index on the line; unset for a new one. */ was?: number };
-export const rowsProblem = (rows: AllowanceRow[], t: Token) => {
-  const i = rows.findIndex((r) => (r.was === undefined && !holderOk(r.holder)) || parseUnits(r.limit, t.decimals) === null);
-  if (i < 0) return null;
-  return rows[i].was === undefined && !holderOk(rows[i].holder) ? `Allowance ${i + 1}: paste a preprod address` : `Allowance ${i + 1}: type a monthly limit`;
-};
-/** The new allowances of `rows` (not yet on a line) as line cards. */
-export const newCards = (rows: AllowanceRow[], t: Token) => Promise.all(rows.map(async (r): Promise<LineCard> => ({ holder: await holderOf(r.holder), limit: units(r.limit, t), spent: 0n, periodStart: 0n, frozen: r.frozen })));
-
-function TextField({ label, value, onChange, mode = "decimal" }: { label: string; value: string; onChange: (v: string) => void; mode?: "decimal" | "text" }) {
-  const id = useId();
-  return (
-    <label className="u-field" htmlFor={id}>
-      <span className="l-label">{label}</span>
-      <input id={id} inputMode={mode} autoComplete="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
-  );
-}
-
-/** The editable allowance list: holder (address) and monthly limit; on a line, frozen too. */
-export function AllowanceRows({ rows, setRows, t, line }: { rows: AllowanceRow[]; setRows: (r: AllowanceRow[]) => void; t: Token; line?: Line }) {
-  const edit = (i: number, patch: Partial<AllowanceRow>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  return (
-    <div className="u-allow">
-      {rows.length === 0 && <p className="l-hint">No allowances yet.</p>}
-      {rows.map((r, i) => {
-        const now = r.was !== undefined ? line?.cards[r.was] : undefined;
-        return (
-          <fieldset className="u-allow-row" key={i}>
-            <legend className="l-label">Allowance {i + 1}</legend>
-            {now
-              ? <p className="l-p"><span className="l-mono" title={now.holder.hash}>{short(now.holder.hash, 8, 4)}</span> · {money(now.spentNow, t)} of {money(now.limit, t)} spent this period</p>
-              : <TextField label="Their address" mode="text" value={r.holder} onChange={(v) => edit(i, { holder: v })} />}
-            <TextField label={`Monthly limit (${t.ticker})`} value={r.limit} onChange={(v) => edit(i, { limit: v })} />
-            <div className="u-allow-acts">
-              {line && <label className="u-check"><input type="checkbox" checked={r.frozen} onChange={(e) => edit(i, { frozen: e.target.checked })} /> Frozen</label>}
-              <button type="button" className="l-btn sm alt" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button>
-            </div>
-          </fieldset>
-        );
-      })}
-      <button type="button" className="l-btn sm alt" disabled={rows.length >= MAX_CARDS} onClick={() => setRows([...rows, { holder: "", limit: "", frozen: false }])}>
-        {rows.length >= MAX_CARDS ? `${MAX_CARDS} allowances at most` : "Add an allowance"}
-      </button>
-      <p className="l-hint">One per person: paste the address they copy from their Lace. The limit renews every period.</p>
-    </div>
-  );
-}
-
-/** The line's allowances, saved with the manage-line transaction. */
-export function ManageAllowances({ o }: { o: Owned }) {
-  const { line, sm } = o, t = sm.tokens.stable;
-  const init = (): AllowanceRow[] => line.cards.map((c, i) => ({ holder: c.holder.hash, limit: formatUnits(c.limit, t.decimals), frozen: c.frozen, was: i }));
-  const [rows, setRows] = useState<AllowanceRow[]>(init);
-  const same = rows.length === line.cards.length && rows.every((r, i) => r.was === i && units(r.limit, t) === line.cards[i].limit && r.frozen === line.cards[i].frozen);
-  const problem = sm.wallet?.keyHash !== line.ownerKey ? "Only the line's owner changes its allowances" : rowsProblem(rows, t) ?? (same ? "Change something first" : null);
-  return (
-    <Flow title="Allowances saved" subtitle="They pay from this line up to their monthly limit." next={[{ label: "Back to loan", href: "/app/user/loan" }]}>
-      <AllowanceRows rows={rows} setRows={setRows} t={t} line={line} />
-      <Sign market={o.m.ix} label="Save allowances" problem={problem}
-        build={async (st) => st.manageLine(line.out, {
-          cards: await Promise.all(rows.map(async (r): Promise<LineCard> => (r.was !== undefined
-            ? { ...line.datum.cards[r.was], limit: units(r.limit, t), frozen: r.frozen }
-            : { holder: await holderOf(r.holder), limit: units(r.limit, t), spent: 0n, periodStart: 0n, frozen: r.frozen }))),
-        })} />
-    </Flow>
-  );
-}
 
 /** The wallet's latest movements (null while loading, "error" when the provider does not answer). */
 export function useActivity(s: MarketSnapshot, count = 20) {

@@ -5,13 +5,13 @@ import { useState } from "react";
 
 import { formatShort } from "../../../../lib/assets";
 import { schedule, TERMS } from "../../../../lib/installments";
-import type { LineCard, MarketSnapshot } from "../../../../lib/market";
+import type { MarketSnapshot } from "../../../../lib/market";
 import { plan } from "../../../../lib/quote";
-import { lineFor, MAX_CARDS } from "../../../../lib/send";
+import { lineFor } from "../../../../lib/send";
 import { DoneContext, percent, Sign } from "../../shell";
 import { Amount, AssetPicker, Empty, ListRows, Segmented, Sheet, Tech, Top, useToast } from "../../ui";
 import { CollateralBand } from "../../ui/drawings";
-import { capOf, date, fmt, Flow, Gate, money, newCards, num, perUnit, rowsProblem, saveTerm, targetBps, AllowanceRows, type AllowanceRow } from "../shared";
+import { capOf, date, fmt, Flow, Gate, money, num, perUnit, saveTerm, targetBps } from "../shared";
 import "../user.css";
 
 /** Borrow: pick the asset, the amount and a term (simulator), then review and sign (opens a line and draws the dollars). */
@@ -40,7 +40,7 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
   if (confirm && frozen) return <Confirm s={s} {...frozen} />;
   if (!sel || max < 1) {
     const lined = caps.some((c) => c.reason?.startsWith("You already have"));
-    return <Empty title="You cannot open a new line" action={lined ? <Link className="l-btn" href="/app/user/loan">Manage my line</Link> : <Link className="l-btn" href="/app/issuer/tools">Get test tokens</Link>}>{caps.map((c) => `${c.m.name}: ${c.reason ?? "too little free"}`).join(" · ")}. {lined ? "One line per asset: raise its limit, add collateral or an allowance there." : "Get test tokens, or wait for a fresh price."}</Empty>;
+    return <Empty title="You cannot open a new line" action={lined ? <Link className="l-btn" href="/app/user/loan">Manage my line</Link> : <Link className="l-btn" href="/app/issuer/tools">Get test tokens</Link>}>{caps.map((c) => `${c.m.name}: ${c.reason ?? "too little free"}`).join(" · ")}. {lined ? "One line per asset: raise its limit or add collateral there." : "Get test tokens, or wait for a fresh price."}</Empty>;
   }
   const m = sel.m;
   const amountWhole = Math.min(whole ?? Math.max(1, Math.floor(max / 2)), max);
@@ -88,14 +88,11 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
   );
 }
 
-/** Review: the plan, optional allowances, then two signatures: open the line, then receive the dollars. */
+/** Review: the plan, then two signatures: open the line, then receive the dollars. */
 function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: number; amt: bigint; qty: bigint; months: number; sched: ReturnType<typeof schedule> }) {
   const m = s.markets.find((x) => x.ix === mIx)!, t = s.tokens.stable, me = s.wallet!;
-  const [rows, setRows] = useState<AllowanceRow[]>([]);
-  const [give, setGive] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
   const limit = lineFor(amt, amt, t.decimals);
-  const problem = give ? rowsProblem(rows, t) : null;
   return (
     <div className="u-stack">
       <Sheet>
@@ -108,23 +105,13 @@ function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: 
         ]} />
         <p className="l-hint">The collateral sits in a contract and only moves with your signature. Pay any time, no fixed due date on-chain.</p>
       </Sheet>
-      {!opened && (
-        <Sheet title="Give allowances (optional)">
-          <p className="l-p">Let someone spend from this line up to a monthly limit.</p>
-          {give ? <AllowanceRows rows={rows} setRows={(r) => setRows(r.slice(0, MAX_CARDS - 1))} t={t} />
-            : <button type="button" className="l-btn sm alt" onClick={() => { setGive(true); setRows([{ holder: "", limit: "", frozen: false }]); }}>Add an allowance</button>}
-        </Sheet>
-      )}
       <Flow title={`You got ${t.ticker} ${money(amt, t)}`} subtitle="The dollars are in your balance." next={[{ label: "See my loan", href: "/app/user/loan" }]}>
         {!opened ? (
           <DoneContext.Provider value={(_, hash) => setOpened(hash)}>
             <p className="l-label">Step 1 of 2</p>
-            <Sign need="holder" market={m.ix} label="Confirm and sign" problem={problem}
+            <Sign need="holder" market={m.ix} label="Confirm and sign"
               summary={<>Locks {formatShort(qty, m.collateral.decimals, 4)} {m.ticker} and opens a line of {t.ticker} {money(limit, t)}.</>}
-              build={async (st) => {
-                const cards: LineCard[] = [{ holder: { kind: "key", hash: me.keyHash }, limit, spent: 0n, periodStart: 0n, frozen: false }, ...(give ? await newCards(rows, t) : [])];
-                return st.openLine({ collateralQty: qty, creditLimit: limit, cards });
-              }} />
+              build={(st) => st.openLine({ collateralQty: qty, creditLimit: limit, cards: [{ holder: { kind: "key", hash: me.keyHash }, limit }] })} />
             <Tech rows={[["Action", "OpenLine"], ["Contract", `Market ${m.ticker} (Aiken)`], ["Vault", "CIP-113 address"], ["Signed with", "Lace"]]} />
           </DoneContext.Provider>
         ) : (

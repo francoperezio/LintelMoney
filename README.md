@@ -1,6 +1,6 @@
 # Lintel
 
-Lock tokenized gold and open a dollar credit line on Cardano. The owner gives monthly allowances to any wallet, each holder pays from a phone, and the gold stays theirs. What is spent becomes a dollar debt on the line; the gold is sold only if its price falls past the liquidation line.
+Lock tokenized gold and open a dollar credit line on Cardano. Send dollars from the line to any address, and the gold stays yours. What is sent becomes a dollar debt on the line; the gold is sold only if its price falls past the liquidation line.
 
 Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library). Live on preprod: three markets (tXAU, tXAG, tUSTB) against test USDrf.
 
@@ -10,8 +10,7 @@ Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 
 
 | Actor | Actions |
 |---|---|
-| **User** (line owner) | Lock collateral and open a line with up to 8 allowances · add or take out collateral · change, freeze or remove allowances · repay any time · close at zero debt |
-| **Allowance holder** (any wallet) | Spend from the line up to their monthly limit; each payment draws USDrf from the pool and adds to the line's debt |
+| **User** (line owner) | Lock collateral and open a line · send from it to any address · add or take out collateral · repay any time · close at zero debt |
 | **Lender** | Deposit USDrf into a market's pool and get its share token · withdraw with the interest earned |
 | **Lintel** (operator) | Create one market per collateral token · publish the price · propose and apply rate and risk settings · collect the reserve |
 | **Issuer** | Tokenize the asset (CIP-113) · keep the KYC holder list · mint and transfer · ask its data in plain language |

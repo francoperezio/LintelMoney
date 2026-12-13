@@ -13,7 +13,7 @@ import "../user.css";
 
 const CHIPS = [50, 100, 250, 500];
 
-/** Send: amount, who gets it, where it comes from (balance, a line, an allowance, or a new line), then sign. */
+/** Send: amount, who gets it, where it comes from (your line or a new line), then sign. */
 export default function Send() {
   return (
     <>
@@ -50,8 +50,8 @@ function Body({ s }: { s: MarketSnapshot }) {
     : src.kind === "line" && self && src.raise ? { label: "Raise the line", ix: self.ix, need: "wallet" as const,
         build: (st: Stocky) => st.manageLine(src.line.out, { cards: self.cards, creditLimit: src.raise! }),
         summary: `Raises your line from ${t.ticker} ${money(src.line.creditLimit, t)} to ${t.ticker} ${money(src.raise, t)}, covered by the collateral you already locked. Nothing is drawn yet.` }
-    : src.kind === "line" && self ? { label: "Add me to the line", ix: self.ix, need: "wallet" as const, build: (st: Stocky) => st.manageLine(src.line.out, { cards: self.cards }),
-        summary: `Gives you an allowance of ${t.ticker} ${money(self.cards[self.ix]!.limit, t)} on your line. Nothing is drawn yet.` }
+    : src.kind === "line" && self ? { label: "Enable sending from the line", ix: self.ix, need: "wallet" as const, build: (st: Stocky) => st.manageLine(src.line.out, { cards: self.cards }),
+        summary: `Lets you send up to ${t.ticker} ${money(self.cards[self.ix]!.limit, t)} from your line. Nothing is drawn yet.` }
     : null;
   const send = (
     <Sign market={first?.market ?? src?.market} label={label} problem={problem ?? (two && !first ? "Sign step 1 first" : null)}
