@@ -138,7 +138,22 @@ body:has(.lp) { background: #121212; }
   .lp-hero-copy > :nth-child(2) { animation-delay: 60ms; }
   .lp-hero-copy > :nth-child(3) { animation-delay: 120ms; }
   .lp-hero-copy > :nth-child(4) { animation-delay: 180ms; }
+  .lp-hero-photo { animation: lp-fade 500ms var(--lt-curva); }
+
+  /* Buttons press in, and lift under a pointer. */
+  .lp-cta { transition: background-color var(--lt-duracion-corta) var(--lt-curva), transform var(--lt-duracion-corta) var(--lt-curva); }
+  @media (hover: hover) { .lp-cta:hover { transform: translateY(-2px); } }
+  .lp-cta:active { transform: scale(.97); }
+
+  /* Sections rise in as they scroll into view. From-only keyframes: without scroll timelines everything is simply there. */
+  @supports (animation-timeline: view()) {
+    .lp-head > *, .lp-shot, .lp-stats > div, .lp-steps > li, .lp-spend > .lp-row, .lp-dark .lp-in > *, .lp-sides article, .lp-also article {
+      animation: lp-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 45%;
+    }
+  }
 }
+@keyframes lp-fade { from { opacity: 0; } }
+@keyframes lp-reveal { from { opacity: 0; transform: translateY(28px); } }
 
 @media (min-width: 640px) {
   .lp-in { padding: 0 32px; }

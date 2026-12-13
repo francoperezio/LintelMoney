@@ -8,6 +8,9 @@
   --shadow: 0 1px 2px rgba(28,28,30,.04); --shadow-nav: 0 10px 30px -8px rgba(28,28,30,.18);
   --sp1: 4px; --sp2: 8px; --sp3: 12px; --sp4: 16px; --sp5: 24px; --sp6: 32px;
   --r1: 14px; --r2: 20px; --r3: 24px;
+  /* Motion: one ease for everything that arrives, a spring with a slight overshoot for pops, three durations. */
+  --ease-out: cubic-bezier(.23,1,.32,1); --ease-spring: linear(0, .36 8%, .72 17%, .93 26%, 1.03 35%, 1.06 43%, 1.05 52%, 1.02 64%, 1 78%, 1);
+  --t1: .18s; --t2: .32s; --t3: .5s;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", var(--font-sans), Inter, system-ui, sans-serif;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -91,7 +94,7 @@ a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction 
   .l-pie .l-btn { width: auto; padding: 0 32px; }
 }
 /* The "+" sheet: what the round button of the bottom bar opens. */
-.l-more { background: #fff; width: 100%; max-width: 480px; border-radius: 32px 32px 0 0; padding: 10px 20px calc(40px + env(safe-area-inset-bottom)); animation: l-up .3s cubic-bezier(.2,.8,.2,1); }
+.l-more { background: #fff; width: 100%; max-width: 480px; border-radius: 32px 32px 0 0; padding: 10px 20px calc(40px + env(safe-area-inset-bottom)); animation: l-up var(--t2) var(--ease-out); }
 .l-more .asa { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--tinte); margin: 0 auto 18px; }
 .l-more h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 10px; padding: 0 4px; }
 .l-oph { display: flex; align-items: center; gap: 14px; background: var(--cal); border-radius: 20px; padding: 14px 16px; min-height: 72px; color: var(--hierro); margin-top: 8px; text-decoration: none; }
@@ -262,7 +265,7 @@ a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction 
 
 /* Feedback: fixed layers; in the phone frame they stay inside the screen */
 .l-scrim { position: fixed; inset: 0; background: rgba(10,10,12,.42); z-index: 40; display: flex; align-items: flex-end; justify-content: center; animation: l-fade .2s; }
-.l-signing { background: #fff; width: 100%; max-width: 480px; border-radius: 32px 32px 0 0; padding: 28px 20px calc(40px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: var(--sp2); text-align: center; animation: l-up .3s cubic-bezier(.2,.8,.2,1); }
+.l-signing { background: #fff; width: 100%; max-width: 480px; border-radius: 32px 32px 0 0; padding: 28px 20px calc(40px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: var(--sp2); text-align: center; animation: l-up var(--t2) var(--ease-out); }
 @media (min-width: 900px) { .l-frame:not(.is-phone) .l-scrim { align-items: center; } .l-frame:not(.is-phone) .l-signing { border-radius: 28px; max-width: 420px; } }
 .l-spin { width: 44px; height: 44px; border-radius: 50%; border: 4px solid var(--tinte); border-top-color: var(--porton); animation: l-rot .8s linear infinite; margin-bottom: var(--sp2); }
 .l-toast { position: fixed; left: var(--m); right: var(--m); bottom: calc(104px + env(safe-area-inset-bottom)); background: var(--hierro); color: #fff; font-size: 14px; line-height: 20px; padding: 12px 16px; border-radius: 18px; z-index: 50; animation: l-fade .2s; }
@@ -279,7 +282,7 @@ a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction 
   .l-main > .l-success .l-success-b { background: #fff; border-radius: 28px; padding: 48px 32px; width: 100%; box-shadow: var(--shadow); }
   .l-main > .l-success .l-btns { padding: 0; }
 }
-.l-success-mark { width: 96px; height: 96px; border-radius: 50%; background: var(--porton); color: var(--ac-t); display: grid; place-items: center; animation: l-pop .45s cubic-bezier(.2,.9,.3,1.3); margin-bottom: var(--sp2); }
+.l-success-mark { width: 96px; height: 96px; border-radius: 50%; background: var(--porton); color: var(--ac-t); display: grid; place-items: center; animation: l-pop var(--t3) var(--ease-spring); margin-bottom: var(--sp2); }
 .l-success h2 { font-size: 28px; line-height: 33px; font-weight: 700; letter-spacing: -.025em; margin: 0; text-wrap: balance; }
 .l-success p { font-size: 16px; line-height: 23px; color: var(--mut); margin: 0; }
 .l-success .l-btns { width: 100%; flex-direction: column; margin-top: var(--sp4); } .l-success .l-btns > .l-btn { flex: none; }
@@ -300,7 +303,7 @@ a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction 
 .l-draw { display: block; max-width: 100%; height: auto; font-family: var(--font); }
 .l-draw text { font-size: 12px; fill: var(--mut); }
 
-.l-enter { animation: l-enter .2s ease-out; }
+.l-enter { animation: l-enter var(--t2) var(--ease-out); }
 @keyframes l-enter { from { opacity: 0; transform: translateY(12px); } }
 @keyframes l-up { from { transform: translateY(24px); opacity: 0; } }
 @keyframes l-rot { to { transform: rotate(360deg); } }
@@ -308,7 +311,23 @@ a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction 
 @keyframes l-hop { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-3px); } }
 @keyframes l-in { from { transform: translateY(100%); opacity: 0; } }
 @keyframes l-out { to { transform: translateY(-100%); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* View transitions (the `View` of app/app/shell.tsx): `l-vt` on every navigation, plus the class of its type. Transform and opacity only. */
+::view-transition { pointer-events: none; } /* clicks reach the live page while one runs */
+::view-transition-group(.l-vt) { overflow: clip; animation-duration: var(--t2); animation-timing-function: var(--ease-out); } /* a sliding page stays inside its view */
+::view-transition-group(.l-ph) { border-radius: 50px; } /* the phone screen's own corners */
+::view-transition-group(.l-morph) { animation-duration: var(--t3); animation-timing-function: var(--ease-out); } /* phone and desktop, one into the other */
+::view-transition-old(.l-vt) { animation: l-vt-out var(--t1) ease-in both; }
+::view-transition-new(.l-vt) { animation: l-vt-in var(--t2) var(--ease-out) both; }
+::view-transition-new(.l-page) { --vt-y: 10px; }
+::view-transition-old(.l-fwd) { --vt-x: -48px; } ::view-transition-new(.l-fwd) { --vt-x: 48px; }
+::view-transition-old(.l-back) { --vt-x: 48px; } ::view-transition-new(.l-back) { --vt-x: -48px; }
+::view-transition-old(.l-role) { --vt-s: 1.03; animation-duration: var(--t2); } ::view-transition-new(.l-role) { --vt-s: .96; animation-duration: var(--t3); }
+@keyframes l-vt-out { to { opacity: 0; translate: var(--vt-x, 0) 0; scale: var(--vt-s, 1); } }
+@keyframes l-vt-in { from { opacity: 0; translate: var(--vt-x, 0) var(--vt-y, 0); scale: var(--vt-s, 1); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
 
 /* Try without a wallet (/app/demo) */
 .l-steps { display: grid; gap: 10px; margin: 0 0 16px; padding-left: 20px; }

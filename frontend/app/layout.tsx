@@ -3,6 +3,7 @@ import { Schibsted_Grotesk } from "next/font/google";
 import type { ReactNode } from "react";
 
 import "./globals.css";
+import "./motion.css";
 import { LangRoot } from "./lang";
 
 const sans = Schibsted_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-sans" });

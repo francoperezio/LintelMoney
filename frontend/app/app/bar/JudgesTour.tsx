@@ -43,9 +43,22 @@ export function JudgesTour({ open, lang, onClose }: { open: boolean; lang: Lang;
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const card = useRef<HTMLDivElement>(null);
 
-  const next = () => (step >= total ? onClose() : setStep(step + 1));
+  // Closing fades out first (.is-closing, 180 ms) and then tells the owner; at once under reduced motion.
+  const [closing, setClosing] = useState(false);
+  const close = () => {
+    if (closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) onClose();
+    else setClosing(true);
+  };
+  useEffect(() => {
+    if (!closing) return;
+    const id = setTimeout(() => { setClosing(false); onClose(); }, 180);
+    return () => clearTimeout(id);
+  }, [closing, onClose]);
 
-  useEffect(() => { if (open) setStep(0); }, [open]);
+  const next = () => (step >= total ? close() : setStep(step + 1));
+
+  useEffect(() => { if (open) setStep(0); else setClosing(false); }, [open]);
   useEffect(() => { if (open) card.current?.focus(); }, [open, step]);
 
   const place = useCallback(() => {
@@ -91,7 +104,8 @@ export function JudgesTour({ open, lang, onClose }: { open: boolean; lang: Lang;
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      if (closing) return;
+      if (e.key === "Escape") { e.preventDefault(); close(); }
       if (e.key === "ArrowRight") { e.preventDefault(); next(); }
       if (e.key === "ArrowLeft") { e.preventDefault(); setStep((s) => Math.max(0, s - 1)); }
       if (e.key === "Tab" && card.current) {
@@ -109,8 +123,11 @@ export function JudgesTour({ open, lang, onClose }: { open: boolean; lang: Lang;
   const s = step > 0 ? t.steps[step - 1] : null;
 
   return (
-    <div className="lb-tour">
-      <div className={`lb-tour-hl ${hl ? "" : "is-center"}`} style={hl ?? undefined} />
+    <div className={`lb-tour ${closing ? "is-closing" : ""}`}>
+      <div className={`lb-tour-hl ${hl ? "" : "is-center"}`} style={hl ?? undefined}>
+        {/* The key restarts the ring on every step. */}
+        {hl && <i key={step} className="lb-tour-ring" />}
+      </div>
       <div
         ref={card}
         className={`lb-tour-card ${step === 0 ? "is-welcome" : ""}`}
@@ -120,17 +137,20 @@ export function JudgesTour({ open, lang, onClose }: { open: boolean; lang: Lang;
         tabIndex={-1}
         style={pos ?? { visibility: "hidden" }}
       >
-        {step === 0 && <LintelIso className="lb-tour-iso" />}
-        {s && <p className="lb-tour-n">{t.counter.replace("{a}", String(step)).replace("{b}", String(total))}</p>}
-        <h3 id="lb-tour-title" className="lb-tour-t">{s ? s.title : t.welcome.title}</h3>
-        <p className="lb-tour-d">{s ? s.text : t.welcome.text}</p>
+        {/* Keyed on the step so the text rises in again; the card itself stays mounted (focus, position tween). */}
+        <div key={step} className="lb-tour-in">
+          {step === 0 && <LintelIso className="lb-tour-iso" />}
+          {s && <p className="lb-tour-n">{t.counter.replace("{a}", String(step)).replace("{b}", String(total))}</p>}
+          <h3 id="lb-tour-title" className="lb-tour-t">{s ? s.title : t.welcome.title}</h3>
+          <p className="lb-tour-d">{s ? s.text : t.welcome.text}</p>
+        </div>
         {s && (
           <div className="lb-tour-dots">
             {t.steps.map((_, i) => <i key={i} className={i === step - 1 ? "is-on" : ""} />)}
           </div>
         )}
         <div className="lb-tour-b">
-          {step < total && <button type="button" className="is-ghost" onClick={onClose}>{step === 0 ? t.notNow : t.skip}</button>}
+          {step < total && <button type="button" className="is-ghost" onClick={close}>{step === 0 ? t.notNow : t.skip}</button>}
           {step > 0 && <button type="button" onClick={() => setStep(step - 1)}>{t.back}</button>}
           <button type="button" className="is-primary" onClick={next}>{step === 0 ? t.start : step === total ? t.done : t.next}</button>
         </div>

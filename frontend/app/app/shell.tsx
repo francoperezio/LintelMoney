@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { addTransitionType, createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, ViewTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { formatUnits, short } from "../../lib/assets";
@@ -129,6 +129,18 @@ export async function waitFor(hash: string, address?: string | null) {
   throw new Error(t("Not on-chain after five minutes: look up {hash}… in the explorer before trying again", { hash: hash.slice(0, 10) }));
 }
 
+/**
+ * The one animated view: the screen area on desktop, the phone's screen on the phone (classes in globals.css, "View transitions").
+ * A navigation is an update of its content, and its type picks the motion: `forward` into a sub-screen, `back` out of it,
+ * `role` on a change of role, a crossfade with a short rise otherwise. Phone and desktop share the name, so the switch morphs.
+ */
+const VIEW = { forward: "l-vt l-fwd", back: "l-vt l-back", role: "l-vt l-role", default: "l-vt l-page" };
+const PHONE_VIEW = { forward: `${VIEW.forward} l-ph`, back: `${VIEW.back} l-ph`, role: `${VIEW.role} l-ph`, default: `${VIEW.default} l-ph` };
+const FORWARD = ["forward"];
+function View({ phone, children }: { phone?: boolean; children: ReactNode }) {
+  return <ViewTransition name="l-view" default="none" update={phone ? PHONE_VIEW : VIEW} share="l-morph">{children}</ViewTransition>;
+}
+
 function Frame({ children }: { children: ReactNode }) {
   const wallet = useWallet();
   const pathname = usePathname();
@@ -196,7 +208,7 @@ function Frame({ children }: { children: ReactNode }) {
   const phone = device === "phone";
   const router = useRouter();
   // Switching role applies its device (user on the phone, the rest on desktop); the judge may change it after.
-  const changeRole = useCallback((r: RoleId) => { setDevice(ROLE_DEVICE[r]); router.push(ROLE_HREF[r]); }, [setDevice, router]);
+  const changeRole = useCallback((r: RoleId) => startTransition(() => { addTransitionType("role"); setDevice(ROLE_DEVICE[r]); router.push(ROLE_HREF[r], { transitionTypes: ["role"] }); }), [setDevice, router]);
   // The guide starts on the user's phone, and opens by itself only on a role's screen (never over the demo setup or the judges page).
   const [tourOpen, openTour, closeTour] = useJudgesTour(() => { setDevice("phone"); if (role?.key !== "user") router.push(ROLE_HREF.user); }, Boolean(role));
   const pickWallet = (w: "test" | "lace") => {
@@ -207,15 +219,18 @@ function Frame({ children }: { children: ReactNode }) {
     if (window.confirm(t("Leave the demo? This forgets the demo wallet in this browser."))) { wallet.disconnect(); void wallet.connect(); }
   };
 
+  const main = (
+    <main className="l-main">
+      {wallet.error && <p className="l-jnote" role="alert">{wallet.error}</p>}
+      {connected && wallet.networkId !== 0 && <p className="l-jnote" role="alert">{t("Switch Lace to Preprod: Lintel runs on the Cardano test network.")}</p>}
+      {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <Loader />}
+    </main>
+  );
   const body = (
     <div className="l-app" data-guia={phone ? undefined : "app"}>
       <div className="l-body">
         {role && <Sidebar role={role} pathname={pathname} />}
-        <main className="l-main">
-          {wallet.error && <p className="l-jnote" role="alert">{wallet.error}</p>}
-          {connected && wallet.networkId !== 0 && <p className="l-jnote" role="alert">{t("Switch Lace to Preprod: Lintel runs on the Cardano test network.")}</p>}
-          {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <Loader />}
-        </main>
+        {phone ? main : <View>{main}</View>}
       </div>
     </div>
   );
@@ -228,7 +243,7 @@ function Frame({ children }: { children: ReactNode }) {
         role={role?.key ?? null}
         onRoleChange={changeRole}
         device={device}
-        onDeviceChange={setDevice}
+        onDeviceChange={(d) => startTransition(() => setDevice(d))}
         wallet={wallet.status !== "connected" ? null : wallet.kind === "demo" ? "test" : "lace"}
         onWalletChange={pickWallet}
         lang={getLang()}
@@ -274,12 +289,15 @@ function Phone({ role, onRole, children }: { role: RoleNav | null; onRole: (r: R
     <div className="l-stage">
       {role && <section className="l-info" aria-live="polite"><p className="eb">{t("You are seeing the app as")}</p><h2>{t(role.title)}</h2><p>{t(ROLE_DESC[role.key]!)}</p><p className="l-try"><b>{COPY[getLang()].stage.tryThis}</b> {COPY[getLang()].roles[role.key].tryThis}</p><NextView role={role.key} lang={getLang()} onRoleChange={onRole} /></section>}
       <div className="l-phone" ref={ref} data-guia="app">
-        <div className="l-screen">
-          <div className="l-island" aria-hidden="true" />
-          <div className="l-sbar" aria-hidden="true"><span>9:41</span><span /></div>
-          <div className="l-scroll">{children}</div>
-          <div className="l-homebar" aria-hidden="true" />
-        </div>
+        {/* The screen is the animated view: its own clip keeps a sliding page inside the bezel. */}
+        <View phone>
+          <div className="l-screen">
+            <div className="l-island" aria-hidden="true" />
+            <div className="l-sbar" aria-hidden="true"><span>9:41</span><span /></div>
+            <div className="l-scroll">{children}</div>
+            <div className="l-homebar" aria-hidden="true" />
+          </div>
+        </View>
       </div>
     </div>
   );
@@ -313,7 +331,7 @@ function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
   return (
     <aside className="l-side" aria-label={t("{role} navigation", { role: t(role.title) })}>
       <Link href="/" className="l-brand l-side-brand" aria-label={t("Lintel, back to the landing")}><Symbol /><Wordmark /></Link>
-      {role.cta && <Link href={role.cta.href} className="l-btn l-side-cta" aria-current={current === role.cta.href ? "page" : undefined}><Icon name={role.cta.icon} />{t(role.cta.label)}</Link>}
+      {role.cta && <Link href={role.cta.href} transitionTypes={FORWARD} className="l-btn l-side-cta" aria-current={current === role.cta.href ? "page" : undefined}><Icon name={role.cta.icon} />{t(role.cta.label)}</Link>}
       <nav aria-label={t(role.title)}>{role.tabs.map(link)}</nav>
       {role.section && <nav aria-label={t(role.section.title)}><p className="l-side-h">{t(role.section.title)}</p>{role.section.items.map(link)}</nav>}
       <Account role={role} />
@@ -338,7 +356,7 @@ function TabBar({ role, pathname }: { role: RoleNav; pathname: string }) {
       <div className="pill">{role.tabs.map((tab) => <Link key={tab.href} href={tab.href} className="l-tab" aria-label={t(tab.label)} aria-current={current === tab.href ? "page" : undefined}><Icon name={tab.icon} size={22} /></Link>)}</div>
       {role.more
         ? <button type="button" className="more" aria-label={role.more.slice(0, 3).map((m) => t(m.label)).join(", ")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="borrow" size={26} /></button>
-        : role.cta && <Link href={role.cta.href} className="more" aria-label={t(role.cta.label)}><Icon name={role.cta.icon} size={26} /></Link>}
+        : role.cta && <Link href={role.cta.href} transitionTypes={FORWARD} className="more" aria-label={t(role.cta.label)}><Icon name={role.cta.icon} size={26} /></Link>}
       {/* The "+" sheet, in the frame's layer like the signing sheet. */}
       {layer && role.more && createPortal(
         <div className="l-scrim" onClick={() => setOpen(false)}>
@@ -346,7 +364,7 @@ function TabBar({ role, pathname }: { role: RoleNav; pathname: string }) {
             <span className="asa" aria-hidden="true" />
             <h2 id="l-more-t">{t("What do you want to do?")}</h2>
             {role.more.map((m, i) => (
-              <Link key={m.href} href={m.href} className={`l-oph${i === 0 ? " pri" : ""}`} onClick={() => setOpen(false)} autoFocus={i === 0}>
+              <Link key={m.href} href={m.href} transitionTypes={FORWARD} className={`l-oph${i === 0 ? " pri" : ""}`} onClick={() => setOpen(false)} autoFocus={i === 0}>
                 <span className="c"><Icon name={m.icon} size={22} /></span><span><b>{t(m.label)}</b><small>{t(m.sub)}</small></span><Icon name="chevron" />
               </Link>
             ))}

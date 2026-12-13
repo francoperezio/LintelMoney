@@ -11,6 +11,8 @@
   --lb-ink: #141414;
   --lb-grey: #6b6b6b;
   --lb-ease: cubic-bezier(.23, 1, .32, 1);
+  /* A spring with a slight overshoot, for pops. */
+  --lb-spring: linear(0, .22 5%, .72 14%, 1.02 23%, 1.09 30%, 1.07 38%, 1.01 50%, .99 62%, 1);
   --lb-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Inter, system-ui, sans-serif;
 }
 
@@ -124,6 +126,65 @@
 .lb-tour-b .is-primary { background: var(--lb-ink); color: #fff; margin-left: auto; }
 .lb-tour-b .is-ghost { background: transparent; color: var(--lb-grey); padding: 0 6px; }
 
+/* ---------- movimiento ---------- */
+@keyframes lb-drop { from { transform: translateY(-100%); } }
+@keyframes lb-bounce { from { transform: scale(.6); } }
+@keyframes lb-menu { from { opacity: 0; transform: translateY(-6px) scale(.94); } }
+@keyframes lb-op { from { opacity: 0; transform: translateY(6px); } }
+@keyframes lb-nudge { 0%, 72%, 100% { transform: none; } 84% { transform: translateX(5px); } }
+@keyframes lb-pulse { from { opacity: .6; transform: none; } to { opacity: 0; transform: scale(2.8); } }
+@keyframes lb-fade { from { opacity: 0; } }
+@keyframes lb-card { from { opacity: 0; transform: translateY(16px) scale(.92); } }
+@keyframes lb-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes lb-arc { from { opacity: 0; transform: scale(.4); } }
+@keyframes lb-ring { from { opacity: .9; transform: none; } to { opacity: 0; transform: scale(1.04); } }
+
+/* The bar drops in; no fill, so it leaves no transform behind for its menus. */
+.lb-bar { animation: lb-drop .32s var(--lb-ease); }
+.lb-roles button[aria-checked="true"] i { animation: lb-bounce .45s var(--lb-spring); }
+
+/* The white pill slides between roles and between devices; without anchor positioning each item keeps its own white background. */
+@supports (anchor-name: --a) {
+  .lb-roles, .lb-seg { position: relative; }
+  .lb-roles button, .lb-seg button { position: relative; z-index: 1; }
+  .lb-roles button[aria-checked="true"] { anchor-name: --lb-role; background: transparent; }
+  .lb-seg button[aria-pressed="true"] { anchor-name: --lb-dev; background: transparent; }
+  .lb-roles::before, .lb-seg::before {
+    content: ""; position: absolute; border-radius: 999px; background: #fff; pointer-events: none;
+    left: anchor(left, 0px); top: anchor(top, 0px); width: anchor-size(width, 0px); height: anchor-size(height, 0px);
+    transition: left .32s var(--lb-ease), width .32s var(--lb-ease);
+  }
+  .lb-roles::before { position-anchor: --lb-role; }
+  .lb-seg::before { position-anchor: --lb-dev; }
+}
+
+/* Menus open from their trigger's corner and their options follow one by one. They unmount at once: entry only. */
+.lb-menu { transform-origin: top left; animation: lb-menu .2s var(--lb-ease); }
+.lb-menu.is-right { transform-origin: top right; }
+.lb-menu > * { animation: lb-op .28s var(--lb-ease) backwards; }
+.lb-menu > :nth-child(2) { animation-delay: 30ms; }
+.lb-menu > :nth-child(3) { animation-delay: 60ms; }
+.lb-menu > :nth-child(4) { animation-delay: 90ms; }
+.lb-menu > :nth-child(n + 5) { animation-delay: 120ms; }
+
+/* Next view: the arrow nudges every three seconds until the pointer is on it. */
+.lb-next svg { animation: lb-nudge 3s var(--lb-ease) infinite; }
+.lb-next:hover svg { animation: none; }
+
+/* The test wallet's dot breathes. */
+.lb-status.is-test { position: relative; }
+.lb-status.is-test::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: lb-pulse 2.4s ease-out infinite; }
+
+/* Tour: fades in and out, the welcome card springs, the symbol appears arc by arc, each step's text rises, and the highlight rings once where it lands. */
+.lb-tour { animation: lb-fade .22s ease-out; transition: opacity .18s ease-in; }
+.lb-tour.is-closing { opacity: 0; pointer-events: none; }
+.lb-tour-card.is-welcome { animation: lb-card .45s var(--lb-spring); }
+.lb-tour-in { animation: lb-rise .28s var(--lb-ease); }
+.lb-tour-iso path { transform-box: fill-box; transform-origin: center; animation: lb-arc .5s var(--lb-spring) backwards; }
+.lb-tour-iso path:nth-child(2) { animation-delay: .12s; }
+.lb-tour-iso path:nth-child(3) { animation-delay: .24s; }
+.lb-tour-ring { position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 3px var(--lb-orange); opacity: 0; animation: lb-ring .6s .28s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
-  .lb-bar *, .lb-tour, .lb-tour * { transition: none !important; animation: none !important; }
+  .lb-bar, .lb-bar *, .lb-bar *::before, .lb-bar *::after, .lb-next svg, .lb-tour, .lb-tour * { transition: none !important; animation: none !important; }
 }

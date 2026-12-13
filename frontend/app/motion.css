@@ -1,0 +1,95 @@
+/* Motion for the app's screens and primitives: entry, staggers, growth and press feedback.
+   Transform and opacity only, on mount only (from-only keyframes: nothing stays hidden when animations are off,
+   which the reduced-motion rule in globals.css does). Tokens come from globals.css; the fallbacks keep this file standalone. */
+
+/* ---------- screen entry ---------- */
+@keyframes l-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes l-rise-s { from { opacity: 0; transform: translateY(8px); } }
+@keyframes l-grow-x { from { transform: scaleX(0); } }
+@keyframes l-grow-y { from { transform: scaleY(0); } }
+@keyframes l-sheet-up { from { transform: translateY(100%); } }
+@keyframes l-toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes l-ring { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(1.75); } }
+
+/* Each top-level block of a screen rises in turn. The pinned action and the loader stay put: an action is never late. */
+.l-main > *:not(.l-pie, .l-loader, .l-success),
+.l-main > :is(.l-wide, .l-dg2):not(.l-top) > * {
+  animation: l-rise var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.l-main > :nth-child(2), .l-main > :is(.l-wide, .l-dg2) > :nth-child(2) { --i: 1; }
+.l-main > :nth-child(3), .l-main > :is(.l-wide, .l-dg2) > :nth-child(3) { --i: 2; }
+.l-main > :nth-child(4), .l-main > :is(.l-wide, .l-dg2) > :nth-child(4) { --i: 3; }
+.l-main > :nth-child(5), .l-main > :is(.l-wide, .l-dg2) > :nth-child(5) { --i: 4; }
+.l-main > :nth-child(6), .l-main > :is(.l-wide, .l-dg2) > :nth-child(6) { --i: 5; }
+.l-main > :nth-child(7), .l-main > :is(.l-wide, .l-dg2) > :nth-child(7) { --i: 6; }
+.l-main > :nth-child(n + 8), .l-main > :is(.l-wide, .l-dg2) > :nth-child(n + 8) { --i: 7; }
+
+/* Rows of a list, option cards and table rows follow their card, capped at ten. */
+.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr {
+  animation: l-rise-s var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)) backwards;
+  animation-delay: calc(80ms + var(--r, 0) * 35ms);
+}
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(2) { --r: 1; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(3) { --r: 2; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(4) { --r: 3; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(5) { --r: 4; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(6) { --r: 5; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(7) { --r: 6; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(8) { --r: 7; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(9) { --r: 8; }
+:is(.l-sheet > .l-row, .l-sheet > .l-opt, .l-more > .l-oph, .l-table tbody tr):nth-child(n + 10) { --r: 9; }
+
+/* ---------- bars grow from zero on mount; value changes then follow their own transition ---------- */
+.l-prog b, .l-use b { transform-origin: left; animation: l-grow-x var(--t3, .5s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)) .12s backwards; }
+.l-use b { transition: width var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+.l-split i, .l-apil i { transform-origin: left; animation: l-grow-x var(--t3, .5s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)) .12s backwards; }
+.l-split i:nth-child(2), .l-apil i:nth-child(2) { animation-delay: .2s; }
+.l-split i:nth-child(n + 3), .l-apil i:nth-child(n + 3) { animation-delay: .28s; }
+.l-step-bar i.on { transform-origin: left; animation: l-grow-x var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)) backwards; }
+.l-bars .b { transform-origin: bottom; animation: l-grow-y var(--t3, .5s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)) backwards; transition: background .2s, transform var(--t1, .18s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+.l-bars button:nth-child(2) .b { animation-delay: 50ms; } .l-bars button:nth-child(3) .b { animation-delay: .1s; }
+.l-bars button:nth-child(4) .b { animation-delay: .15s; } .l-bars button:nth-child(n + 5) .b { animation-delay: .2s; }
+.l-bars button:active .b { transform: scaleY(.96); }
+
+/* ---------- press and hover ---------- */
+.l-btn, .l-tab, .l-navi, .l-oph, .l-opt, .l-mini, .l-back, .l-tabbar .more, .l-kp button, .l-seg button, .l-row > .icon:last-child {
+  transition: transform var(--t1, .18s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)), background-color var(--t1, .18s), border-color var(--t1, .18s), color var(--t1, .18s), box-shadow var(--t1, .18s);
+}
+.l-btn:active:not(:disabled, [aria-disabled="true"]), .l-oph:active, .l-opt:active:not(:disabled), a.l-mini:active, .l-navi:active { transform: scale(.97); }
+.l-tab:active, .l-back:active, .l-tabbar .more:active { transform: scale(.9); }
+.l-kp button:active { transform: scale(.94); }
+:is(a, button).l-row:active { opacity: .7; }
+@media (hover: hover) {
+  .l-btn:hover:not(:disabled, [aria-disabled="true"], :active), .l-oph:hover:not(:active), .l-opt:hover:not(:disabled, :active), a.l-mini:hover:not(:active) { transform: translateY(-2px); }
+  .l-tabbar .more:hover:not(:active), .l-back:hover:not(:active) { transform: scale(1.06); }
+  :is(a, button).l-row:hover > .icon:last-child { transform: translateX(3px); }
+}
+
+/* ---------- the current tab's highlight slides between items ---------- */
+@supports (anchor-name: --a) {
+  .l-tabbar .pill { position: relative; }
+  .l-tab { position: relative; z-index: 1; }
+  .l-tab[aria-current="page"] { anchor-name: --l-tab; background: none; }
+  .l-tabbar .pill::before {
+    content: ""; position: absolute; position-anchor: --l-tab; border-radius: 50%; background: var(--cal);
+    top: anchor(top); right: anchor(right); bottom: anchor(bottom); left: anchor(left);
+    transition: top var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)), right var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)), bottom var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)), left var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1));
+  }
+  .l-navi { position: relative; z-index: 1; }
+  .l-navi[aria-current="page"] { anchor-name: --l-navi; background: none; }
+  .l-side::before {
+    content: ""; position: absolute; position-anchor: --l-navi; border-radius: 999px; background: var(--cal);
+    top: anchor(top); right: anchor(right); bottom: anchor(bottom); left: anchor(left);
+    transition: top var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)), right var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)), bottom var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)), left var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1));
+  }
+}
+
+/* ---------- sheets, toast, success ---------- */
+/* Entry only: these unmount at once, so there is no exit to animate without holding them in the tree. */
+.l-more, .l-signing { animation: l-sheet-up var(--t3, .5s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+.l-toast { animation: l-toast-in var(--t2, .32s) var(--ease-spring, cubic-bezier(.2, .9, .3, 1.3)); }
+.l-success-mark { position: relative; animation: l-pop var(--t3, .5s) var(--ease-spring, cubic-bezier(.2, .9, .3, 1.3)); }
+.l-success-mark::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--porton); opacity: 0; animation: l-ring .8s .3s ease-out; }
+.l-success h2, .l-success p, .l-success .l-mono, .l-success .l-btns { animation: l-rise-s var(--t2, .32s) var(--ease-out, cubic-bezier(.23, 1, .32, 1)) backwards; }
+.l-success h2 { animation-delay: .15s; } .l-success p { animation-delay: .22s; } .l-success .l-mono { animation-delay: .28s; } .l-success .l-btns { animation-delay: .34s; }

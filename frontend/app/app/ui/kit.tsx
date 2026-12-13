@@ -3,10 +3,43 @@
 // Second set of Lintel primitives (prototype's secondary screens): presentational only. Classes are `l-*` in app/globals.css.
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { t } from "../../../lib/i18n";
 import { Icon } from "../icons";
+
+/**
+ * `value`, eased toward over `ms`: from zero on mount, from where it was on a change. An unchanged value never replays
+ * (the market refresh), and under reduced motion or on the server it is the value at once.
+ */
+export function useCountUp(value: number, ms = 600): number {
+  const [shown, setShown] = useState(value);
+  const at = useRef(0);
+  useLayoutEffect(() => {
+    if (!Number.isFinite(value) || at.current === value || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { at.current = value; setShown(value); return; }
+    const from = at.current, t0 = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / ms);
+      at.current = p === 1 ? value : from + (value - from) * (1 - (1 - p) ** 3);
+      setShown(at.current);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    tick(t0);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return shown;
+}
+
+/** A formatted amount ("1,250.50", "$ 3.2K") whose number counts up with `useCountUp`, keeping its decimals and whatever surrounds it. */
+export function CountUp({ text }: { text: string }) {
+  const m = /^(\D*?)(-?\d[\d,]*(?:\.(\d+))?)(.*)$/.exec(text);
+  const target = m ? Number(m[2].replace(/,/g, "")) : NaN;
+  const n = useCountUp(target);
+  if (!m || n === target) return <>{text}</>;
+  const d = m[3]?.length ?? 0;
+  return <>{m[1]}{n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}{m[4]}</>;
+}
 
 /** Small white card: a round icon (or any node, e.g. an AssetChip) over a label and a bold value. A link with `href`. Pair two inside `<div className="l-two">`. */
 export function Mini({ icon, label, value, href }: { icon: ReactNode | string; label: ReactNode; value: ReactNode; href?: string }) {
@@ -34,7 +67,9 @@ export function Progress({ value, label }: { value: number; label: string }) {
  * All ratios are 0–1 (loan / collateral value). `next` draws the ratio after the action in a lighter tone (before → after).
  * `children` sits centered under the arc (the big percentage).
  */
-export function Gauge({ ratio, warnAt, sellAt, next, children }: { ratio: number; warnAt: number; sellAt: number; next?: number; children?: ReactNode }) {
+export function Gauge({ ratio: to, warnAt, sellAt, next: toNext, children }: { ratio: number; warnAt: number; sellAt: number; next?: number; children?: ReactNode }) {
+  // The arc sweeps to the ratio and the knob rides it; the label reads the real values.
+  const ratio = useCountUp(to), after = useCountUp(toNext ?? to), next = toNext === undefined ? undefined : after;
   const R = 92, cx = 110, cy = 104;
   const clamp = (p: number) => Math.min(Math.max(p, 0), 1);
   const pt = (p: number) => { const a = Math.PI * (1 - clamp(p)); return [cx + R * Math.cos(a), cy - R * Math.sin(a)] as const; };
@@ -43,7 +78,7 @@ export function Gauge({ ratio, warnAt, sellAt, next, children }: { ratio: number
   const pct = (p: number) => `${Math.round(p * 100)} %`;
   return (
     <div className="l-gauge">
-      <svg viewBox="0 0 220 120" role="img" aria-label={t(next !== undefined ? "Loan at {ratio} of the collateral, {next} after; watch at {warn}, sell at {sell}" : "Loan at {ratio} of the collateral; watch at {warn}, sell at {sell}", { ratio: pct(ratio), next: pct(next ?? 0), warn: pct(warnAt), sell: pct(sellAt) })}>
+      <svg viewBox="0 0 220 120" role="img" aria-label={t(next !== undefined ? "Loan at {ratio} of the collateral, {next} after; watch at {warn}, sell at {sell}" : "Loan at {ratio} of the collateral; watch at {warn}, sell at {sell}", { ratio: pct(to), next: pct(toNext ?? 0), warn: pct(warnAt), sell: pct(sellAt) })}>
         {arc(0, warnAt, "z1")}{arc(warnAt, sellAt, "z2")}{arc(sellAt, 1, "z3")}{arc(warnAt + .015, sellAt - .015, "t2")}{arc(sellAt + .015, 1, "t3")}
         {ratio > 0 && arc(0, ratio, "zr")}
         {next !== undefined && next > ratio && arc(ratio, next, "zn")}
@@ -133,5 +168,5 @@ export function HealthBar({ ok, warn, bad, mini }: { ok: number; warn: number; b
     </div>
   );
   if (mini) return bar;
-  return <>{bar}<div className="l-ley"><div><b>{ok}</b><i style={{ background: "var(--pos)" }} />{t("healthy")}</div><div><b>{warn}</b><i style={{ background: "var(--alerta)" }} />{t("on warning")}</div><div><b>{bad}</b><i style={{ background: "var(--peligro)" }} />{t("to liquidate")}</div></div></>;
+  return <>{bar}<div className="l-ley"><div><b><CountUp text={String(ok)} /></b><i style={{ background: "var(--pos)" }} />{t("healthy")}</div><div><b><CountUp text={String(warn)} /></b><i style={{ background: "var(--alerta)" }} />{t("on warning")}</div><div><b><CountUp text={String(bad)} /></b><i style={{ background: "var(--peligro)" }} />{t("to liquidate")}</div></div></>;
 }

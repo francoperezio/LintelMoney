@@ -7,17 +7,18 @@ import { useId, type ReactNode } from "react";
 
 import { t } from "../../../lib/i18n";
 import { Icon } from "../icons";
+import { CountUp } from "./kit";
 
 export * from "./kit";
 export { Actions, SigningSheet, Success, Toast, ToastProvider, TxLink, txUrl, addressUrl, useToast, type Action } from "./feedback";
 
 type Tone = "ok" | "warn" | "bad" | "muted";
 
-/** Screen header: eyebrow over title with an optional avatar; with `back` it becomes the sub-screen header with a round back button. */
+/** Screen header: eyebrow over title with an optional avatar; with `back` it becomes the sub-screen header with a round back button (the `back` view transition). */
 export function Top({ eyebrow, title, avatar, back, right }: { eyebrow?: ReactNode; title: ReactNode; avatar?: ReactNode; back?: string; right?: ReactNode }) {
   return (
     <header className={`l-top${back ? " sub" : ""}`}>
-      {back && <Link className="l-back" href={back} aria-label={t("Back")}><Icon name="back" /></Link>}
+      {back && <Link className="l-back" href={back} transitionTypes={["back"]} aria-label={t("Back")}><Icon name="back" /></Link>}
       <div>
         {eyebrow && <p className="l-label">{eyebrow}</p>}
         <h1 className="l-h1">{title}</h1>
@@ -39,7 +40,7 @@ export function Hero({ label, children, actions }: { label?: ReactNode; children
           {actions.map((a) => {
             const body = <><span className="c"><Icon name={a.icon} size={22} /></span>{a.label}</>;
             const cls = `l-tile${a.primary ? " primary" : ""}`;
-            return a.href ? <Link key={a.label} className={cls} href={a.href}>{body}</Link> : <button key={a.label} type="button" className={cls} onClick={a.onClick}>{body}</button>;
+            return a.href ? <Link key={a.label} className={cls} href={a.href} transitionTypes={["forward"]}>{body}</Link> : <button key={a.label} type="button" className={cls} onClick={a.onClick}>{body}</button>;
           })}
         </div>
       )}
@@ -70,7 +71,7 @@ export function Row({ chip, name, sub, value, positive, chevron, href, onClick }
     {value !== undefined && <span className={`l-row-v${positive ? " pos" : ""}`}>{value}</span>}
     {chevron && <Icon name="chevron" />}
   </>;
-  if (href) return <Link className="l-row" href={href}>{body}</Link>;
+  if (href) return <Link className="l-row" href={href} transitionTypes={["forward"]}>{body}</Link>;
   if (onClick) return <button type="button" className="l-row" onClick={onClick}>{body}</button>;
   return <div className="l-row" style={{ cursor: "default" }}>{body}</div>;
 }
@@ -194,7 +195,7 @@ export function AssetChip({ ticker }: { ticker: string }) {
 export function Amount({ value, currency = "USDrf", size, after }: { value: ReactNode; currency?: string; size?: number; after?: boolean }) {
   // The decimals of a text value ("1,460.00") are drawn small and dimmed, as in the prototype.
   const m = typeof value === "string" ? /^(.*)(\.\d{1,2})$/.exec(value) : null;
-  return <span className="l-amount" style={size ? { fontSize: size, lineHeight: `${size + 6}px` } : undefined}>{!after && <small>{currency}</small>}{m ? <>{m[1]}<span className="dec">{m[2]}</span></> : value}{after && <small style={{ color: "var(--mut)", fontSize: 16, marginLeft: 6, letterSpacing: 0 }}>{currency}</small>}</span>;
+  return <span className="l-amount" style={size ? { fontSize: size, lineHeight: `${size + 6}px` } : undefined}>{!after && <small>{currency}</small>}{m ? <><CountUp text={m[1]!} /><span className="dec">{m[2]}</span></> : typeof value === "string" ? <CountUp text={value} /> : value}{after && <small style={{ color: "var(--mut)", fontSize: 16, marginLeft: 6, letterSpacing: 0 }}>{currency}</small>}</span>;
 }
 
 /** Small grey pill (`tone` warn or bad tints it). */
