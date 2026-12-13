@@ -219,6 +219,16 @@ Every formula of `synthetic-markets` stands. New:
 | `max_debt` (off-chain) | `floor(collateral_qty * price * max_ltv_bps / (oracle_scale * BPS))` |
 | The plan | see *The plan* above |
 
+### Risk per market
+
+Decided 2026-12-13, set by `market-add` (`RISK` in `off-chain/src/cli.ts`) at the redeploy. The fee is 10% everywhere. The preprod markets tXAU/tXAG/tUSTB still run the old settings until then.
+
+| Market | Rate a year | `max_ltv_bps` | Threshold | Discount | Why |
+|---|---|---|---|---|---|
+| lXAU | 6% | 7000 | 8000 | 500 | Moves least, most liquid |
+| lXAG | 9% | 5500 | 6500 | 800 | Moves about twice as much as gold, thin market |
+| lBRKB | 7% | 6000 | 7000 | 700 | Medium volatility, priced only in New York regular hours (09:30 to 16:00) |
+
 ### Demo values
 
 lXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_bps` 7000, threshold 8000, discount 500). To be checked in `math.ak` and `quote.test.ts`.

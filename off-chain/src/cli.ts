@@ -41,9 +41,18 @@ const cardArg = (me: string) => (a: string) => {
 /** Coin selection that leaves these seeds alone. */
 const besides = (...rs: Ref[]) => (u: Ref) => !rs.some((r) => u.txHash === r.txHash && u.outputIndex === r.outputIndex);
 
-/** The demo values of the spec. The feed is the market's mock. */
+/** Risk per asset, decided 2026-12-13: the riskier the asset, the higher the rate and the lower the LTV.
+ *  lXAG moves about twice as much as gold and trades thin; lBRKB prices only in New York regular hours. */
+const RISK: Record<string, Pick<MarketSettings, "rateBpsYear" | "maxLtvBps" | "liquidationThresholdBps" | "liquidationDiscountBps">> = {
+  lXAU: { rateBpsYear: 600n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n },
+  lXAG: { rateBpsYear: 900n, maxLtvBps: 5500n, liquidationThresholdBps: 6500n, liquidationDiscountBps: 800n },
+  lBRKB: { rateBpsYear: 700n, maxLtvBps: 6000n, liquidationThresholdBps: 7000n, liquidationDiscountBps: 700n },
+};
+
+/** The demo values of the spec, with the asset's risk when it has one. The feed is the market's mock. */
+const DEFAULT_RISK = { rateBpsYear: 800n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n };
 const DEMO_SETTINGS = (s: Stocky): MarketSettings => ({
-  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
+  feeBps: 1000n, ...(RISK[s.w.dep.collateral.ticker ?? s.w.dep.collateral.name] ?? DEFAULT_RISK),
   oraclePolicy: s.w.oracle!.policy, oracleName: s.w.oracle!.unit.slice(56), oracleScale: SCALE, oracleMaxAgeMs: 3_600_000n,
 });
 const SCALE = 1_000_000n;
