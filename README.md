@@ -31,7 +31,7 @@ Every formula is integer arithmetic, the same in `math.ak` (on-chain) and `quote
 | What | Formula |
 |---|---|
 | Interest | the pool's `index` grows by `ceil(index * rate * dt / (BPS * year))`; a line owes `debt = ceil(debt_norm * index / RAY)` |
-| A payment of `a` | `debt_norm += ceil(a * RAY / index)`, then `spent + a <= allowance` and `debt <= credit_limit` |
+| A payment of `a` | `debt_norm += ceil(a * RAY / index)`, then `debt <= credit_limit` |
 | Can spend | `debt * BPS * scale <= qty * price * max_ltv` |
 | Liquidatable | `debt * BPS * scale > qty * price * threshold` |
 | Liquidation sale | `floor(qty * price * (BPS - discount) / (scale * BPS))`: the pool gets `min(sale, debt)`, the owner the rest |
