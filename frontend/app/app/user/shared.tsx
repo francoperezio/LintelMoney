@@ -3,13 +3,13 @@
 // What the User screens share: the gate, the wallet's lines and assets, borrowing caps, the suggested plan per line,
 // the allowance editor and the success flow. Every figure comes from the snapshot; protocol math comes from quote.ts.
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 
 import { formatShort, formatUnits, parseUnits, short } from "../../../lib/assets";
 import { addMonths, schedule } from "../../../lib/installments";
 import { scoped, type Credential, type Line, type LineCard, type MarketColumn, type MarketSnapshot, type Token } from "../../../lib/market";
 import { maxDebt, valueOf } from "../../../lib/quote";
-import { MAX_CARDS } from "../../../lib/actions";
+import { MAX_CARDS } from "../../../lib/send";
 import { useWallet } from "../../../lib/wallet";
 import { DoneContext, Sign, useApp } from "../shell";
 import { Empty, Notice, Row, Success, useToast, type Action } from "../ui";
@@ -29,6 +29,16 @@ export const date = (d: Date | number) => new Date(d).toLocaleDateString("en", {
 export function Gate({ children }: { children: (s: MarketSnapshot) => ReactNode }) {
   const { market, connected, networkId } = useApp();
   const wallet = useWallet();
+  // A Flow's success lives here, above the panels: the reload after a transaction can unmount the panel that signed it.
+  const [done, setDone] = useState<Done | null>(null);
+  if (done) return <Success title={done.title} subtitle={done.subtitle} hash={done.hash} actions={[{ label: "View receipt", href: RECEIPT(done.hash) }, ...done.next.map((a) => ({ ...a, alt: true }))]} />;
+  return <ShowDone.Provider value={setDone}><Gated market={market} connected={connected} networkId={networkId} wallet={wallet}>{children}</Gated></ShowDone.Provider>;
+}
+
+type Done = { title: string; subtitle?: ReactNode; next: Action[]; hash: string };
+const ShowDone = createContext<((d: Done) => void) | null>(null);
+
+function Gated({ market, connected, networkId, wallet, children }: Pick<ReturnType<typeof useApp>, "market" | "connected" | "networkId"> & { wallet: ReturnType<typeof useWallet>; children: (s: MarketSnapshot) => ReactNode }) {
   if (market.status === "error") return <Notice tone="bad" title="The chain did not answer">{market.reason}</Notice>;
   if (market.status === "none") return <Empty title="No market deployed">This network has no Lintel market yet.</Empty>;
   const s = market.snapshot;
@@ -90,11 +100,13 @@ export function usePlan(o: Owned | undefined) {
 }
 
 /** Signs inside, then the success screen with "View receipt" and the next steps. */
+/** Signed actions inside show the success screen, with the title and figures as they were when the transaction landed. */
 export function Flow({ title, subtitle, next = [], children }: { title: string; subtitle?: ReactNode; next?: Action[]; children: ReactNode }) {
+  const show = useContext(ShowDone);
   const [hash, setHash] = useState<string | null>(null);
   const toast = useToast();
   if (hash) return <Success title={title} subtitle={subtitle} hash={hash} actions={[{ label: "View receipt", href: RECEIPT(hash) }, ...next.map((a) => ({ ...a, alt: true }))]} />;
-  return <DoneContext.Provider value={(label, h) => { setHash(h); toast(`${label}: on-chain`); }}>{children}</DoneContext.Provider>;
+  return <DoneContext.Provider value={(label, h) => { if (show) show({ title, subtitle, next, hash: h }); else setHash(h); toast(`${label}: on-chain`); }}>{children}</DoneContext.Provider>;
 }
 
 // Allowances: one per person, a monthly limit, paid from the line.

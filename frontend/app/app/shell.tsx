@@ -100,16 +100,17 @@ export const SIGN_STEP = "Sign in Lace…";
 
 /** Three dots that hop in turn while something is on its way. */
 export function Dots() {
-  return <span className="l-dots dots" aria-hidden="true"><i /><i /><i /></span>;
+  return <span className="l-dots" aria-hidden="true"><i /><i /><i /></span>;
 }
 
-/** Polls until the chain shows the transaction's outputs, up to five minutes. */
+/** Polls until the chain shows the transaction's outputs; throws after five minutes so a dropped transaction never reads as done. */
 export async function waitFor(hash: string) {
   const s = await stockyFor(null);
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 5000));
     if ((await s.provider.fetchUTxOs(hash).catch(() => [])).length) return;
   }
+  throw new Error(`Not on-chain after five minutes: look up ${hash.slice(0, 10)}… in the explorer before trying again`);
 }
 
 function Frame({ children }: { children: ReactNode }) {

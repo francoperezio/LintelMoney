@@ -1,9 +1,11 @@
 // Send money: where the dollars can come from, in the order the screen lists them.
 // Pure: reads the snapshot, computes nothing the library or quote.ts does not.
-import { MAX_CARDS as MAX } from "./actions";
 import { formatUnits } from "./assets";
 import { lineAvailable, scoped, type Line, type LineCard, type MarketColumn, type MarketSnapshot } from "./market";
 import { planOptions } from "./quote";
+
+/** Allowances per line: mirrors MAX_CARDS in off-chain/src/lending.ts (kept here so the page bundle skips the library). */
+export const MAX_CARDS = 8;
 
 /** `market` is the column's `ix` (what Sign takes). A disabled source carries the reason. */
 export type Source =
@@ -36,8 +38,8 @@ export function sendSources(s: MarketSnapshot, amount: bigint, limit = amount): 
   const lines: Source[] = markets.flatMap((m) => m.lines.filter((l) => l.ownerKey === me.keyHash).map((line) => {
     const available = lineAvailable(scoped(s, m), line);
     const self = line.cards.findIndex((c) => c.holder.hash === me.keyHash && !c.frozen && c.available >= amount);
-    const full = self < 0 && !line.cards.some((c) => c.holder.hash === me.keyHash) && line.cards.length >= MAX;
-    const disabled = paused(s, m, amount) ?? (amount > available ? `${usd(s, available)} can be drawn now` : full ? `${MAX} allowances in use: remove one in Manage my line` : undefined);
+    const full = self < 0 && !line.cards.some((c) => c.holder.hash === me.keyHash) && line.cards.length >= MAX_CARDS;
+    const disabled = paused(s, m, amount) ?? (amount > available ? `${usd(s, available)} can be drawn now` : full ? `${MAX_CARDS} allowances in use: remove one in Manage my line` : undefined);
     return { kind: "line" as const, key: `line:${line.id}`, market: m.ix, ticker: m.ticker, line, rateBps: m.pool!.rateBpsYear, available, self: self < 0 ? null : self, disabled };
   }));
   const held = (m: MarketColumn) => s.assets.find((a) => a.asset.unit === m.collateral.unit)?.held ?? 0n;
@@ -62,7 +64,7 @@ export function lineFor(amount: bigint, limit: bigint, decimals: number): bigint
 
 /**
  * The line's allowances after making room for the owner to send `amount`: their own,
- * unfrozen and raised to fit, or a new one for the line's whole limit (so the next send is one step). Null when all `MAX` are someone else's.
+ * unfrozen and raised to fit, or a new one for the line's whole limit (so the next send is one step). Null when all `MAX_CARDS` are someone else's.
  */
 export function selfCards(line: Line, key: string, amount: bigint): { cards: LineCard[]; ix: number } | null {
   const ix = line.cards.findIndex((c) => c.holder.hash === key);
@@ -70,6 +72,6 @@ export function selfCards(line: Line, key: string, amount: bigint): { cards: Lin
     const c = line.cards[ix]!, need = c.spentNow + amount;
     return { ix, cards: line.datum.cards.map((d, i) => (i === ix ? { ...d, frozen: false, limit: d.limit > need ? d.limit : need } : d)) };
   }
-  if (line.datum.cards.length >= MAX) return null;
+  if (line.datum.cards.length >= MAX_CARDS) return null;
   return { ix: line.datum.cards.length, cards: [...line.datum.cards, { holder: { kind: "key", hash: key }, limit: amount > line.creditLimit ? amount : line.creditLimit, spent: 0n, periodStart: 0n, frozen: false }] };
 }

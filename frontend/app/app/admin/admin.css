@@ -24,5 +24,6 @@
   .a-fields { grid-template-columns: 1fr 1fr; }
 }
 .a-chip { display: block; margin: 4px 0; }
+.a-chip .l-status { white-space: normal; }
 .a-phone .a-kpi, .a-kpis .a-kpi { font-size: 20px; }
 @media (min-width: 900px) { .a-kpis .a-kpi { font-size: 24px; } }

@@ -32,7 +32,7 @@ stocky/
 ├── on-chain/                   # Aiken — validators / smart-contract logic (produces the blueprint)
 ├── off-chain/                  # MeshJS — transaction building & submission
 ├── devnet/                     # Yaci DevKit — local throwaway chain
-├── frontend/                   # Next.js — landing ("/") and the agent screen ("/app")
+├── frontend/                   # Next.js — Lintel: the landing ("/") and one set of screens per role ("/app/<role>")
 ├── pitch/                      # Product brief and pitch
 ├── blueprint/                  # CIP-57 Plutus blueprint (plutus.json lands here after on-chain build)
 ├── deployments/                # One JSON per network: what is deployed where
@@ -76,7 +76,21 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 ### Frontend — Next.js (`frontend/`, TypeScript)
 
-The landing at `/` and one screen per actor at `/app/<view>`: `user` (tab "My line": your line if you own one, and the allowances someone gave you), `provider` (Liquidity), `issuer` (Assets) and `admin` (Manage market), plus `/app/judges` (For judges). Each screen shows the connected Lace wallet's assets at a glance and a button for every task of that actor; each button opens its own panel. The buttons are a pure function of the screen and the wallet state (`lib/actions.ts`, tested in `lib/actions.test.ts`); a task the wallet cannot do yet stays visible, disabled, with the reason. Chain reads live in `lib/market.ts`. Keys are read from the root `.env.local` (see `.env.example`). Official docs: https://nextjs.org/docs
+The app is branded **Lintel**. The landing is `/`; every other screen sits in one frame (`app/app/shell.tsx`: sidebar from 900px, bottom tabs below, role pills on top) and its routes are declared per role in `app/app/nav.ts`:
+
+- **User** (`/app/user`): Home, `borrow` (lock an asset, open a line, first payment), `loan` (health, add collateral, close), `send`, `pay`, `receive` (QR from `lib/qr.ts`), `assets`, `activity`, `receipt/<hash>`.
+- **Lender** (`/app/provider`): Deposits, `deposit`, `withdraw`.
+- **Lintel**, the operator (`/app/admin`): Markets, `borrowers`, `<ticker>` (publish the price, liquidate, reserve, settings).
+- **Issuer** (`/app/issuer`): Panel, `ask` (Ask your data), `tools` (mint, transfer, propose a KYC holder).
+- `/app/judges`: For judges.
+
+Shared presentational primitives (`Top`, `Hero`, `Sheet`, `Row`, `OptionCard`, `AssetPicker`, `Receipt`, `Success`, `SigningSheet`, the SVG drawings…) live in `app/app/ui/`, listed in its `README.md`; their classes are `l-*` in `app/globals.css`, and each view's own CSS uses its prefix (`u-`, `p-`, `a-`, `i-`, `lj-` for judges, `lp-` for the landing). `useApp()` and `Sign` in the shell give every screen the market snapshot and the one signing path through Lace. Chain reads live in `lib/market.ts`, through the keyed proxy `app/api/chain/[...path]`; transactions come from the off-chain library, and the frontend holds no protocol math (`lib/quote.ts` mirrors `math.ak`).
+
+The monthly installment plan (`lib/installments.ts`) is a UI-only suggestion: on-chain the line is open-ended, repays any time and has no due date; the chosen term is kept in the browser's localStorage.
+
+Ask your data (`app/api/ask/route.ts`) sends one question plus a sanitized snapshot (`sanitizeAsk` in `lib/issuer.ts`) to `anthropic/claude-sonnet-5.5` through Vercel AI Gateway. It needs `AI_GATEWAY_API_KEY` in the root `.env.local` locally; on Vercel the project's OIDC token is used instead.
+
+Keys are read from the root `.env.local` (see `.env.example`). In user-facing copy the per-person monthly limit is an "allowance": never "card" or "family". Official docs: https://nextjs.org/docs
 
 ## Specification (`spec/`)
 

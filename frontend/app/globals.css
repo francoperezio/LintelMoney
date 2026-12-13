@@ -1,4 +1,4 @@
-/* Lintel design system. Every class is prefixed `l-` so it never meets legacy.css. Tokens follow pitch/prototype.md §10. */
+/* Lintel design system. Every class is prefixed `l-`; each view's CSS uses its own prefix. Tokens follow pitch/prototype.md §10. */
 :root {
   --porton: #1D4535; --porton-osc: #14322A; --bronce: #B88A4A; --cal: #EEF0EC; --hierro: #15191A; --mut: #57605C;
   --tinte: #DCE6DF; --linea: #DDE2DD; --alerta: #8F4508; --alerta-f: #F8E7D6; --peligro: #8A2A1E; --peligro-f: #F4DCD7;
@@ -7,6 +7,11 @@
   --r1: 12px; --r2: 16px; --r3: 24px;
   --font: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, h4, p, dl, dt, dd, ul, ol, figure { margin: 0; }
+table { border-collapse: collapse; }
+button, input, select, textarea { font: inherit; color: inherit; }
 body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(--hierro); }
 :focus-visible { outline: 2px solid var(--bronce); outline-offset: 2px; }
 .l-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -34,7 +39,7 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-jlink:hover, .l-jlink[aria-current="page"] { color: var(--porton); background: var(--tinte); }
 .l-wbtn { border: 1px solid var(--linea); background: #fff; color: var(--hierro); }
 .l-wbtn:disabled { color: var(--mut); cursor: default; }
-.l-jnote { margin: 0; padding: var(--sp2) var(--sp3); border-radius: var(--r1); background: var(--peligro-f); color: var(--peligro); font-size: 14px; }
+.l-jnote { padding: var(--sp2) var(--sp3); border-radius: var(--r1); background: var(--peligro-f); color: var(--peligro); font-size: 14px; }
 @media (max-width: 899px) {
   .l-roles { order: 3; flex-basis: 100%; }
   .l-role { flex: 1 0 auto; justify-content: center; }
@@ -76,10 +81,10 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-ident b { display: block; font-size: 14px; } .l-ident small { display: block; font-size: 12px; color: var(--mut); }
 
 /* Type */
-.l-label { font-size: 14px; line-height: 20px; color: var(--mut); font-weight: 500; margin: 0; }
-.l-h1 { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -.03em; margin: 0; }
-.l-h2 { font-size: 18px; line-height: 24px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
-.l-p { font-size: 15px; line-height: 22px; color: var(--mut); margin: 0; }
+.l-label { font-size: 14px; line-height: 20px; color: var(--mut); font-weight: 500; }
+.l-h1 { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -.03em; }
+.l-h2 { font-size: 18px; line-height: 24px; font-weight: 700; letter-spacing: -.01em; }
+.l-p { font-size: 15px; line-height: 22px; color: var(--mut); }
 .l-amount { display: inline-flex; align-items: baseline; gap: 6px; font-size: 40px; line-height: 44px; font-weight: 800; letter-spacing: -.035em; }
 .l-amount small { font-size: 20px; font-weight: 700; letter-spacing: 0; }
 
@@ -107,10 +112,10 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-btns { display: flex; gap: var(--sp2); flex-wrap: wrap; } .l-btns > .l-btn { flex: 1 1 160px; }
 
 /* Rows */
-.l-rows { margin: 0; display: flex; flex-direction: column; }
+.l-rows { display: flex; flex-direction: column; }
 .l-rows > div { display: flex; justify-content: space-between; gap: var(--sp4); padding: var(--sp3) 0; border-bottom: 1px solid var(--linea); font-size: 15px; }
 .l-rows > div:last-child { border-bottom: 0; }
-.l-rows dt { color: var(--mut); } .l-rows dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.l-rows dt { color: var(--mut); } .l-rows dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .l-row { display: flex; align-items: center; gap: var(--sp3); min-height: 64px; padding: var(--sp2) 0; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--linea); font: inherit; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .l-row:last-child { border-bottom: 0; }
 .l-row > span:nth-child(2) { flex: 1; min-width: 0; }
@@ -178,8 +183,8 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 .l-success p { font-size: 16px; color: var(--mut); margin: 0; }
 .l-success .l-btns { width: 100%; flex-direction: column; margin-top: var(--sp4); }
 .l-signrow { display: flex; flex-direction: column; gap: var(--sp2); }
-.l-err { color: var(--peligro); font-size: 14px; margin: 0; }
-.l-hint { color: var(--mut); font-size: 14px; margin: 0; }
+.l-err { color: var(--peligro); font-size: 14px; }
+.l-hint { color: var(--mut); font-size: 14px; }
 .l-dots { display: inline-flex; gap: 3px; margin-left: 4px; vertical-align: middle; }
 .l-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: l-hop 1s ease-in-out infinite; }
 .l-dots i:nth-child(2) { animation-delay: .15s; } .l-dots i:nth-child(3) { animation-delay: .3s; }

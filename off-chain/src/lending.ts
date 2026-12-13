@@ -554,12 +554,12 @@ export class Stocky {
     }
     return [...found.values()];
   }
-  /** Total minted of `a`, or null when the provider cannot say. */
+  /** Total minted of `a` (0 when the provider lists none under its policy), or null when the provider cannot say. */
   async supplyOf(a: IssuedAsset): Promise<bigint | null> {
     try {
       const { assets } = await this.provider.fetchCollectionAssets(a.policy);
       const row = assets.find((x) => x.unit === a.unit);
-      return row ? BigInt(row.quantity) : assets.length ? 0n : null;
+      return row ? BigInt(row.quantity) : 0n;
     } catch { return null; }
   }
   /** Registry nodes, for proofs: the node of a policy, or the node whose range covers it. */

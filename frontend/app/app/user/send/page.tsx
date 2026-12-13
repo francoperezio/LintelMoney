@@ -29,15 +29,16 @@ function Body({ s }: { s: MarketSnapshot }) {
   const [to, setTo] = useState<"me" | "other">("other");
   const [addr, setAddr] = useState("");
   const [key, setKey] = useState<string | null>(null);
-  const [first, setFirst] = useState<{ hash: string; ix: number; market: number } | null>(null);
-  const amt = units(text, t), dest = to === "me" ? me.address : addr.trim();
+  // Once step 1 is on-chain the amount is frozen and the source no longer matters: the reload shrinks what the sources show.
+  const [first, setFirst] = useState<{ hash: string; ix: number; market: number; amt: bigint } | null>(null);
+  const amt = first?.amt ?? units(text, t), dest = to === "me" ? me.address : addr.trim();
   const limit = lineFor(amt, amt, t.decimals);
   const sources = sendSources(s, amt, limit);
   const src: Source | undefined = sources.find((x) => x.key === key);
   const self = src?.kind === "line" && src.self === null ? selfCards(src.line, me.keyHash, amt) : null;
   const two = first !== null || src?.kind === "lock" || self !== null;
   const label = amt <= 0n ? "Choose an amount" : to === "other" && !isAddress(addr) ? "Paste the address"
-    : !src ? "Choose where it comes from" : src.disabled ? "More than you can use" : `Send ${t.ticker} ${money(amt, t)}`;
+    : first ? `Send ${t.ticker} ${money(amt, t)}` : !src ? "Choose where it comes from" : src.disabled ? "More than you can use" : `Send ${t.ticker} ${money(amt, t)}`;
   const problem = label.startsWith("Send") ? null : label;
   const delta = src?.kind === "line" && src.line.debt > 0n ? (() => {
     const m = s.markets.find((x) => x.ix === src.market)!, term = termOf(src.line.id), rate = Number(m.pool?.rateBpsYear ?? 0n);
@@ -82,7 +83,7 @@ function Body({ s }: { s: MarketSnapshot }) {
       </Sheet>
       {two ? <>
         <p className="l-label">Step 1 of 2</p>
-        {step1 && <DoneContext.Provider value={(_, hash) => setFirst({ hash, ix: step1.ix, market: src!.market })}>
+        {step1 && <DoneContext.Provider value={(_, hash) => setFirst({ hash, ix: step1.ix, market: src!.market, amt })}>
           <Sign need={step1.need} market={src!.market} label={step1.label} problem={problem ?? src!.disabled} summary={step1.summary} build={step1.build} />
         </DoneContext.Provider>}
         {first && <p className="l-hint">Step 1 is on-chain.</p>}

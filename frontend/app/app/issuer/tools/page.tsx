@@ -85,7 +85,7 @@ function Holder({ s }: { s: MarketSnapshot }) {
       <Field label="Key hash to enable" value={text} set={setText} />
       <Sign need="issuer" label="Enable the holder" problem={!KEY.test(hash) ? "A key hash is 56 hex characters" : s.holders.current.includes(hash) ? "Already enabled" : null}
         summary={KEY.test(hash) && <>Proposes adding key <span className="l-mono">{short(hash, 8, 4)}</span> to the holders. Apply it after the delay.</>}
-        build={async (st, setup) => { const i = await st.readIssuer(); const b = i.next ?? i.current; return st.build("issuer-allow", await setup.proposeKycParts(st, { holders: [...b.holders, { kind: "key", hash }] })); }} />
+        build={async (st, setup) => { const i = await st.readIssuer(); const b = i.next ?? i.current; if (b.holders.some((h) => h.hash === hash)) throw new Error("That key is already enabled or pending"); return st.build("issuer-allow", await setup.proposeKycParts(st, { holders: [...b.holders, { kind: "key", hash }] })); }} />
       {pending && (
         <>
           <p className="l-hint">Pending: {pending.holders.length} holders, can be applied from {time(pending.applyAfter)}.</p>

@@ -12,7 +12,7 @@ const EXPLORER = "https://preprod.cardanoscan.io/";
 export const txUrl = (hash: string) => `${EXPLORER}transaction/${hash}`;
 /** A short tx hash linking to the explorer; `children` replaces the hash text. */
 export const TxLink = ({ hash, children }: { hash: string; children?: ReactNode }) => (
-  <a className="mono l-mono" href={txUrl(hash)} target="_blank" rel="noreferrer">{children ?? short(hash, 8, 6)}</a>
+  <a className="l-mono" href={txUrl(hash)} target="_blank" rel="noreferrer">{children ?? short(hash, 8, 6)}</a>
 );
 
 /** Bottom sheet shown while Lace asks for approval. */

@@ -27,15 +27,26 @@ With the demo values: Rosa locks 1 lXAU (2,000 USDrf) for a 1,000 USDrf line and
 
 A user is a wallet: signing in is connecting Lace on preprod; there are no accounts. Roles (operator, issuer, approved holder, line owner, allowance holder) are read from the chain.
 
-| Screen | Tab | For |
+Every screen sits in one frame (`app/app/shell.tsx`): a sidebar from 900px wide, bottom tabs below it, and role pills on top to switch actor. The nav of each role lives in `app/app/nav.ts`.
+
+| Route | Role · tab | For |
 |---|---|---|
 | `/` | | The landing |
-| `/app/user` | My line | Send money to any address, paid from an allowance someone gave you, a line you own, or a line opened for it by locking an asset; Repay while your lines owe; Manage my line (allowances, limit, collateral, close) when you own one |
-| `/app/provider` | Liquidity | Your USDrf balance with a "+" for test USDrf, Deposit and Withdraw, then every market side by side: deposit APY, borrow rate, how much is lent and available, your position. With no wallet, the markets read-only and Connect Lace |
-| `/app/issuer` | Assets | Every asset of the issuer (policy, decimals, supply, what you hold) and its one holder list; create an asset, enable a holder (KYC), mint or transfer each asset. Tasks run only for the issuer's key; anyone else reads |
-| `/app/admin` | Manage market | Every market in one row (price and its age, lent of the pool, lines, rate, LTV limits, what needs attention); open a market's pool |
-| `/app/admin/<ticker>` | Manage market | One market: price, pool, its lines closest to the threshold first; update the price, liquidate, collect the fee, change the settings |
-| `/app/admin/borrowers` | Manage market | Every line owner across markets, riskiest first, with what each owes |
+| `/app/user` | User · Home | Your dollars, what you owe and your allowances; Send, Receive, Pay |
+| `/app/user/borrow` | User · Borrow | Lock an asset, pick how much to borrow and who gets an allowance; opens a line and draws the first payment |
+| `/app/user/loan` | User · Loan | Your line: health against the price, a suggested monthly plan, add collateral, close at zero debt |
+| `/app/user/send` | User | Send dollars to any address, from an allowance you were given, a line you own, or a new line |
+| `/app/user/pay` | User | Repay all or part of a line, or the next payment of the suggested plan |
+| `/app/user/receive` | User | Your address as a QR code |
+| `/app/user/assets` · `/activity` · `/receipt/<hash>` | User | What you hold, what you did, one receipt |
+| `/app/provider` | Lender · Deposits | Your position and every pool side by side: deposit APY, borrow rate, how much is lent |
+| `/app/provider/deposit` · `/withdraw` | Lender | Put USDrf in a pool, take it out |
+| `/app/admin` | Lintel · Markets | Every market in one row: price and its age, pool use, lines, rate, what needs attention |
+| `/app/admin/<ticker>` | Lintel | One market: publish the price, liquidate, collect the reserve, change the settings |
+| `/app/admin/borrowers` | Lintel · Borrowers | Every line owner across markets, riskiest first |
+| `/app/issuer` | Issuer · Panel | How much of each token backs a loan, lines by state, holders with a loan |
+| `/app/issuer/ask` | Issuer · Ask your data | Questions about the current figures, answered by Claude through AI Gateway, with a chart when it helps |
+| `/app/issuer/tools` | Issuer · Tools | Mint, transfer, propose a KYC holder; runs only for the issuer's key |
 | `/app/judges` | For judges | The story, the on-chain checks and the measured costs |
 
 ### Audit trail
@@ -86,7 +97,7 @@ Every action of the protocol is a transaction, and the protocol needs nothing st
 | Validators and tests (`on-chain/`) | done: `market` (pool, lines, vaults), `mock_oracle`, `rwa`, `test_token` |
 | Transaction library and CLI (`off-chain/`) | done |
 | End-to-end tests on the devnet | done: `off-chain/src/lending.integration.test.ts` |
-| Frontend with Lace (`frontend/`) | done: My line, Manage market, Liquidity, Assets, For judges |
+| Frontend with Lace (`frontend/`) | done: User, Lender, Lintel (operator), Issuer, For judges |
 | Preprod deployment | done: three markets (tXAU, tXAG, tUSTB), a demo deposit in each, and a demo line on tXAU that opened, spent and repaid |
 | Family members without a wallet, local payment partner, AUD on-ramp | open: see `[INPUT]` in [`spec/card.md`](spec/card.md) |
 

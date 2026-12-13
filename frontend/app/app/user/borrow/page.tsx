@@ -6,8 +6,7 @@ import { formatShort } from "../../../../lib/assets";
 import { schedule, TERMS } from "../../../../lib/installments";
 import type { LineCard, MarketSnapshot } from "../../../../lib/market";
 import { plan } from "../../../../lib/quote";
-import { lineFor } from "../../../../lib/send";
-import { MAX_CARDS } from "../../../../lib/actions";
+import { lineFor, MAX_CARDS } from "../../../../lib/send";
 import { DoneContext, percent, Sign } from "../../shell";
 import { Amount, AssetPicker, Empty, ListRows, Segmented, Sheet, Tech, Top, useToast } from "../../ui";
 import { CollateralBand } from "../../ui/drawings";
@@ -35,6 +34,9 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
   const max = sel ? Number(sel.cap / one) : 0;
   const [whole, setWhole] = useState<number | null>(null);
   const [months, setMonths] = useState<number>(12);
+  // What Continue agreed to, frozen: the reload after step 1 shrinks the free collateral and would change the amount and market.
+  const [frozen, setFrozen] = useState<{ mIx: number; amt: bigint; qty: bigint; months: number; sched: ReturnType<typeof schedule> } | null>(null);
+  if (confirm && frozen) return <Confirm s={s} {...frozen} />;
   if (!sel || max < 1) {
     return <Empty title="You cannot borrow today">{caps.map((c) => `${c.m.name}: ${c.reason ?? "too little free"}`).join(" · ")}. Get test assets from the issuer, or wait for a fresh price.</Empty>;
   }
@@ -66,7 +68,6 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
       ]} />
     </Sheet>
   );
-  if (confirm) return <Confirm s={s} mIx={m.ix} amt={amt} qty={lock.qty} months={months} sched={sched} />;
   return (
     <div className="l-wide u-split">
       <Sheet>
@@ -78,7 +79,7 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
           <span className="u-range"><span>1</span><span>{max}</span></span>
         </label>
         <Segmented label="Over how many months?" options={TERMS.map((n) => ({ value: n, label: `${n}` }))} value={months} onChange={setMonths} />
-        <button type="button" className="l-btn" onClick={() => setConfirm(true)}>Continue</button>
+        <button type="button" className="l-btn" onClick={() => { setFrozen({ mIx: m.ix, amt, qty: lock.qty, months, sched }); setConfirm(true); }}>Continue</button>
       </Sheet>
       {result}
     </div>

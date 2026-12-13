@@ -17,6 +17,8 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
     body: request.method === "POST" ? await request.arrayBuffer() : undefined,
     cache: "no-store",
   });
+  // Blockfrost answers 404 for a policy with nothing minted (a registered asset not issued yet): that is an empty list.
+  if (response.status === 404 && path[0] === "assets" && path[1] === "policy") return Response.json([]);
   return new Response(response.body, { status: response.status, headers: { "content-type": response.headers.get("content-type") ?? "application/json" } });
 }
 
