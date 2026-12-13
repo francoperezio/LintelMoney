@@ -35,7 +35,7 @@ function Body({ s }: { s: MarketSnapshot }) {
   const limit = lineFor(amt, amt, t.decimals);
   const sources = sendSources(s, amt, limit);
   const src: Source | undefined = sources.find((x) => x.key === key);
-  const self = src?.kind === "line" && src.self === null ? selfCards(src.line, me.keyHash, amt) : null;
+  const self = src?.kind === "line" && (src.self === null || src.raise) ? selfCards(src.line, me.keyHash, amt) : null;
   const two = first !== null || src?.kind === "lock" || self !== null;
   const label = amt <= 0n ? "Choose an amount" : to === "other" && !isAddress(addr) ? "Paste the address"
     : first ? `Send ${t.ticker} ${money(amt, t)}` : !src ? "Choose where it comes from" : src.disabled ? "More than you can use" : `Send ${t.ticker} ${money(amt, t)}`;
@@ -47,6 +47,9 @@ function Body({ s }: { s: MarketSnapshot }) {
   const step1 = !src || first ? null : src.kind === "lock"
     ? { label: "Open the line", ix: 0, need: "holder" as const, build: (st: Stocky) => st.openLine({ collateralQty: src.qty, creditLimit: limit, cards: [{ holder: { kind: "key", hash: me.keyHash }, limit }] }),
         summary: `Locks ${formatShort(src.qty, s.markets.find((m) => m.ix === src.market)!.collateral.decimals, 4)} ${src.ticker} and opens a line of ${t.ticker} ${money(limit, t)}.` }
+    : src.kind === "line" && self && src.raise ? { label: "Raise the line", ix: self.ix, need: "wallet" as const,
+        build: (st: Stocky) => st.manageLine(src.line.out, { cards: self.cards, creditLimit: src.raise! }),
+        summary: `Raises your line from ${t.ticker} ${money(src.line.creditLimit, t)} to ${t.ticker} ${money(src.raise, t)}, covered by the collateral you already locked. Nothing is drawn yet.` }
     : src.kind === "line" && self ? { label: "Add me to the line", ix: self.ix, need: "wallet" as const, build: (st: Stocky) => st.manageLine(src.line.out, { cards: self.cards }),
         summary: `Gives you an allowance of ${t.ticker} ${money(self.cards[self.ix]!.limit, t)} on your line. Nothing is drawn yet.` }
     : null;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { short } from "../../../../lib/assets";
-import { cardsOf, scoped, type MarketSnapshot } from "../../../../lib/market";
+import { cardsOf, debtLimit, scoped, type MarketSnapshot } from "../../../../lib/market";
 import { TERMS } from "../../../../lib/installments";
 import { percent, Sign } from "../../shell";
 import { Amount, AmountInput, Empty, Hero, ListRows, Row, Segmented, Sheet, StatusChip, Tech, Top } from "../../ui";
@@ -92,8 +92,34 @@ function LineBlock({ o }: { o: Owned }) {
         <summary>Allowances ({line.cards.length})</summary>
         <ManageAllowances o={o} />
       </details>
+      <details className="l-tech">
+        <summary>Credit limit, {o.sm.tokens.stable.ticker} {money(line.creditLimit, o.sm.tokens.stable)}</summary>
+        <Limit o={o} />
+      </details>
       <Tech rows={[["Rate", m.pool ? `${percent(m.pool.rateBpsYear)} a year` : "—"], ["Watch at", percent(sm.settings.current.maxLtvBps)], ["Sell at", percent(sm.settings.current.liquidationThresholdBps)], ["Line", short(line.id, 8, 6)]]} />
     </Sheet>
+  );
+}
+
+/** The line's size: up to what the collateral allows at the max LTV, down to what is owed. A lower limit caps the risk. */
+function Limit({ o }: { o: Owned }) {
+  const { m, line } = o, t = o.sm.tokens.stable;
+  const top = debtLimit(o.sm, line.collateralQty);
+  const [text, setText] = useState("");
+  const next = units(text, t);
+  const problem = next <= 0n ? "Type the new limit" : next === line.creditLimit ? "That is the limit now"
+    : next < line.debt ? `You owe ${t.ticker} ${money(line.debt, t)}: the limit cannot go under it`
+    : next > top ? `Your collateral allows up to ${t.ticker} ${money(top, t)}: add collateral first` : null;
+  return (
+    <Flow title="Limit changed" next={[{ label: "Back to loan", href: "/app/user/loan" }]}>
+      <ListRows rows={[
+        ["Limit now", `${t.ticker} ${money(line.creditLimit, t)}`],
+        ["You owe", `${t.ticker} ${money(line.debt, t)}`],
+        ["Your collateral allows up to", `${t.ticker} ${money(top, t)}`],
+      ]} />
+      <AmountInput label="New limit" currency={t.ticker} value={text} onChange={setText} />
+      <Sign market={m.ix} label="Change the limit" problem={problem} build={(st) => st.manageLine(line.out, { creditLimit: next })} />
+    </Flow>
   );
 }
 

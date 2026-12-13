@@ -56,10 +56,16 @@ describe("sendSources", () => {
     const stale = col(0, "lXAU", 800n, [line("m1", ME, [], 950n * USD)], { price: { price: 2_000n * USD, created: 0, expiry: 1, fresh: false } });
     expect(keys(snap([stale], false), 100n * USD)).toEqual([["line:m1", "Price is stale: spending paused"]]);
     expect(keys(snap([col(0, "lXAU", 800n, [])], false), 100n * USD)).toEqual([["lock:0", "The issuer has not enabled your wallet"]]);
-    const owes = col(0, "lXAU", 800n, [line("m1", ME, [], 950n * USD)]);
-    expect(keys(snap([owes]), 100n * USD)[0]).toEqual(["line:m1", "50 USDrf can be drawn now"]);
+    const owes = col(0, "lXAU", 800n, [line("m1", ME, [], 1_350n * USD, 1_400n * USD)]);
+    expect(keys(snap([owes]), 100n * USD)[0]).toEqual(["line:m1", "50 USDrf can be drawn now: add collateral in Manage my line"]);
     const frozen = col(0, "lXAU", 800n, [line("t1", KIN, [card(ME, 300n * USD, 0n, true)])]);
     expect(keys(snap([frozen]), 1n)[0]).toEqual(["allowance:t1:0", "Frozen by the owner"]);
+  });
+  it("past its limit, the owner's line is raised in step 1 as far as the collateral allows", () => {
+    // 1 lXAU at 2,000 and a 70% max LTV: the collateral carries 1,400; the limit is 100.
+    const s = snap([col(0, "lXAU", 800n, [line("m1", ME, [card(ME, 100n * USD, 0n)], 0n, 100n * USD)])]);
+    expect(sendSources(s, 150n * USD)[0]).toMatchObject({ kind: "line", raise: 151n * USD, disabled: undefined });
+    expect(sendSources(s, 1_500n * USD)[0]).toMatchObject({ raise: null, disabled: "1,400 USDrf can be drawn now: add collateral in Manage my line" });
   });
   it("a lock is sized to the line, at least the amount", () => {
     const s = snap([col(0, "lXAU", 800n, [])]);

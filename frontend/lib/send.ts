@@ -1,7 +1,7 @@
 // Send money: where the dollars can come from, in the order the screen lists them.
 // Pure: reads the snapshot, computes nothing the library or quote.ts does not.
 import { formatUnits } from "./assets";
-import { lineAvailable, scoped, type Line, type LineCard, type MarketColumn, type MarketSnapshot } from "./market";
+import { debtLimit, lineAvailable, scoped, type Line, type LineCard, type MarketColumn, type MarketSnapshot } from "./market";
 import { planOptions } from "./quote";
 
 /** Allowances per line: mirrors MAX_CARDS in off-chain/src/lending.ts (kept here so the page bundle skips the library). */
@@ -11,7 +11,9 @@ export const MAX_CARDS = 8;
 export type Source =
   | { kind: "allowance"; key: string; market: number; ticker: string; line: Line; ix: number; available: bigint; disabled?: string }
   /** `self`: the owner's own allowance on the line that can send the amount as is; null means step 1 adds or raises it. */
-  | { kind: "line"; key: string; market: number; ticker: string; line: Line; rateBps: bigint; available: bigint; self: number | null; disabled?: string }
+  | { kind: "line"; key: string; market: number; ticker: string; line: Line; rateBps: bigint; available: bigint; self: number | null;
+      /** The new credit limit step 1 sets when only the limit stands in the way (collateral and pool cash cover the amount). */
+      raise: bigint | null; disabled?: string }
   /** Open a line on `qty` of the asset (the plan of quote.ts), then send. */
   | { kind: "lock"; key: string; market: number; ticker: string; rateBps: bigint; qty: bigint; held: bigint; stopPrice: bigint; liquidationPrice: bigint; disabled?: string };
 
@@ -36,11 +38,14 @@ export function sendSources(s: MarketSnapshot, amount: bigint, limit = amount): 
     return [{ kind: "allowance" as const, key: `allowance:${line.id}:${ix}`, market: m.ix, ticker: m.ticker, line, ix, available: c.available, disabled }];
   })));
   const lines: Source[] = markets.flatMap((m) => m.lines.filter((l) => l.ownerKey === me.keyHash).map((line) => {
-    const available = lineAvailable(scoped(s, m), line);
-    const self = line.cards.findIndex((c) => c.holder.hash === me.keyHash && !c.frozen && c.available >= amount);
+    const sm = scoped(s, m), available = lineAvailable(sm, line);
+    // The line grows as it is used: past its limit, step 1 raises it, as far as the collateral (max LTV) and the pool allow.
+    const room = [debtLimit(sm, line.collateralQty) - line.debt, m.pool!.cash].reduce((a, b) => (a < b ? a : b));
+    const raise = m.price?.fresh && amount > available && amount <= room ? lineFor(line.debt + amount, line.debt + amount, s.tokens.stable.decimals) : null;
+    const self = raise ? -1 : line.cards.findIndex((c) => c.holder.hash === me.keyHash && !c.frozen && c.available >= amount);
     const full = self < 0 && !line.cards.some((c) => c.holder.hash === me.keyHash) && line.cards.length >= MAX_CARDS;
-    const disabled = paused(s, m, amount) ?? (amount > available ? `${usd(s, available)} can be drawn now` : full ? `${MAX_CARDS} allowances in use: remove one in Manage my line` : undefined);
-    return { kind: "line" as const, key: `line:${line.id}`, market: m.ix, ticker: m.ticker, line, rateBps: m.pool!.rateBpsYear, available, self: self < 0 ? null : self, disabled };
+    const disabled = paused(s, m, amount) ?? (amount > available && !raise ? `${usd(s, room > 0n ? room : 0n)} can be drawn now: add collateral in Manage my line` : full ? `${MAX_CARDS} allowances in use: remove one in Manage my line` : undefined);
+    return { kind: "line" as const, key: `line:${line.id}`, market: m.ix, ticker: m.ticker, line, rateBps: m.pool!.rateBpsYear, available, self: self < 0 ? null : self, raise, disabled };
   }));
   const held = (m: MarketColumn) => s.assets.find((a) => a.asset.unit === m.collateral.unit)?.held ?? 0n;
   // One line per asset per wallet: where the wallet owns a line, sending goes through it, never a second one.
