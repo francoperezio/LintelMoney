@@ -5,7 +5,7 @@ Lock tokenized gold and open a dollar credit line on Cardano. Send dollars from 
 Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library).
 
 - Live app, on preprod: [lintelmoney.vercel.app](https://lintelmoney.vercel.app) · no wallet needed: [`/app/demo`](https://lintelmoney.vercel.app/app/demo) · tour by actor: [`/app/judges`](https://lintelmoney.vercel.app/app/judges)
-- Pitch: [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) · Business Model Canvas: [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf)
+- Pitch: [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) · Business Model Canvas: [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) · market validation: [`docs/mercado_crypto_interview.pdf`](docs/mercado_crypto_interview.pdf)
 
 ![Landing](docs/screens/landing.png)
 
@@ -262,6 +262,7 @@ Everything in [`docs/`](docs/). A new document gets a row here.
 |---|---|
 | [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) | The pitch deck, 12 pages |
 | [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) | The Business Model Canvas on one page. It wins where it differs from `business-model.md` |
+| [`docs/mercado_crypto_interview.pdf`](docs/mercado_crypto_interview.pdf) | The interview with Mercado Cripto, a rental car tokenizer with 200 users, held 2026-12-11, 4 pages |
 | [`docs/business-model.md`](docs/business-model.md) | The business model, the unit economics and the Mercado Cripto case |
 | [`docs/transfer.puml`](docs/transfer.puml) | Source of the "A transfer, end to end" diagram |
 | [`docs/screens/`](docs/screens/) | Screenshots used in this README |
