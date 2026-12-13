@@ -38,7 +38,8 @@ const schema = jsonSchema<Reply>({
 });
 
 export async function POST(request: Request) {
-  if (!process.env.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN) {
+  // On Vercel the OIDC token arrives per request (x-vercel-oidc-token), not in process.env.
+  if (!process.env.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN && !process.env.VERCEL) {
     return Response.json({ reason: "Ask your data is off: set AI_GATEWAY_API_KEY (or deploy on Vercel, which provides an OIDC token)." }, { status: 503 });
   }
   const input = sanitizeAsk(await request.json().catch(() => null));
