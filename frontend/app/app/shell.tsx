@@ -62,6 +62,7 @@ type Phase = { phase: "idle" } | { phase: "busy"; text: string } | { phase: "sen
  */
 export function Sign({ need = "wallet", label, summary, problem, build, market }: { need?: Need; label: string; summary?: ReactNode; problem?: string | null; build: Build; /** Index of the market `build` acts on. */ market?: number }) {
   const app = useApp();
+  const { address } = useWallet();
   const done = useContext(DoneContext);
   const scope = useContext(MarketIx);
   const ix = market ?? scope;
@@ -73,7 +74,7 @@ export function Sign({ need = "wallet", label, summary, problem, build, market }
     try {
       const hash = await app.sign(build, (text) => setState({ phase: "busy", text }), ix);
       setState({ phase: "sent", hash });
-      await waitFor(hash);
+      await waitFor(hash, address);
       setState({ phase: "done", hash });
       app.reload();
       done(label, hash);
@@ -103,12 +104,18 @@ export function Dots() {
   return <span className="l-dots" aria-hidden="true"><i /><i /><i /></span>;
 }
 
-/** Polls until the chain shows the transaction's outputs; throws after five minutes so a dropped transaction never reads as done. */
-export async function waitFor(hash: string) {
+/**
+ * Polls until the chain shows the transaction; throws after five minutes so a dropped transaction never reads as done.
+ * With the wallet's address it waits until that address lists the tx's change, since the indexer updates address
+ * UTxOs after the tx itself and the reload that follows reads them. After a minute the tx alone is enough.
+ */
+export async function waitFor(hash: string, address?: string | null) {
   const s = await stockyFor(null);
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 5000));
-    if ((await s.provider.fetchUTxOs(hash).catch(() => [])).length) return;
+    if (address && i < 12) {
+      if ((await s.provider.fetchAddressUTxOs(address).catch(() => [])).some((u) => u.input.txHash === hash)) return;
+    } else if ((await s.provider.fetchUTxOs(hash).catch(() => [])).length) return;
   }
   throw new Error(`Not on-chain after five minutes: look up ${hash.slice(0, 10)}… in the explorer before trying again`);
 }
