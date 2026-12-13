@@ -88,7 +88,7 @@ Shared presentational primitives (`Top`, `Hero`, `Sheet`, `Row`, `OptionCard`, `
 
 The monthly installment plan (`lib/installments.ts`) is a UI-only suggestion: on-chain the line is open-ended, repays any time and has no due date; the chosen term is kept in the browser's localStorage.
 
-Ask your data (`app/api/ask/route.ts`) sends one question plus a sanitized snapshot (`sanitizeAsk` in `lib/issuer.ts`) to `anthropic/claude-sonnet-5.5` through Vercel AI Gateway. It needs `AI_GATEWAY_API_KEY` in the root `.env.local` locally; on Vercel the project's OIDC token is used instead.
+Ask your data (`app/api/ask/route.ts`) sends one question plus a sanitized snapshot (`sanitizeAsk` in `lib/issuer.ts`) straight to Anthropic (`claude-sonnet-5-5`, `ANTHROPIC_API_KEY`), falling back to xAI (`grok-4.7`, `XAI_API_KEY`). No AI Gateway: its free tier has no Sonnet. Both keys sit in the root `.env.local` and in the Vercel project's env.
 
 Keys are read from the root `.env.local` (see `.env.example`). In user-facing copy the per-person monthly limit is an "allowance": never "card" or "family". Official docs: https://nextjs.org/docs
 

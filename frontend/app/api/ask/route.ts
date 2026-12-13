@@ -1,13 +1,19 @@
+import { anthropic } from "@ai-sdk/anthropic";
+import { xai } from "@ai-sdk/xai";
 import { generateText, jsonSchema, Output } from "ai";
 
 import { chartOf, sanitizeAsk } from "../../../lib/issuer";
 
-// "Ask your data" for the issuer: one question about the current snapshot, answered through Vercel AI Gateway.
+// "Ask your data" for the issuer: one question about the current snapshot, answered by Anthropic directly, xAI when Anthropic fails.
 // The client builds the summary, so sanitizeAsk keeps only numbers and short strings before the model sees it.
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MODEL = "anthropic/claude-sonnet-5.5";
+// Direct keys, no gateway: its free tier has no Sonnet and BYOK needs paid credits.
+const MODELS = [
+  process.env.ANTHROPIC_API_KEY && anthropic("claude-sonnet-5-5"),
+  process.env.XAI_API_KEY && xai("grok-4.7"),
+].filter((m) => !!m);
 
 const SYSTEM = `You answer an asset issuer's questions about its tokens in Lintel, a lending market on Cardano Preprod.
 Answer only from the JSON data in the user message. It holds current figures as of "asOf": per asset the supply, the amount locked in loan vaults (locked, lockedPct), the USDrf borrowed against it, the holders with a loan, lines by state (healthy, watch = spending stopped, liquidatable) and the price.
@@ -38,23 +44,24 @@ const schema = jsonSchema<Reply>({
 });
 
 export async function POST(request: Request) {
-  // On Vercel the OIDC token arrives per request (x-vercel-oidc-token), not in process.env.
-  if (!process.env.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN && !process.env.VERCEL) {
-    return Response.json({ reason: "Ask your data is off: set AI_GATEWAY_API_KEY (or deploy on Vercel, which provides an OIDC token)." }, { status: 503 });
+  if (!MODELS.length) {
+    return Response.json({ reason: "Ask your data is off: set ANTHROPIC_API_KEY or XAI_API_KEY." }, { status: 503 });
   }
   const input = sanitizeAsk(await request.json().catch(() => null));
   if ("reason" in input) return Response.json(input, { status: 400 });
-  try {
-    const { output } = await generateText({
-      model: MODEL,
-      system: SYSTEM,
-      prompt: `Data:\n${JSON.stringify(input.data)}\n\nQuestion: ${input.question}`,
-      output: Output.object({ schema }),
-      maxOutputTokens: 800,
-    });
-    return Response.json({ answer: output.answer.slice(0, 1200), chart: chartOf(output.chart) });
-  } catch (cause) {
-    console.error(cause);
-    return Response.json({ reason: "The model did not answer. Try again in a moment." }, { status: 502 });
+  for (const model of MODELS) {
+    try {
+      const { output } = await generateText({
+        model,
+        system: SYSTEM,
+        prompt: `Data:\n${JSON.stringify(input.data)}\n\nQuestion: ${input.question}`,
+        output: Output.object({ schema }),
+        maxOutputTokens: 800,
+      });
+      return Response.json({ answer: output.answer.slice(0, 1200), chart: chartOf(output.chart) });
+    } catch (cause) {
+      console.error(cause);
+    }
   }
+  return Response.json({ reason: "The model did not answer. Try again in a moment." }, { status: 502 });
 }
