@@ -1,5 +1,7 @@
 # Business model
 
+The one-page canvas is [`ES_business_model_canvas.pdf`](ES_business_model_canvas.pdf) (in Spanish). Where this page and the canvas differ, the canvas is right.
+
 ## In one sentence
 
 Lintel lets tokenizers offer their clients loans without putting up their own liquidity. The client locks the token as collateral and receives USDrf. RealFi supplies the liquidity on demand. When a loan is not repaid, the tokenizer buys its own token back at a discount.
@@ -45,9 +47,19 @@ Set in each market's Settings instance (`RISK` in [`off-chain/src/cli.ts`](../of
 | lXAG | 9% | 55% | 65% | 8% | 10% | 1% of the debt |
 | lBRKB | 7% | 60% | 70% | 7% | 10% | 1% of the debt |
 
+## Default penalty per asset
+
+What a default costs the borrower, on the debt. One point is Lintel's fee; the rest is the tokenizer's buyback discount, 5% to 12%.
+
+| Gold | Silver | Berkshire | Rental cars |
+|---|---|---|---|
+| 6% | 9% | 8% | 13% |
+
+Rental cars have no market on chain yet.
+
 ## Unit economics
 
-Lintel's revenue from the protocol is `10% × rate × USDrf outstanding` a year, plus 1% of the debt of each liquidated line.
+Lintel's revenue is a commission on the interest of each loan, shared with RealFi, plus 1% of the debt of each default, paid by the borrower. On chain today that is `10% × rate × USDrf outstanding` a year, plus 1% of the debt of each liquidated line.
 
 | | lXAU (6%) | lXAG (9%) | lBRKB (7%) |
 |---|---|---|---|
@@ -57,16 +69,23 @@ Lintel's revenue from the protocol is `10% × rate × USDrf outstanding` a year,
 
 **One tokenizer** with 200 clients, 10% of them borrowing 2,000 USDrf each, is 40,000 USDrf outstanding. At 7% that is 2,800 of interest a year, so 280 for Lintel. **Ten tokenizers** is 2,800 a year.
 
-Protocol revenue grows with the USDrf lent: each 1,000,000 USDrf outstanding brings about 7,000 a year, with no cost beyond hosting and the price feed. The tokenizer side earns from the first client on:
+Revenue grows with the USDrf lent: each 1,000,000 USDrf outstanding brings about 7,000 a year. A possible third source is CIP-113 issuance for issuers not yet on Cardano: the token, its KYC holder list and its transfer rules, as Lintel already runs for lXAU, lXAG and lBRKB.
 
-- **CIP-113 issuance** for issuers not yet on Cardano: the token, its KYC holder list and its transfer rules, as Lintel already runs for lXAU, lXAG and lBRKB.
-- **A white-label app per tokenizer**: the borrower and issuer screens of this repo under the tokenizer's brand, with the loan simulator and the materials to present it to their clients.
+Each tokenizer gets a launch kit under its own brand: the borrower and issuer screens of this repo, with the loan simulator and the materials to present it to its clients.
 
-Both are priced per tokenizer, and neither puts Lintel's balance sheet at risk.
+## Cost structure
+
+- Contract development and audits.
+- Oracles and asset valuation.
+- Infrastructure, the app and the launch kit.
+- Business development with tokenizers.
+
+The balance sheet stays light: Lintel lends no capital of its own and holds no hard-to-sell tokens.
 
 ## Why each side wants it
 
 **Tokenizers**
+- Nobody wants to buy a token they cannot sell later. With Lintel the client does not have to sell it: the token gets them liquidity as collateral.
 - Grow without running out of liquidity. A tokenizer can fund its first loans itself, but not hundreds at once. With Lintel it only needs funds to buy back the few lines that default.
 - Protect the token's price: the collateral is never sold on the open market.
 - Buy their own asset back at a discount and resell it to their buyers with a margin.
@@ -86,7 +105,7 @@ Both are priced per tokenizer, and neither puts Lintel's balance sheet at risk.
 
 **Lintel**
 - 10% of the interest of every loan and 1% of the debt of every liquidation.
-- Issuance and white-label fees per tokenizer.
+- CIP-113 issuance for new issuers, as a possible third source.
 - A light balance sheet: no own capital lent, no hard-to-sell tokens held.
 
 ## A real case: Mercado Cripto
