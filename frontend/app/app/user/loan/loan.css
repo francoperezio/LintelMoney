@@ -1,27 +1,22 @@
-/* User · Loan and Pay. Prefix u-l-. Breakpoints on the app container, never @media. */
+/* User · Loan, Collateral and Repay. Prefix u-l-. Breakpoints on the app container, never @media. */
 .u-l-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.u-l-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.u-l-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.u-l-top b { color: var(--hierro); font-weight: 600; }
-.u-l-gauge .l-p { margin-top: 14px; }
+.l-chip .ch { display: flex; color: var(--mut); margin-left: -2px; }
 
-/* The next payments of the suggested plan. */
-.u-l-cal { list-style: none; margin: 8px 0 0; padding: 0; }
-.u-l-cal li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--linea); }
-.u-l-cal li:last-child { border-bottom: 0; }
+/* The next payments of the suggested plan (the prototype's .cal). */
+.u-l-cal { list-style: none; margin: 2px 0 0; padding: 0; }
+.u-l-cal li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--linea); }
+.u-l-cal .l-ficha { width: 34px; height: 34px; }
 .u-l-cal .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.u-l-cal .n { font-size: 15px; line-height: 20px; font-weight: 600; }
-.u-l-cal .s { font-size: 13px; line-height: 17px; color: var(--mut); }
-.u-l-cal .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.u-l-cal .n { font-size: 15px; font-weight: 600; }
+.u-l-cal .s { font-size: 13px; color: var(--mut); }
+.u-l-cal .v { font-size: 15px; font-weight: 600; white-space: nowrap; }
 
-/* A signed action as a card: input, sign button and its secondary link, stacked. */
+/* A signed action as a card: input, sign button, stacked. */
 .u-l-act { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
 .u-l-act .l-btn { width: 100%; }
 
-/* Pay: the choice on top of the hero, the chosen amount under it. */
-.u-l-pay .l-seg { margin-bottom: 8px; }
-
-@container app (min-width: 900px) {
-  .u-l-stack { gap: 20px; }
-  .u-l-foot .l-signrow { display: flex; flex-direction: column; align-items: flex-end; }
-}
+/* Repay: the choice on top of the card (the prototype's .segm), the chosen amount under it. */
+.u-l-pay { padding-top: 12px; }
+.u-l-pay .l-seg { margin: 0 -8px 6px; }
+.u-l-pay .l-seg button { min-height: 34px; font-weight: 500; } .u-l-pay .l-seg button[aria-pressed="true"] { font-weight: 600; }
+.u-l-pay .l-seg button::after { inset: -5px 0; }

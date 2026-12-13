@@ -189,9 +189,11 @@ export function AssetChip({ ticker }: { ticker: string }) {
   );
 }
 
-/** The big amount (44px) with a small currency prefix, or after it with `after`. */
+/** The big amount (44px) with a small currency prefix, or after it with `after`; a text value's decimals are dimmed. */
 export function Amount({ value, currency = "USDrf", size, after }: { value: ReactNode; currency?: string; size?: number; after?: boolean }) {
-  return <span className="l-amount" style={size ? { fontSize: size, lineHeight: `${size + 6}px` } : undefined}>{!after && <small>{currency}</small>}{value}{after && <small style={{ color: "var(--mut)", fontSize: 16, marginLeft: 2 }}>{currency}</small>}</span>;
+  // The decimals of a text value ("1,460.00") are drawn small and dimmed, as in the prototype.
+  const m = typeof value === "string" ? /^(.*)(\.\d{1,2})$/.exec(value) : null;
+  return <span className="l-amount" style={size ? { fontSize: size, lineHeight: `${size + 6}px` } : undefined}>{!after && <small>{currency}</small>}{m ? <>{m[1]}<span className="dec">{m[2]}</span></> : value}{after && <small style={{ color: "var(--mut)", fontSize: 16, marginLeft: 6, letterSpacing: 0 }}>{currency}</small>}</span>;
 }
 
 /** Small grey pill (`tone` warn or bad tints it). */

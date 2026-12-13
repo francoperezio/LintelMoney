@@ -99,6 +99,30 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-tab[aria-current="page"] { background: var(--cal); color: var(--hierro); }
 .l-tabbar .more { width: 60px; height: 60px; border-radius: 50%; background: var(--porton); color: var(--ac-t); display: grid; place-items: center; flex: none; box-shadow: 0 8px 20px -8px rgba(24,67,47,.8); }
 @media (min-width: 900px) { .l-frame:not(.is-phone) .l-tabbar { display: none; } }
+/* Sub-screens (the shell sets .is-sub from nav.ts `subs`): no bottom bar, and the room it took goes away. */
+.is-sub .l-tabbar { display: none; }
+@container app (max-width: 899.98px) {
+  .is-sub .l-main { padding-bottom: 32px; } .is-sub .l-main:has(.l-pie) { padding-bottom: 0; }
+  /* The header sits as in the prototype: 4px over it, 8 under, then 4 to the content. */
+  .l-main { padding-top: 0; } .l-top { padding: 4px 0 8px; margin-bottom: -8px; }
+}
+/* From 900px a sub-screen is the prototype's one 640px column, 14px between blocks. */
+@container app (min-width: 900px) { .is-sub .l-main:not(:has(> .l-wide)) { gap: 14px; } }
+/* The pinned action of a sub-screen: stuck to the bottom of the phone, a right-aligned row of pills from 900px. Its parents must reach the bottom (flex: 1). */
+.l-pie { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 10px 0 30px; background: var(--cal); display: flex; flex-direction: column; gap: 8px; }
+@container app (min-width: 900px) {
+  .l-pie { position: static; margin-top: 0; padding: 0; background: none; flex-direction: row; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
+  .l-pie .l-btn { width: auto; padding: 0 32px; }
+}
+/* The "+" sheet: what the round button of the bottom bar opens. */
+.l-more { background: #fff; width: 100%; max-width: 480px; border-radius: 32px 32px 0 0; padding: 10px 20px calc(40px + env(safe-area-inset-bottom)); animation: l-up .3s cubic-bezier(.2,.8,.2,1); }
+.l-more .asa { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--tinte); margin: 0 auto 18px; }
+.l-more h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 10px; padding: 0 4px; }
+.l-oph { display: flex; align-items: center; gap: 14px; background: var(--cal); border-radius: 20px; padding: 14px 16px; min-height: 72px; color: var(--hierro); margin-top: 8px; text-decoration: none; }
+.l-oph .c { width: 44px; height: 44px; border-radius: 50%; background: #fff; display: grid; place-items: center; flex: none; }
+.l-oph.pri .c { background: var(--porton); color: var(--ac-t); }
+.l-oph b { display: block; font-size: 16px; font-weight: 600; line-height: 21px; } .l-oph small { display: block; font-size: 13px; color: var(--mut); line-height: 18px; }
+.l-oph > .icon:last-child { margin-left: auto; color: var(--mut2); }
 @container app (min-width: 900px) {
   .l-side { display: flex; flex-direction: column; gap: var(--sp1); width: 248px; flex: none; background: #fff; border-right: 1px solid var(--linea); padding: var(--sp5) var(--sp4) var(--sp4); position: sticky; top: 0; height: 100svh; overflow-y: auto; }
   .l-main { padding: var(--sp6) 40px 48px; gap: 20px; }
@@ -140,16 +164,26 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-p b { color: var(--hierro); font-weight: 600; }
 .l-amount { display: inline-flex; align-items: baseline; gap: 6px; font-size: 44px; line-height: 50px; font-weight: 700; letter-spacing: -.035em; white-space: nowrap; }
 .l-amount small { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.l-amount .dec { font-size: .545em; color: var(--mut2); font-weight: 600; margin-left: -6px; letter-spacing: -.01em; } /* 24px at 44 */
+.l-hero > .l-label + .l-amount { margin-top: -4px; } /* the prototype's 4px between the label and the number */
 
 /* Top header */
 .l-top { display: flex; align-items: center; gap: 10px; min-height: 56px; }
 .l-top > div { flex: 1; min-width: 0; }
 .l-back { width: 44px; height: 44px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: var(--hierro); flex: none; text-decoration: none; }
-.l-top.sub .l-h1 { font-size: 22px; line-height: 28px; font-weight: 700; }
+/* Sub-screen header, as the prototype: on the phone a bare back arrow and a centred 17px title; from 900px the white round back and the 32px title. */
+.l-top.sub { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; min-height: 52px; }
+.l-top.sub .l-h1 { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -.01em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.l-top.sub .l-back { background: none; margin-left: -6px; } .l-back .icon { stroke-width: 2.4; }
+@container app (min-width: 900px) {
+  .l-top.sub { display: flex; gap: 16px; min-height: 56px; }
+  .l-top.sub .l-h1 { font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -.025em; text-align: left; }
+  .l-top.sub .l-back { background: #fff; margin: 0; }
+}
 
 /* Surfaces: white cards on the grey base */
 .l-sheet { background: #fff; border-radius: var(--r3); padding: 20px; display: flex; flex-direction: column; gap: var(--sp3); box-shadow: var(--shadow); }
-.l-hero { background: #fff; color: var(--hierro); border-radius: 28px; padding: 20px 20px 20px; display: flex; flex-direction: column; gap: var(--sp2); box-shadow: var(--shadow); }
+.l-hero { background: #fff; color: var(--hierro); border-radius: 28px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: var(--sp2); box-shadow: var(--shadow); }
 .l-hero-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
 .l-tile { border: 0; background: none; padding: 0; color: var(--hierro); font-size: 13px; font-weight: 500; display: flex; flex-direction: column; align-items: center; gap: 7px; text-decoration: none; cursor: pointer; }
 .l-tile .c { width: 50px; height: 50px; border-radius: 50%; background: var(--cal); display: grid; place-items: center; transition: transform .12s; }
@@ -191,6 +225,8 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-sheet .l-achip.bar, .l-hero .l-achip.bar, .l-mini .l-achip.bar { background: var(--cal); } .l-stack .l-achip.sp { font-size: 11px; }
 .l-navi .l-achip { width: 28px; height: 28px; margin: 0 -2px; } .l-navi .l-achip.sp { font-size: 10px; }
 .l-avatar { background: var(--tinte); color: var(--ink2); font-size: 15px; }
+.l-achip { width: 38px; height: 38px; } /* the prototype's .ficha; the avatar stays 40 */
+.l-hero > .l-split { margin-top: 8px; } .l-hero > .l-legend.start { margin-top: 2px; } /* 16 and 10 with the card's 8px gap */
 .l-stack { display: flex; } .l-stack .l-achip { width: 34px; height: 34px; margin-left: -10px; box-shadow: 0 0 0 2.5px #fff; font-size: 9px; }
 .l-stack .l-achip:first-child { margin-left: 0; }
 .l-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 600; border-radius: 999px; padding: 4px 10px; background: var(--cal); color: var(--ink2); white-space: nowrap; }
@@ -254,6 +290,17 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-toast { position: fixed; left: var(--m); right: var(--m); bottom: calc(104px + env(safe-area-inset-bottom)); background: var(--hierro); color: #fff; font-size: 14px; line-height: 20px; padding: 12px 16px; border-radius: 18px; z-index: 50; animation: l-fade .2s; }
 @media (min-width: 900px) { .l-frame:not(.is-phone) .l-toast { left: auto; right: var(--sp6); bottom: var(--sp6); width: 400px; } }
 .l-success { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: var(--sp6) 12px; }
+/* As a screen of its own (straight under main) it is the prototype's "done": centred in the room left, its buttons pinned below, no header; a white card from 900px. */
+.l-main > .l-success { flex: 1; padding: 0; gap: 0; }
+.l-main:has(> .l-success) > .l-top { display: none; }
+.l-success-b { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.l-main > .l-success .l-success-b { flex: 1; justify-content: center; padding: 0 12px; }
+.l-main > .l-success .l-btns { margin-top: 0; padding: 10px 0 30px; }
+@container app (min-width: 900px) {
+  .l-body > .l-main > .l-success { max-width: 480px; flex: none; margin-top: 24px; gap: 14px; }
+  .l-main > .l-success .l-success-b { background: #fff; border-radius: 28px; padding: 48px 32px; width: 100%; box-shadow: var(--shadow); }
+  .l-main > .l-success .l-btns { padding: 0; }
+}
 .l-success-mark { width: 96px; height: 96px; border-radius: 50%; background: var(--porton); color: var(--ac-t); display: grid; place-items: center; animation: l-pop .45s cubic-bezier(.2,.9,.3,1.3); margin-bottom: var(--sp2); }
 .l-success h2 { font-size: 28px; line-height: 33px; font-weight: 700; letter-spacing: -.025em; margin: 0; text-wrap: balance; }
 .l-success p { font-size: 16px; line-height: 23px; color: var(--mut); margin: 0; }
@@ -297,20 +344,23 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-pattern { position: absolute; inset: 0; width: 100%; height: 100%; color: #fff; opacity: .2; z-index: -1; -webkit-mask-image: linear-gradient(115deg, transparent 30%, #000 72%); mask-image: linear-gradient(115deg, transparent 30%, #000 72%); }
 
 /* ---------- Kit (ui/kit.tsx): the prototype's secondary screens ---------- */
-.l-ficha { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cal); color: var(--ink2); }
+.l-mini .l-ficha { width: 36px; height: 36px; }
+.l-ficha { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cal); color: var(--ink2); }
 .l-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .l-mini { background: #fff; border-radius: var(--r3); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; justify-content: space-between; min-height: 104px; box-shadow: var(--shadow); color: var(--hierro); text-decoration: none; }
 .l-mini small { display: block; font-size: 13px; line-height: 17px; color: var(--mut); }
 .l-mini b { display: block; font-size: 19px; line-height: 24px; font-weight: 700; letter-spacing: -.025em; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .l-mini .l-achip { width: 36px; height: 36px; }
-.l-step { display: flex; flex-direction: column; gap: 6px; }
+.l-step { display: flex; flex-direction: column; gap: 12px; } .l-step-bar { margin-top: 2px; }
 .l-step-bar { display: flex; gap: 4px; } .l-step-bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--tinte); } .l-step-bar i.on { background: var(--ink2); }
 .l-q { font-size: 26px; line-height: 31px; font-weight: 700; letter-spacing: -.025em; margin-block: 4px 6px; text-wrap: balance; }
 .l-prog { height: 8px; border-radius: 4px; background: var(--tinte); overflow: hidden; } .l-prog b { display: block; height: 100%; background: var(--ink2); border-radius: 4px; transition: width .2s; }
 .l-use { height: 6px; border-radius: 3px; background: var(--tinte); overflow: hidden; } .l-use b { display: block; height: 100%; background: var(--ink2); }
 .l-gauge { position: relative; } .l-gauge svg { display: block; width: 100%; max-width: 260px; margin: 4px auto 0; overflow: visible; }
-.l-gauge path { fill: none; stroke-width: 12; stroke-linecap: round; }
-.l-gauge .z1 { stroke: var(--tinte); } .l-gauge .z2 { stroke: var(--alerta); } .l-gauge .z3 { stroke: var(--peligro); } .l-gauge .zr { stroke: var(--ink2); } .l-gauge .zn { stroke: var(--mut2); }
+.l-gauge path { fill: none; stroke-width: 16; stroke-linecap: round; }
+/* As the prototype's .medidor: one grey track, the warning and liquidation zones as thin strokes inside it. */
+.l-gauge .z1, .l-gauge .z2, .l-gauge .z3 { stroke: var(--tinte); } .l-gauge .t2, .l-gauge .t3 { stroke-width: 5; } .l-gauge .t2 { stroke: var(--alerta); } .l-gauge .t3 { stroke: var(--peligro); }
+.l-gauge .zr { stroke: var(--ink2); } .l-gauge .zn { stroke: var(--mut2); }
 .l-gauge .knob { fill: #fff; stroke: var(--hierro); stroke-width: 4; }
 .l-gauge-n { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1; }
 .l-gauge-n small { font-size: 22px; color: var(--mut); margin-left: 2px; }
@@ -324,10 +374,10 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-bars .b { width: 100%; border-radius: 10px; background: var(--tinte); min-height: 8px; transition: background .2s; }
 .l-bars button[aria-pressed="true"] { color: var(--hierro); } .l-bars button[aria-pressed="true"] .b { background: var(--ink2); }
 .l-kp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; }
-.l-kp button { border: 0; background: none; height: 54px; border-radius: 16px; font-size: 27px; font-weight: 500; color: var(--hierro); cursor: pointer; }
+.l-kp button { display: grid; place-items: center; border: 0; background: none; height: 54px; border-radius: 16px; font-size: 27px; font-weight: 500; color: var(--hierro); cursor: pointer; }
 .l-kp button:active { background: var(--tinte); }
 .l-big { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 24px 0 12px; }
-.l-big .cur { font-size: 20px; font-weight: 600; color: var(--mut); }
+.l-big .cur { font-size: 20px; font-weight: 600; color: var(--mut); display: inline-flex; align-items: center; gap: 8px; } .l-big .cur .l-achip { width: 26px; height: 26px; }
 .l-big .n { font-size: 60px; line-height: 64px; font-weight: 700; letter-spacing: -.045em; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
 .l-big .n i { width: 3px; height: 52px; background: var(--porton); border-radius: 2px; animation: l-blink 1s steps(1) infinite; }
 .l-big .n.err { color: var(--peligro); } .l-big .n.empty { color: var(--mut2); } .l-big .l-hint { min-height: 19px; }

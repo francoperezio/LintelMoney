@@ -1,24 +1,25 @@
 /* Borrow: the four steps. Everything else comes from the l-* system. */
 .u-b-back { border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+/* Step 1: the list of switches; a blocked asset is dimmed and says why. */
+.l-row[aria-disabled="true"] { opacity: .55; }
+@container app (max-width: 899.98px) { .l-step:has(+ .u-b-amount) { gap: 0; } }
 /* Step 2, in the prototype's order: currency, number, bar, hint, quick amounts. BigAmount's own box dissolves so its hint can sit under the bar. */
-.u-b-amount { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 8px 0; }
+.u-b-amount { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 8px 0; margin-block: -12px; }
 .u-b-amount .l-big { display: contents; }
-.u-b-amount .l-prog { width: 200px; order: 1; }
-.u-b-amount .l-hint { order: 2; margin: 0; } .u-b-amount .l-err { color: var(--peligro); }
+.u-b-amount .l-prog { width: 200px; order: 1; margin-top: 6px; }
+.u-b-amount .l-hint { order: 2; margin: 0; line-height: 19px; } .u-b-amount .l-err { color: var(--peligro); }
 .u-b-amount .l-chips { order: 3; justify-content: center; }
-.u-b-kp { display: flex; flex-direction: column; gap: 8px; }
-/* Phone: each step's action stays at the bottom of the frame, and the tab bar gives way while a step is open. The negative margin crosses the room the shell leaves for that bar. */
-:root:has(.u-b-foot) .l-tabbar { display: none; }
-.u-b-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; margin-bottom: -112px; padding: 10px 0 28px; background: var(--cal); }
-.u-b-sign { display: flex; flex-direction: column; gap: 8px; } .u-b-sign .l-label { margin: 0; }
-.u-b-lock { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.u-b-lock .l-label { margin: 0; }
+.u-b-amount .l-chips button { min-height: 36px; min-width: 0; font-size: 14px; position: relative; } .u-b-amount .l-chips button::after { content: ""; position: absolute; inset: -4px 0; } /* 44px touch target */
+.u-b-kp { padding-top: 0; } .u-b-kp .l-kp { margin: 4px 0 6px; }
+.u-b-note { font-size: 13px; line-height: 19px; padding: 0 4px; }
+.u-b-sign .l-label { margin: 0; }
+.u-b-lock { display: flex; align-items: center; gap: 8px; }
+.u-b-lock .l-label { margin: 0; font-size: 13px; } .u-b-lock .l-achip { width: 26px; height: 26px; }
 .u-b-gauge { padding: 16px 18px 18px; gap: 12px; }
 .u-b-gauge .l-label { margin: 0; }
 
 @container app (min-width: 900px) {
-  .u-b-amount { flex: none; min-height: 220px; }
-  .u-b-foot { position: static; margin: 0; padding: 6px 0 0; background: none; }
-  .u-b-sign .l-btn { align-self: flex-end; width: auto; padding: 0 32px; }
-  .u-b-kp { background: #fff; border-radius: 24px; padding: 12px 20px 20px; }
+  .u-b-amount { flex: none; min-height: 220px; margin-block: 0; }
+  .u-b-kp { background: #fff; border-radius: 24px; padding: 12px 20px 20px; flex-direction: column; flex-wrap: nowrap; gap: 8px; } .u-b-kp .l-btn { width: 100%; }
+  .u-b-sign { flex-direction: column; align-items: flex-end; }
 }

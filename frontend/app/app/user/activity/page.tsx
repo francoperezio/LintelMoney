@@ -26,14 +26,14 @@ function Body({ s }: { s: MarketSnapshot }) {
   const days: [string, Movement[]][] = [];
   for (const x of list) { const d = date(x.time), g = days.find((y) => y[0] === d); if (g) g[1].push(x); else days.push([d, [x]]); }
   return (
-    <div className="l-wide u-stack">
-      <div className="l-two">
-        <Mini icon="receive" label="Received" value={`${t.ticker} ${money(inn, t)}`} />
-        <Mini icon="pay" label="Paid" value={`${t.ticker} ${money(out, t)}`} />
+    <div className="l-wide u-px u-activity">
+      <div className="l-two l-only-m">
+        <Mini icon="add" label="You received" value={`${t.ticker} ${money(inn, t)}`} />
+        <Mini icon="pay" label="You paid" value={`${t.ticker} ${money(out, t)}`} />
       </div>
-      <div className="l-only-m u-stack">
+      <div className="l-only-m u-px">
         {days.map(([d, xs]) => (
-          <div key={d} className="u-stack">
+          <div key={d} className="u-px">
             <p className="l-day">{d}</p>
             <section className="l-sheet lst"><MovementRows list={xs} t={t} time /></section>
           </div>
@@ -41,13 +41,13 @@ function Body({ s }: { s: MarketSnapshot }) {
       </div>
       <section className="l-sheet tbl l-only-d">
         <table className="l-table">
-          <thead><tr><th>Date</th><th>Movement</th><th className="r">Amount</th></tr></thead>
+          <thead><tr><th>Date</th><th>Transaction</th><th className="r">Amount</th></tr></thead>
           <tbody>
             {list.map((x) => (
               <tr key={x.hash}>
                 <td className="u-mut">{date(x.time)}, {new Date(x.time).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC</td>
                 <td><Link className="u-mov" href={RECEIPT(x.hash)}><span className="l-ficha"><Icon name={movIcon(x)} size={16} /></span>{x.title}</Link></td>
-                <td className="r"><b className={x.net > 0n ? "u-pos" : undefined}>{movAmount(x, t)}</b></td>
+                <td className="r u-b6">{movAmount(x, t)}</td>
               </tr>
             ))}
           </tbody>

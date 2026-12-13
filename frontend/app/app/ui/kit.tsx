@@ -43,7 +43,7 @@ export function Gauge({ ratio, warnAt, sellAt, next, children }: { ratio: number
   return (
     <div className="l-gauge">
       <svg viewBox="0 0 220 120" role="img" aria-label={`Loan at ${pct(ratio)} of the collateral${next !== undefined ? `, ${pct(next)} after` : ""}; watch at ${pct(warnAt)}, sell at ${pct(sellAt)}`}>
-        {arc(0, warnAt, "z1")}{arc(warnAt, sellAt, "z2")}{arc(sellAt, 1, "z3")}
+        {arc(0, warnAt, "z1")}{arc(warnAt, sellAt, "z2")}{arc(sellAt, 1, "z3")}{arc(warnAt + .015, sellAt - .015, "t2")}{arc(sellAt + .015, 1, "t3")}
         {ratio > 0 && arc(0, ratio, "zr")}
         {next !== undefined && next > ratio && arc(ratio, next, "zn")}
         <circle className="knob" cx={kx} cy={ky} r="9" />
@@ -55,7 +55,7 @@ export function Gauge({ ratio, warnAt, sellAt, next, children }: { ratio: number
 
 /** Legend under a Gauge. */
 export function GaugeLegend({ warnAt, sellAt }: { warnAt: number; sellAt: number }) {
-  return <div className="l-legend"><span><i style={{ background: "var(--ink2)" }} />Calm</span><span><i style={{ background: "var(--alerta)" }} />Watch {Math.round(warnAt * 100)} %</span><span><i style={{ background: "var(--peligro)" }} />Sell {Math.round(sellAt * 100)} %</span></div>;
+  return <div className="l-legend"><span><i style={{ background: "var(--ink2)" }} />Healthy</span><span><i style={{ background: "var(--alerta)" }} />Warning {Math.round(warnAt * 100)} %</span><span><i style={{ background: "var(--peligro)" }} />Liquidation {Math.round(sellAt * 100)} %</span></div>;
 }
 
 /** One bar split by part (flex by `value`) with its legend: who adds how much. */
@@ -97,17 +97,17 @@ export function Keypad({ value, onChange, decimals = 2, label = "Keypad" }: { va
   return (
     <div className="l-kp" role="group" aria-label={label}
       onKeyDown={(e) => { const k = /^[0-9]$/.test(e.key) ? e.key : e.key === "." || e.key === "," ? "." : e.key === "Backspace" ? "del" : null; if (k) { e.preventDefault(); press(k); } }}>
-      {KEYS.map((k) => <button key={k} type="button" aria-label={k === "del" ? "Delete" : k === "." ? "Decimal point" : k} onClick={() => press(k)}>{k === "del" ? "⌫" : k}</button>)}
+      {KEYS.map((k) => <button key={k} type="button" aria-label={k === "del" ? "Delete" : k === "." ? "Decimal point" : k} onClick={() => press(k)}>{k === "del" ? <Icon name="backspace" size={26} /> : k}</button>)}
     </div>
   );
 }
 
 /** The big amount being typed (60px) with a blinking cursor, its currency above and a hint or error below. */
-export function BigAmount({ text, currency, hint, error }: { text: string; currency: string; hint?: ReactNode; error?: boolean }) {
+export function BigAmount({ text, currency, hint, error }: { text: string; currency: ReactNode; hint?: ReactNode; error?: boolean }) {
   const [e, d] = text.split(".");
   return (
     <div className="l-big" aria-live="polite">
-      <span className="cur">{currency}</span>
+      <span className="cur">{typeof currency === "string" && /USD/i.test(currency) && <span className="l-achip usd" aria-hidden="true" />}{currency}</span>
       <p className={`n${error ? " err" : ""}${text ? "" : " empty"}`}>{e ? Number(e).toLocaleString("en") : "0"}{d !== undefined ? `.${d}` : ""}<i aria-hidden="true" /></p>
       <p className={`l-hint${error ? " l-err" : ""}`}>{hint}</p>
     </div>
@@ -125,12 +125,12 @@ export function Usage({ value, label }: { value: number; label: string }) {
 /** Stacked health bar (calm, watch, sell) with the three counts under it. `mini` draws only the bar, 120px wide, for tables. */
 export function HealthBar({ ok, warn, bad, mini }: { ok: number; warn: number; bad: number; mini?: boolean }) {
   const bar = (
-    <div className={`l-apil${mini ? " mini" : ""}`} role="img" aria-label={`${ok} healthy, ${warn} in watch, ${bad} to sell`}>
+    <div className={`l-apil${mini ? " mini" : ""}`} role="img" aria-label={`${ok} healthy, ${warn} on warning, ${bad} to liquidate`}>
       {ok + warn + bad === 0 ? <i style={{ flex: 1, background: "var(--tinte)" }} /> : <>
         {ok > 0 && <i style={{ flex: ok, background: "var(--pos)" }} />}{warn > 0 && <i style={{ flex: warn, background: "var(--alerta)" }} />}{bad > 0 && <i style={{ flex: bad, background: "var(--peligro)" }} />}
       </>}
     </div>
   );
   if (mini) return bar;
-  return <>{bar}<div className="l-ley"><div><b>{ok}</b><i style={{ background: "var(--pos)" }} />healthy</div><div><b>{warn}</b><i style={{ background: "var(--alerta)" }} />in watch</div><div><b>{bad}</b><i style={{ background: "var(--peligro)" }} />to sell</div></div></>;
+  return <>{bar}<div className="l-ley"><div><b>{ok}</b><i style={{ background: "var(--pos)" }} />healthy</div><div><b>{warn}</b><i style={{ background: "var(--alerta)" }} />on warning</div><div><b>{bad}</b><i style={{ background: "var(--peligro)" }} />to liquidate</div></div></>;
 }

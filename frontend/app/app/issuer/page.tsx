@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { assetStats, holdersWithLoan } from "../../../lib/issuer";
 import { Icon } from "../icons";
 import { Bars } from "../ui/drawings";
-import { AssetChip, Hero, ListRows, Mini, Row, Sheet, StatusChip, Tech, Top } from "../ui";
+import { AssetChip, ListRows, Mini, Row, StatusChip, Tech, Top } from "../ui";
 import { AskForm, IssuerGate, Suggestions, useWidth } from "./gate";
 import "./issuer.css";
 
 const n = (x: number, digits = 0) => x.toLocaleString("en", { maximumFractionDigits: digits });
 
-/** Panel: how much of each token backs loans today, read from the chain. No history exists, so no period switcher. */
+/** Panel: how much of each token backs loans today, read from the chain, in the prototype's one column. No history exists, so no period switcher. */
 export default function IssuerPanel() {
   const [ref, width] = useWidth();
   const router = useRouter();
@@ -29,51 +29,47 @@ export default function IssuerPanel() {
         return (
           <>
             <Top title="Your tokens" />
-            <div className="l-dg2 l-wide">
-              <div className="i-stack">
-              <Hero label="Collateralized today">
-                <span className="l-amount">{share === null ? "—" : share > 0 && share < 0.1 ? "<0.1%" : `${n(share, 1)}%`}</span>
-                <p className="l-hint">of your tokens back a loan</p>
-                {!charted && <p className="i-none">{locked > 0 ? "Under 0.1% of each token is locked so far, too little to chart." : "No tokens are locked in a loan yet."}</p>}
-                <div ref={ref} className="i-chart" hidden={!charted}>
-                  {charted && width > 0 && <Bars width={width} values={stats.map((a) => a.lockedPct ?? 0)} labels={stats.map((a) => a.ticker)} title="Locked in loan vaults, % of supply" />}
-                </div>
-                {!known && <p className="l-hint">The provider could not read the supply of every asset; those show 0%.</p>}
-              </Hero>
-                <div className="l-two">
-                  <Mini icon="people" label="Holders with a loan" value={n(holdersWithLoan(s))} />
-                  <Mini icon="pay" label="Borrowed" value={`${n(borrowed, 2)} ${s.tokens.stable.ticker}`} />
-                </div>
+            <section className="l-hero i-hero">
+              <p className="l-label">Collateralized today</p>
+              <span className="l-amount">{share === null ? "—" : share > 0 && share < 0.1 ? "<0.1%" : `${n(share, 1)}%`}</span>
+              {!charted && <p className="i-none">{locked > 0 ? "Under 0.1% of each token is locked so far, too little to chart." : "No tokens are locked in a loan yet."}</p>}
+              <div ref={ref} className="i-chart" hidden={!charted}>
+                {charted && width > 0 && <Bars width={width} values={stats.map((a) => a.lockedPct ?? 0)} labels={stats.map((a) => a.ticker)} title="Locked in loan vaults, % of supply" />}
               </div>
-              <div className="i-stack">
-                <section className="l-sheet">
-                  <div className="i-askh"><Icon name="chat" size={20} /><h2 className="l-h2">Ask your data</h2></div>
-                  <AskForm onAsk={ask} placeholder="E.g. lines near liquidation" />
-                  <Suggestions onAsk={ask} />
-                </section>
-                <section className="l-sheet lst">
-                  <Row href="/app/issuer/tools" chip={<span className="l-ficha"><Icon name="send" size={20} /></span>} name="Send test tokens" sub="Demo only" chevron />
-                </section>
-              </div>
+              {!known && <p className="l-hint">The provider could not read the supply of every asset; those show 0%.</p>}
+            </section>
+            <div className="l-two">
+              <Mini icon="people" label="Holders with a loan" value={n(holdersWithLoan(s))} />
+              <Mini icon="add" label="Open loans" value={n(stats.reduce((t, a) => t + a.lines.healthy + a.lines.watch + a.lines.liquidatable, 0))} />
             </div>
-            <Sheet title="By asset" className="l-wide">
-              {stats.map((a) => (
-                <div key={a.ticker} className="i-asset">
-                  <Row chip={<AssetChip ticker={a.ticker} />} name={`${a.ticker} · ${a.name}`}
-                    sub={a.supply === null ? "Supply unknown" : `${n(a.locked, 2)} of ${n(a.supply, 2)} locked`}
-                    value={a.lockedPct === null ? "—" : a.lockedPct > 0 && a.lockedPct < 0.1 ? "<0.1%" : `${n(a.lockedPct, 1)}%`} />
-                  <ListRows rows={[
-                    ["Borrowed against it", `${n(a.borrowed, 2)} ${s.tokens.stable.ticker}`],
-                    ["Holders with a loan", n(a.holdersWithLoan)],
-                    ["Lines", <span key="l" className="i-states">
-                      <StatusChip tone="ok">{a.lines.healthy} healthy</StatusChip>
-                      {a.lines.watch > 0 && <StatusChip tone="warn">{a.lines.watch} spending stopped</StatusChip>}
-                      {a.lines.liquidatable > 0 && <StatusChip tone="bad">{a.lines.liquidatable} can be liquidated</StatusChip>}
-                    </span>],
-                  ]} />
-                </div>
-              ))}
-            </Sheet>
+            <section className="l-sheet i-ask">
+              <div className="i-askh"><Icon name="chat" size={20} /><h2 className="l-h2">Ask your data</h2></div>
+              <AskForm onAsk={ask} placeholder="E.g. lines near liquidation" />
+              <Suggestions onAsk={ask} />
+            </section>
+            <section className="l-sheet lst">
+              <Row href="/app/issuer/tools" chip={<span className="l-ficha"><Icon name="send" size={20} /></span>} name="Send test tokens" sub="Demo only" chevron />
+            </section>
+            <Tech label="By asset">
+              <div className="i-byasset">
+                {stats.map((a) => (
+                  <div key={a.ticker} className="i-asset">
+                    <Row chip={<AssetChip ticker={a.ticker} />} name={`${a.ticker} · ${a.name}`}
+                      sub={a.supply === null ? "Supply unknown" : `${n(a.locked, 2)} of ${n(a.supply, 2)} locked`}
+                      value={a.lockedPct === null ? "—" : a.lockedPct > 0 && a.lockedPct < 0.1 ? "<0.1%" : `${n(a.lockedPct, 1)}%`} />
+                    <ListRows rows={[
+                      ["Borrowed against it", `${n(a.borrowed, 2)} ${s.tokens.stable.ticker}`],
+                      ["Holders with a loan", n(a.holdersWithLoan)],
+                      ["Lines", <span key="l" className="i-states">
+                        <StatusChip tone="ok">{a.lines.healthy} healthy</StatusChip>
+                        {a.lines.watch > 0 && <StatusChip tone="warn">{a.lines.watch} spending stopped</StatusChip>}
+                        {a.lines.liquidatable > 0 && <StatusChip tone="bad">{a.lines.liquidatable} can be liquidated</StatusChip>}
+                      </span>],
+                    ]} />
+                  </div>
+                ))}
+              </div>
+            </Tech>
             <Tech rows={[
               ["Holders enabled (KYC)", n(s.holders.current.length)],
               ["Holders with a loan", n(holdersWithLoan(s))],

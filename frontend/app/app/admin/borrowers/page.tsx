@@ -19,7 +19,7 @@ export default function Page() {
       const risky = all.filter((b) => b.worst !== "healthy").length;
       return (
         <>
-          <Top eyebrow="Lintel" title="Borrowers" />
+          <Top eyebrow={<span className="l-only-d">Lintel</span>} title="Borrowers" />
           <div className="l-only-m">
             <Hero label="Owed across markets">
               <Amount value={usd(owed, t)} currency={t.ticker} />
@@ -48,7 +48,7 @@ export default function Page() {
             <div className="l-only-d l-wide">
               <section className="l-sheet tbl">
                 <table className="l-table">
-                  <thead><tr><th>Borrower</th><th>Loan against collateral</th><th>Owes</th><th>Lines</th><th>State</th><th className="r"><span className="l-sr">Open</span></th></tr></thead>
+                  <thead><tr><th>Borrower</th><th>Loan against collateral</th><th>Owes</th><th>Lines</th><th>Status</th><th className="r"><span className="l-sr">Open</span></th></tr></thead>
                   <tbody>
                     {all.map((b) => (
                       <tr key={b.owner}>

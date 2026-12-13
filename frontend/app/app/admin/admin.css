@@ -14,7 +14,7 @@
 .a-use { min-width: 170px; }
 .a-use .l-use { margin-bottom: 6px; }
 .a-lnk { display: inline-flex; align-items: center; min-height: 44px; }
-.a-go { min-width: 44px; justify-content: flex-end; color: var(--mut2); }
+.a-go, .l-table td a.a-go { min-width: 44px; justify-content: flex-end; color: var(--mut2); }
 
 /* Operator actions */
 .a-sub { display: grid; gap: var(--sp2); padding-top: var(--sp3); border-top: 1px solid var(--linea); margin-top: var(--sp3); }
@@ -23,12 +23,15 @@
 .a-field input { border: 0; width: 100%; font: inherit; font-size: 17px; font-weight: 600; color: var(--hierro); }
 /* Unit before the figure, as in the hero amounts; 44px for the small button in the action cards. */
 .a-kpis { align-items: stretch; }
-.a-kpis .l-kpi b small { margin: 0 6px 0 0; }
+.a-kpis .l-kpi b small { margin: 0 6px 0 0; font-size: 18px; color: inherit; letter-spacing: -.01em; }
 .a-col .l-btn.sm { min-height: 44px; }
 .a-field .l-input { align-items: center; }
-.a-dec { font-size: 24px; font-weight: 600; color: var(--mut2); letter-spacing: -.01em; margin-left: -6px; }
 .a-edit { background: #fff; color: var(--hierro); box-shadow: var(--shadow); }
 @container app (min-width: 900px) {
-  .a-col { gap: 20px; } .a-col.a-mk { gap: 14px; }
-  .l-main:has(.a-mk) .l-top.sub .l-h1 { font-size: 28px; line-height: 34px; }
+  .a-col { gap: 20px; } .a-col.a-mk { gap: 14px; } .a-col.a-sec { gap: 10px; }
+  /* 44px link in a 67px row, the prototype's row height */
+  .l-table td:has(.a-lnk) { padding-top: 11px; padding-bottom: 11px; }
 }
+/* The loan-to-value pill in a line row (the prototype's .ltv). */
+.a-mk .l-row .l-chip { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; line-height: 16px; }
+.a-col.a-sec { gap: 10px; }

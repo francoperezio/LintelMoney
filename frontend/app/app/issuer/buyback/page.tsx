@@ -42,7 +42,7 @@ function Desk({ s }: { s: MarketSnapshot }) {
     </button>
   );
   return (
-    <div className="l-wide i-stack">
+    <div className={due.length ? "l-wide i-stack" : "i-stack"}>{/* the issuer's 640px column; wide only for the table */}
       <Hero label="Lines to buy back">
         <Amount value={due.length} currency={due.length === 1 ? "line" : "lines"} after />
         {due.length > 0 && <p className="l-hint">{amount(total, t)} to pay in total</p>}

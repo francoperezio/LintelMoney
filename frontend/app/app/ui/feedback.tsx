@@ -82,10 +82,12 @@ export function Actions({ actions }: { actions: Action[] }) {
 export function Success({ title, subtitle, hash, actions = [] }: { title: string; subtitle?: ReactNode; hash?: string; actions?: Action[] }) {
   return (
     <section className="l-success l-enter" aria-live="polite">
-      <span className="l-success-mark" aria-hidden="true"><Icon name="check" size={44} /></span>
-      <h2>{title}</h2>
-      {subtitle && <p>{subtitle}</p>}
-      {hash && <TxLink hash={hash}>View on explorer</TxLink>}
+      <div className="l-success-b">
+        <span className="l-success-mark" aria-hidden="true"><Icon name="check" size={44} /></span>
+        <h2>{title}</h2>
+        {subtitle && <p>{subtitle}</p>}
+        {hash && <TxLink hash={hash}>View on explorer</TxLink>}
+      </div>
       {actions.length > 0 && <Actions actions={actions} />}
     </section>
   );

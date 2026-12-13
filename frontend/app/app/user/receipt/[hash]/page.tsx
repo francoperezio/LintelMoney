@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { loadMovement, type Movement } from "../../../../../lib/activity";
 import type { MarketSnapshot } from "../../../../../lib/market";
 import { Icon } from "../../../icons";
-import { Amount, Chip, Hero, ListRows, Mini, Tech, Top, TxLink, useToast } from "../../../ui";
+import { Chip, ListRows, Mini, Tech, Top, TxLink, useToast } from "../../../ui";
 import { date, Gate, money, movIcon } from "../../shared";
 import "../../user.css";
 
@@ -40,23 +40,21 @@ function Body({ s }: { s: MarketSnapshot }) {
   const share = () => navigator.clipboard.writeText(`${x.title} · ${t.ticker} ${money(abs, t)} · ${when} · ${hash}`).then(() => toast("Receipt copied"), () => toast("Copy did not work"));
   return (
     <>
-      <Hero>
-        <div className="u-center">
-          <span className="l-check"><Icon name={movIcon(x)} size={26} /></span>
-          <p className="l-label">{x.title}</p>
-          <Amount value={money(abs, t)} currency={t.ticker} after />
-          <Chip><Icon name="check" size={14} />Confirmed · {date(x.time)}</Chip>
-        </div>
-      </Hero>
+      <section className="l-hero u-comp">
+        <span className="l-check"><Icon name={movIcon(x)} size={26} /></span>
+        <p className="l-label">{x.title}</p>
+        <p className="u-monto">{money(abs, t)}<small>{t.ticker}</small></p>
+        <Chip><Icon name="check" size={14} />Confirmed · {date(x.time)}</Chip>
+      </section>
       <div className="l-two">
-        <Mini icon={x.net > 0n ? "receive" : x.net < 0n ? "send" : "activity"} label="Movement" value={x.net > 0n ? "In" : x.net < 0n ? "Out" : "No dollars moved"} />
+        <Mini icon={x.net > 0n ? "receive" : x.net < 0n ? "send" : "activity"} label="Movement" value={x.net > 0n ? "In" : x.net < 0n ? "Out" : "None"} />
         <Mini icon="activity" label="Date" value={date(x.time)} />
       </div>
-      <section className="l-sheet lst">
+      <section className="l-sheet lst u-rows">
         <ListRows rows={[["Time", when], ["Transaction", <TxLink key="h" hash={hash} />]]} />
       </section>
       <Tech label="Chain data" rows={[["Action", x.label ?? "Not built by Lintel"], ["Network", "Cardano Preprod"], ["Hash", <span key="h" className="l-mono">{hash}</span>]]} />
-      <div className="l-foot">
+      <div className="l-pie">
         <button type="button" className="l-btn alt" onClick={() => void share()}><Icon name="send" size={18} />Share</button>
       </div>
     </>

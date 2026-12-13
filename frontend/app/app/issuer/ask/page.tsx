@@ -7,7 +7,7 @@ import { summarize, type Chart } from "../../../../lib/issuer";
 import type { MarketSnapshot } from "../../../../lib/market";
 import { Dots } from "../../shell";
 import { Bars, Series } from "../../ui/drawings";
-import { Sheet, Tech, Top } from "../../ui";
+import { Tech, Top } from "../../ui";
 import { AskForm, IssuerGate, Suggestions, useWidth } from "../gate";
 import "../issuer.css";
 
@@ -40,12 +40,12 @@ function Chat({ s }: { s: MarketSnapshot }) {
 
   return (
     <>
-      <Top back="/app/issuer" title="Ask your data" />
+      <Top back="/app/issuer" title="Your data" />
       {turns.length === 0 && (
-        <Sheet>
-          <p className="l-p">Ask about your tokens in Lintel today: supply, what is locked in loans, what is borrowed against it, and the state of the lines.</p>
+        <div className="i-bubble ai">
+          <p>Ask about your tokens in Lintel today: supply, what is locked in loans, what is borrowed against it, and the state of the lines.</p>
           <Suggestions onAsk={(q) => void ask(q)} disabled={busy} />
-        </Sheet>
+        </div>
       )}
       <ol className="i-chat" aria-live="polite">
         {turns.map((t) => (
@@ -57,7 +57,7 @@ function Chat({ s }: { s: MarketSnapshot }) {
           </li>
         ))}
       </ol>
-      <Tech label="Where does this come from?" rows={[
+      <Tech label="Where does it come from?" rows={[
         ["Source", "Chain reads on Cardano Preprod"],
         ["As of", new Date(s.asOf).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC"],
         ["Covers", "Current figures only; no history is stored"],

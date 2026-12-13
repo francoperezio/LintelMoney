@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { formatUnits, short } from "../../lib/assets";
 import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LineState, type MarketState, type Need, type Stocky, type Token } from "../../lib/market";
@@ -126,23 +127,38 @@ function Frame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [market, setMarket] = useState<MarketState | null>(null);
   const [tick, setTick] = useState(0);
+  const readFor = useRef<unknown>(undefined);
   const connected = wallet.status === "connected";
   const preprod = connected && wallet.networkId === 0 ? wallet.api : null;
 
   useEffect(() => {
     let current = true;
-    void loadMarket(preprod).then((state) => { if (current) setMarket(state); });
+    // A refresh that fails keeps the last good read of the same wallet on screen; the next one replaces it.
+    void loadMarket(preprod).then((state) => {
+      if (!current) return;
+      const same = readFor.current === preprod;
+      if (state.status === "live") readFor.current = preprod;
+      setMarket((last) => (state.status === "error" && last?.status === "live" && same ? last : state));
+    });
     return () => { current = false; };
   }, [preprod, tick]);
 
   const refreshWallet = wallet.refresh;
-  // Everything on screen follows the chain without Ctrl-R: a read every 20 s (about one block) while the tab is
-  // visible, and one on coming back to it. Covers dollars and assets received from other wallets and others' actions.
+  // Everything on screen follows the chain without Ctrl-R: a read every 60 s while the tab is visible, and one on
+  // coming back to it unless the last was under 30 s ago. Each read is a burst of provider requests, and the provider
+  // rate-limits: keep this slow. A transaction's own screen reloads right after it, so nothing waits on this timer.
   useEffect(() => {
-    const again = () => { if (document.visibilityState === "visible") { setTick((t) => t + 1); refreshWallet().catch(() => {}); } };
-    const timer = setInterval(again, 20_000);
-    document.addEventListener("visibilitychange", again);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", again); };
+    let last = Date.now();
+    const again = (gap: number) => {
+      if (document.visibilityState !== "visible" || Date.now() - last < gap) return;
+      last = Date.now();
+      setTick((t) => t + 1);
+      refreshWallet().catch(() => {});
+    };
+    const back = () => again(30_000);
+    const timer = setInterval(() => again(0), 60_000);
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
   }, [refreshWallet]);
 
   // A stale price pauses a market: when a price is over an hour old, ask the demo operator to republish (it only signs
@@ -188,7 +204,7 @@ function Frame({ children }: { children: ReactNode }) {
   const layers = <>{role && <TabBar role={role} pathname={pathname} />}<div id="l-layer" /></>;
 
   return (
-    <div className={`l-frame${role ? " has-side" : ""}${phone ? " is-phone" : ""}`}>
+    <div className={`l-frame${role ? " has-side" : ""}${phone ? " is-phone" : ""}${role?.subs && !(Array.isArray(role.subs) ? role.subs : role.tabs.map((t) => t.href)).includes(pathname) ? " is-sub" : ""}`}>
       <header className="l-strip">
         <Link href="/" className="l-brand" aria-label="Lintel, back to the landing"><Symbol /><Wordmark /></Link>
         <nav className="l-roles" aria-label="See the app as">
@@ -288,7 +304,8 @@ function Wordmark() {
 
 /** Desktop nav (≥900px): optional primary button, the role's tabs, an optional section, and who is acting. */
 function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
-  const items = [...role.tabs, ...(role.section?.items ?? []), ...(role.cta ? [role.cta] : [])];
+  // Where every non-tab screen is a sub-screen (`subs`), the button is never the current item: its tab stays lit, as in the prototype.
+  const items = [...role.tabs, ...(role.section?.items ?? []), ...(role.cta && !role.subs ? [role.cta] : [])];
   const current = activeHref(pathname, items.map((i) => i.href));
   const link = (i: { href: string; label: string; icon: string }) => (
     <Link key={i.href} href={i.href} className="l-navi" aria-current={current === i.href ? "page" : undefined}>{i.icon.startsWith("asset:") ? <AssetChip ticker={i.icon.slice(6)} /> : <Icon name={i.icon} />}{i.label}</Link>
@@ -307,10 +324,34 @@ function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
 /** Phone nav (<900px): a pill with the role's tabs (icons) and, beside it, the round primary action; the highlighted tab is the longest matching prefix. */
 function TabBar({ role, pathname }: { role: RoleNav; pathname: string }) {
   const current = activeHref(pathname, role.tabs.map((t) => t.href));
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [open]);
+  const layer = open && typeof document !== "undefined" ? document.getElementById("l-layer") : null;
   return (
     <nav className="l-tabbar" aria-label={role.title}>
       <div className="pill">{role.tabs.map((t) => <Link key={t.href} href={t.href} className="l-tab" aria-label={t.label} aria-current={current === t.href ? "page" : undefined}><Icon name={t.icon} size={22} /></Link>)}</div>
-      {role.cta && <Link href={role.cta.href} className="more" aria-label={role.cta.label}><Icon name={role.cta.icon} size={26} /></Link>}
+      {role.more
+        ? <button type="button" className="more" aria-label={role.more.slice(0, 3).map((m) => m.label).join(", ")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="borrow" size={26} /></button>
+        : role.cta && <Link href={role.cta.href} className="more" aria-label={role.cta.label}><Icon name={role.cta.icon} size={26} /></Link>}
+      {/* The "+" sheet, in the frame's layer like the signing sheet. */}
+      {layer && role.more && createPortal(
+        <div className="l-scrim" onClick={() => setOpen(false)}>
+          <div className="l-more" role="dialog" aria-modal="true" aria-labelledby="l-more-t" onClick={(e) => e.stopPropagation()}>
+            <span className="asa" aria-hidden="true" />
+            <h2 id="l-more-t">What do you want to do?</h2>
+            {role.more.map((m, i) => (
+              <Link key={m.href} href={m.href} className={`l-oph${i === 0 ? " pri" : ""}`} onClick={() => setOpen(false)} autoFocus={i === 0}>
+                <span className="c"><Icon name={m.icon} size={22} /></span><span><b>{m.label}</b><small>{m.sub}</small></span><Icon name="chevron" />
+              </Link>
+            ))}
+          </div>
+        </div>, layer)}
     </nav>
   );
 }

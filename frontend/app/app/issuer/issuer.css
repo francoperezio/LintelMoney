@@ -61,3 +61,18 @@
 .i-ok > .l-btns > .l-btn:nth-child(2) { --i: 1; } .i-ok > .l-btns > .l-btn:nth-child(3) { --i: 2; }
 @keyframes i-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
 @keyframes i-ring { from { opacity: .5; transform: scale(1); } to { opacity: 0; transform: scale(1.7); } }
+
+/* px-issuer: the prototype's values for t-panel and t-chat (one 640px column, 14px apart on desktop) */
+@container app (min-width: 900px) { .l-main:has(> .i-page) { gap: 14px; } }
+.l-hero.i-hero { padding-top: 20px; } /* t-panel sets 20, not the shared 18 */
+.i-hero .i-chart { margin-top: 10px; } /* 18px with the hero gap */
+.l-sheet.i-ask { gap: 0; }
+.i-ask .i-askf { margin-top: 14px; }
+.i-askf input { height: 48px; } .i-askf button { width: 48px; height: 48px; }
+.i-sugs { margin-top: 10px; } .i-sug { min-height: 44px; }
+.i-bubble.ai { box-shadow: none; }
+.i-chat:empty { display: none; } /* stays mounted for aria-live, takes no gap */
+.i-bubble.ai .i-chart, .i-bubble.ai .i-sugs { margin-top: 16px; }
+.i-byasset { background: #fff; border-radius: 20px; padding: 4px 18px; margin-top: 4px; }
+@container app (min-width: 900px) { .l-main > .i-askfoot { margin-top: 0; background: #fff; border-radius: 24px; padding: 20px; box-shadow: var(--shadow); } }
+/* end px-issuer */

@@ -5,28 +5,29 @@ import { useState } from "react";
 
 import { Icon } from "../icons";
 
+import { formatShort } from "../../../lib/assets";
 import type { MarketSnapshot } from "../../../lib/market";
 import { AssetChip, AssetStack, Avatar, Chip, Hero, Amount, Notice, Pattern, Row } from "../ui";
-import { capOf, date, Gate, heldOf, money, MovementRows, owing, owned, perUnit, useActivity, usePlan, type Owned } from "./shared";
+import { capOf, date, fmt, Gate, heldOf, money, movAmount, MovementRows, num, owing, owned, perUnit, useActivity, type Owned } from "./shared";
 import "./user.css";
 
 /** Home: greeting, the folder card (your loan or what you can borrow · your assets), the assets and featured cards, movements. */
 export default function Home() {
   return (
     <>
-      <header className="l-top u-hello l-wide"><Avatar letter="U" /><span>Hello</span></header>
+      <header className="l-top u-hello l-wide l-only-m"><Avatar letter="U" /><span>Hello</span></header>
+      <header className="l-top l-wide l-only-d"><div><p className="l-label">Home</p><h1 className="l-h1">Hello</h1></div></header>
       <Gate>{(s) => <Body s={s} />}</Gate>
     </>
   );
 }
 
 function Body({ s }: { s: MarketSnapshot }) {
-  const t = s.tokens.stable, me = s.wallet!;
+  const t = s.tokens.stable;
   const debt = owing(s), first = debt[0];
   const total = debt.reduce((a, o) => a + o.line.debt, 0n);
   const cap = s.markets.reduce((a, m) => a + capOf(s, m).cap, 0n);
   const risky = owned(s).find((o) => o.line.state !== "healthy");
-  const plan = usePlan(first);
   const activity = useActivity(s, 4);
   const [tab, setTab] = useState<"home" | "assets">("home");
   const [open, setOpen] = useState(false);
@@ -37,7 +38,7 @@ function Body({ s }: { s: MarketSnapshot }) {
   return (
     <div className="l-wide u-stack">
       {risky && <Risk o={risky} />}
-      <div className="u-home">
+      <div className="l-dg2 u-home">
         <div>
           <div className="u-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === "home"} onClick={() => setTab("home")}>Home</button>
@@ -46,18 +47,15 @@ function Body({ s }: { s: MarketSnapshot }) {
           {tab === "home" ? (
             <Hero label={<Link className="u-lnk" href={total > 0n ? "/app/user/loan" : "/app/user/borrow"}>{total > 0n ? "Your loan" : "You can borrow"} <Icon name="chevron" size={14} /></Link>} actions={[
               { label: "Borrow", icon: "borrow", href: "/app/user/borrow", primary: true },
-              { label: "Pay", icon: "pay", href: debt.length ? "/app/user/pay" : "/app/user/loan" },
-              { label: "Send", icon: "send", href: "/app/user/send" },
-              { label: "Receive", icon: "receive", href: "/app/user/receive" },
+              { label: "Repay", icon: "repay", href: debt.length ? "/app/user/pay" : "/app/user/loan" },
+              { label: "Collateral", icon: "loan", href: COLLATERAL },
             ]}>
-              <Amount value={money(total > 0n ? total : cap, t)} currency={t.ticker} after />
-              <div className="u-chips">
+              <Amount value={fmt(num(total > 0n ? total : cap, t))} currency={t.ticker} after />
+              <div>
                 {total > 0n
-                  ? <Chip tone={first?.line.state === "liquidatable" ? "bad" : first?.line.state === "watch" ? "warn" : undefined} href="/app/user/loan"><Icon name="loan" size={14} />Loan at {ltv.toFixed(0)} % of collateral</Chip>
+                  ? <Chip tone={first?.line.state === "liquidatable" ? "bad" : first?.line.state === "watch" ? "warn" : undefined} href={COLLATERAL}><Icon name="loan" size={14} />Collateral at {ltv.toFixed(0)} %<span className="ch"><Icon name="chevron" size={14} /></span></Chip>
                   : <Chip><Icon name="loan" size={14} />No loans</Chip>}
-                <Chip>Balance {t.ticker} {money(me.stable, t)}</Chip>
               </div>
-              {plan?.rows[0] && <p className="l-hint">Next suggested payment {date(plan.rows[0].due)}</p>}
             </Hero>
           ) : (
             <Hero label="Your assets">
@@ -66,22 +64,28 @@ function Body({ s }: { s: MarketSnapshot }) {
             </Hero>
           )}
         </div>
-        <div className="u-stack">
+        <div className="u-side">
           <div className="u-two">
-            <Link className="l-sheet u-tile" href="/app/user/assets"><AssetStack tickers={s.markets.map((m) => m.ticker)} /><span><small>Your assets</small><b>USD {money(assets, t)}</b></span></Link>
+            <Link className="l-sheet u-tile" href="/app/user/assets"><AssetStack tickers={s.markets.map((m) => m.ticker)} /><span><small>Your assets</small><b>USD {formatShort(assets, t.decimals, 0)}</b></span></Link>
             <Link className="l-feat" href="/app/user/borrow"><Pattern /><b>{cap >= 100n * 10n ** BigInt(t.decimals) ? <>Borrow {money(cap, t)}<br />{t.ticker} more</> : <>Simulate<br />a loan</>}</b><span>Simulate</span></Link>
           </div>
-          <section className="l-sheet u-movs" data-open={open}>
+          <section className="l-sheet u-movs l-only-m" data-open={open}>
             <button type="button" className="u-movs-h" aria-expanded={open} onClick={() => setOpen(!open)}>
-              <Icon name="activity" /><b>Movements</b><small>{!open && latest ? `${latest.title} · ${date(latest.time)}` : ""}</small><Icon name="chevron" size={18} />
+              <Icon name="activity" /><b>Activity</b><small>{!open && latest ? `${date(latest.time)} ${movAmount(latest, t)}` : ""}</small><Icon name="chevron" size={18} />
             </button>
             <div className="u-movs-l"><MovementRows list={activity} t={t} /><Link className="u-more" href="/app/user/activity">See all</Link></div>
+          </section>
+          <section className="l-sheet lst u-movd l-only-d">
+            <div className="l-sech"><h2 className="l-h2">Activity</h2><Link className="u-more" href="/app/user/activity">See all</Link></div>
+            <div><MovementRows list={Array.isArray(activity) ? activity.slice(0, 3) : activity} t={t} /></div>
           </section>
         </div>
       </div>
     </div>
   );
 }
+
+const COLLATERAL = "/app/user/loan?view=collateral";
 
 /** The banner for the first line in watch or past the liquidation line. */
 function Risk({ o }: { o: Owned }) {

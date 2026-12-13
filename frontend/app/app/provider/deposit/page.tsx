@@ -7,7 +7,7 @@ import { parseUnits } from "../../../../lib/assets";
 import type { MarketSnapshot } from "../../../../lib/market";
 import { sharesFor } from "../../../../lib/quote";
 import { amount, percent, Sign } from "../../shell";
-import { Amount, AmountInput, Chip, Chips, Hero, Notice, Segmented, Tech, Top } from "../../ui";
+import { Amount, Chip, Chips, Hero, Notice, Segmented, Tech, Top } from "../../ui";
 import { Flow, pickMarket, PoolRing, position, shortName, usd, WithSnapshot } from "../shared";
 
 const PRESETS = ["1000", "10000", "50000"];
@@ -33,8 +33,11 @@ function Deposit({ s }: { s: MarketSnapshot }) {
       <h2 className="l-q">Where and how much?</h2>
       <Segmented label="Market" value={ix} onChange={setIx} options={s.markets.map((x) => ({ value: x.ix, label: shortName(x) }))} />
       {!p ? <Notice title="No pool yet">The operator has not created this market&apos;s pool.</Notice> : <>
-        <Chips label="Quick amounts" value={PRESETS.find((x) => x === text)} onPick={setText} options={PRESETS.map((x) => ({ value: x, label: Number(x).toLocaleString("en") }))} />
-        <AmountInput label={`Or type how much ${t.ticker}`} value={text} onChange={setText} currency={t.ticker} />
+        <div className="p-pick">
+          <Chips label="Quick amounts" value={PRESETS.find((x) => x === text)} onPick={setText} options={PRESETS.map((x) => ({ value: x, label: Number(x).toLocaleString("en") }))} />
+          <input className="p-other" inputMode="decimal" placeholder="Other" aria-label={`Or type how much ${t.ticker}`}
+            value={PRESETS.includes(text) ? "" : text} onChange={(e) => setText(e.target.value)} />
+        </div>
         <Hero label="You would earn a month">
           <Amount value={usd(monthly, t)} currency={t.ticker} />
           <div><Chip>Yields {percent(p.supplyRateBps)} a year</Chip></div>
@@ -54,7 +57,7 @@ function Deposit({ s }: { s: MarketSnapshot }) {
           ["You hold now", amount(position(m).value, t)],
           ["Action", "Deposit"],
         ]} />
-        <div className="l-foot">
+        <div className="l-pie">
           <Sign label={`Deposit ${t.ticker} ${usd(qty, t)}`} market={m.ix}
             problem={qty <= 0n ? "Type an amount" : me && qty > me.stable ? `You hold ${amount(me.stable, t)}` : shares <= 0n ? "Too small to buy a share" : null}
             build={(st) => st.deposit(qty)} />

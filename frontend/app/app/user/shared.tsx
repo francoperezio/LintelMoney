@@ -32,7 +32,7 @@ export function Gate({ children }: { children: (s: MarketSnapshot) => ReactNode 
   const wallet = useWallet();
   // A Flow's success lives here, above the panels: the reload after a transaction can unmount the panel that signed it.
   const [done, setDone] = useState<Done | null>(null);
-  if (done) return <Success title={done.title} subtitle={done.subtitle} hash={done.hash} actions={[{ label: "View receipt", href: RECEIPT(done.hash) }, ...done.next.map((a) => ({ ...a, alt: true }))]} />;
+  if (done) return <Success title={done.title} subtitle={done.subtitle} hash={done.hash} actions={[{ label: "View receipt", href: RECEIPT(done.hash), alt: true }, ...done.next]} />;
   return <ShowDone.Provider value={setDone}><Gated market={market} connected={connected} networkId={networkId} wallet={wallet}>{children}</Gated></ShowDone.Provider>;
 }
 
@@ -107,7 +107,7 @@ export function Flow({ title, subtitle, next = [], children }: { title: string; 
   const show = useContext(ShowDone);
   const [hash, setHash] = useState<string | null>(null);
   const toast = useToast();
-  if (hash) return <Success title={title} subtitle={subtitle} hash={hash} actions={[{ label: "View receipt", href: RECEIPT(hash) }, ...next.map((a) => ({ ...a, alt: true }))]} />;
+  if (hash) return <Success title={title} subtitle={subtitle} hash={hash} actions={[{ label: "View receipt", href: RECEIPT(hash), alt: true }, ...next]} />;
   return <DoneContext.Provider value={(label, h) => { if (show) show({ title, subtitle, next, hash: h }); else setHash(h); toast(`${label}: on-chain`); }}>{children}</DoneContext.Provider>;
 }
 
@@ -138,8 +138,8 @@ export function MovementRows({ list, t, empty = "No movements yet.", time }: { l
   if (list === "error") return <p className="l-hint">The chain provider did not answer. Try again in a moment.</p>;
   if (!list.length) return <p className="l-hint">{empty}</p>;
   return <>{list.map((x) => (
-    <Row key={x.hash} chip={<span className="l-ficha"><Icon name={movIcon(x)} size={18} /></span>} name={x.title} href={RECEIPT(x.hash)} chevron
+    <Row key={x.hash} chip={<span className="l-ficha"><Icon name={movIcon(x)} size={18} /></span>} name={x.title} href={RECEIPT(x.hash)}
       sub={time ? new Date(x.time).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC" : date(x.time)}
-      value={movAmount(x, t)} positive={x.net > 0n} />
+      value={movAmount(x, t)} />
   ))}</>;
 }

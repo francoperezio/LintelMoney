@@ -35,7 +35,7 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
               <p className="l-label">Price</p>
               <StatusChip tone={fresh ? "ok" : "bad"}>{fresh ? "Price up to date" : m.price ? `No fresh price for ${since}` : "No price yet"}</StatusChip>
             </div>
-            <Amount value={<Dec text={priceText(s, m)} />} currency="USD" />
+            <Amount value={priceText(s, m)} currency="USD" />
             {!m.price && <p className="l-hint">No price published yet</p>}
           </Hero>
           {minis}
@@ -48,10 +48,9 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
             <p className="l-label">Health</p>
             <HealthBar {...health(m)} />
           </Sheet>
-          <section className="a-col" aria-label="To watch">
-            <div className="l-sech"><h2 className="l-h2">To watch</h2></div>
+          <section className="a-col a-sec" aria-label="To watch">
+            <div className="l-sech"><h2 className="l-h2">{watch.length || m.lines.length === 0 ? "To watch" : "Largest lines"}</h2></div>
             {m.lines.length === 0 ? <Empty title="No open lines" /> : <>
-              {watch.length === 0 && <p className="l-hint">No line near the threshold. The largest are below.</p>}
               <section className="l-sheet lst">
                 {shown.map((l) => (
                   <Row key={l.id} name={owner(l.ownerKey)} sub={`Owes ${t.ticker} ${usd(l.debt, t)}`}
@@ -81,12 +80,6 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
       </div>
     </>
   );
-}
-
-/** A figure with its decimals dimmed, as "2,640" + ".00". */
-function Dec({ text }: { text: string }) {
-  const i = text.lastIndexOf(".");
-  return i < 0 ? <>{text}</> : <>{text.slice(0, i)}<span className="a-dec">{text.slice(i)}</span></>;
 }
 
 export function Market({ slug }: { slug: string }) {

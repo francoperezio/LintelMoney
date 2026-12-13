@@ -78,7 +78,7 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 The app is branded **Lintel**. The landing is `/`; every other screen sits in one frame (`app/app/shell.tsx`: sidebar from 900px, bottom tabs below, role pills on top) and its routes are declared per role in `app/app/nav.ts`:
 
-- **User** (`/app/user`): Home, `borrow` (lock an asset, open a line, first payment), `loan` (health, add collateral, close), `send`, `pay`, `receive` (QR from `lib/qr.ts`), `assets`, `activity`, `receipt/<hash>`.
+- **User** (`/app/user`; phone tabs are Home, Assets and Activity, the rest are sub-screens without the bottom bar, and Send and Receive sit in the "+" sheet and the sidebar's "Dollars" section; `loan?view=collateral` is the collateral view): Home, `borrow` (lock an asset, open a line, first payment), `loan` (health, add collateral, close), `send`, `pay`, `receive` (QR from `lib/qr.ts`), `assets`, `activity`, `receipt/<hash>`.
 - **Lender** (`/app/provider`): Deposits, `deposit`, `withdraw`.
 - **Lintel**, the operator (`/app/admin`): Markets, `borrowers`, `<ticker>` (publish the price, reserve, settings; lines the issuer may buy back are listed read only).
 - **Issuer** (`/app/issuer`): Panel, `ask` (Ask your data), `tools` (any wallet gets test tokens through `/api/issuer`, which signs with `ISSUER_MNEMONIC`; the issuer key mints, transfers and proposes KYC holders), `buyback` (the issuer, the market's `buyer`, liquidates lines past the threshold or past due through `/api/issuer/buyback`, signed with the same key).

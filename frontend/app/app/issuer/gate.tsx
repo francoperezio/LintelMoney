@@ -12,7 +12,7 @@ export function IssuerGate({ children }: { children: (s: MarketSnapshot) => Reac
   const { market } = useApp();
   if (market.status === "none") return <Empty title="No market on preprod yet">The deployment file has no market, so there is nothing to read.</Empty>;
   if (market.status === "error") return <Notice tone="bad" title="The market could not be read">{market.reason}</Notice>;
-  return <>{children(market.snapshot)}</>;
+  return <><span hidden className="i-page" />{children(market.snapshot)}</>; // i-page: issuer.css sets the column gap from it
 }
 
 /** A callback ref and its element's content width, for the drawings. */

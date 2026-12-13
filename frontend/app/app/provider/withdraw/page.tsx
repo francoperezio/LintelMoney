@@ -37,10 +37,10 @@ function Withdraw({ s }: { s: MarketSnapshot }) {
       <Segmented label="Market" value={ix} onChange={(v) => { setIx(v); setPart(null); }} options={s.markets.map((x) => ({ value: x.ix, label: shortName(x) }))} />
       {!p ? <Notice title="No pool yet">The operator has not created this market&apos;s pool.</Notice> : <>
         {options.length > 0 && <Chips label="How much" value={pick?.pct} onPick={setPart}
-          options={options.map((o) => ({ value: o.pct, label: o.pct === 100 ? `All, ${usd(o.paid, t)}` : `${o.pct}%, ${usd(o.paid, t)}` }))} />}
+          options={options.map((o) => ({ value: o.pct, label: o.pct === 100 ? "All" : usd(o.paid, t) }))} />}
         <div className="l-two">
           <Mini icon={<AssetChip ticker={m.ticker} />} label="You have" value={`${t.ticker} ${usd(value, t)}`} />
-          <Mini icon="withdraw" label="Free today" value={`${t.ticker} ${usd(p.cash, t)}`} />
+          <Mini icon={<AssetChip ticker={t.ticker} />} label="Free today" value={`${t.ticker} ${usd(p.cash, t)}`} />
         </div>
         {value > p.cash && <p className="l-hint">Dollars lent to borrowers come back to the pool as they repay.</p>}
         <Tech rows={[
@@ -51,7 +51,7 @@ function Withdraw({ s }: { s: MarketSnapshot }) {
           ["Pool", `${m.ticker} market`],
           ["Action", "Withdraw"],
         ]} />
-        <div className="l-foot">
+        <div className="l-pie">
           <Sign label={pick ? `Withdraw ${t.ticker} ${usd(pick.paid, t)}` : "Withdraw"} market={m.ix}
             problem={m.shares <= 0n ? `You hold no ${m.ticker} deposit` : !pick ? "The pool has no free cash for that yet" : null}
             build={(st) => { sent.current = pick!.paid; return st.withdraw(pick!.shares); }} />
