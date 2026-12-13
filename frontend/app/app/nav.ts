@@ -7,7 +7,7 @@ export type RoleKey = "user" | "provider" | "admin" | "issuer";
 export type NavItem = { href: string; label: string; icon: string };
 export type RoleNav = {
   key: RoleKey;
-  /** Role pill in the top strip; `sub` is shown on the judges page. */
+  /** The role's name, as the shell and the judges page show it; `sub` is its chip on the judges page. */
   title: string;
   sub: string;
   tabs: NavItem[];

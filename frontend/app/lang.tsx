@@ -20,12 +20,14 @@ export function LangRoot({ children }: { children: ReactNode }) {
   return <Fragment key={lang}>{children}</Fragment>;
 }
 
+/** Saves the language and tells `LangRoot`. */
+export const pickLang = (l: Lang) => { try { localStorage.setItem(KEY, l); } catch { /* no storage: stays English */ } listeners.forEach((f) => f()); };
+
 /** EN / ES / PT switch. `className` is the host's segmented style (`l-disp l-mode` in the app, `lp-lang` on the landing). */
 export function LangToggle({ className }: { className: string }) {
-  const pick = (l: Lang) => { try { localStorage.setItem(KEY, l); } catch { /* no storage: stays English */ } listeners.forEach((f) => f()); };
   return (
     <div className={className} role="group" aria-label={t("Language")}>
-      {LANGS.map((l) => <button key={l} type="button" lang={l} aria-label={NAME[l]} aria-pressed={getLang() === l} onClick={() => pick(l)}>{l.toUpperCase()}</button>)}
+      {LANGS.map((l) => <button key={l} type="button" lang={l} aria-label={NAME[l]} aria-pressed={getLang() === l} onClick={() => pickLang(l)}>{l.toUpperCase()}</button>)}
     </div>
   );
 }

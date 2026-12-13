@@ -1,17 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { formatUnits, short } from "../../lib/assets";
-import { dateLocale, t } from "../../lib/i18n";
+import { dateLocale, getLang, t } from "../../lib/i18n";
 import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LineState, type MarketState, type Need, type Stocky, type Token } from "../../lib/market";
 import { useWallet, WalletProvider } from "../../lib/wallet";
-import { LangToggle } from "../lang";
+import { pickLang } from "../lang";
+import { COPY, ROLE_DEVICE, ROLE_HREF, type RoleId } from "./bar/copy";
+import { DemoBar, NextView } from "./bar/DemoBar";
+import { JudgesTour, useJudgesTour } from "./bar/JudgesTour";
 import { Icon } from "./icons";
-import { activeHref, roleOf, ROLES, type RoleNav } from "./nav";
+import { activeHref, roleOf, type RoleNav } from "./nav";
 import { addressUrl, SigningSheet, ToastProvider, TxLink, txUrl } from "./ui/feedback";
 import { AssetChip, ISO_PATHS } from "./ui";
 
@@ -191,9 +194,21 @@ function Frame({ children }: { children: ReactNode }) {
   const role = roleOf(pathname);
   const [device, setDevice] = useDevice();
   const phone = device === "phone";
+  const router = useRouter();
+  // Switching role applies its device (user on the phone, the rest on desktop); the judge may change it after.
+  const changeRole = useCallback((r: RoleId) => { setDevice(ROLE_DEVICE[r]); router.push(ROLE_HREF[r]); }, [setDevice, router]);
+  // The guide starts on the user's phone, and opens by itself only on a role's screen (never over the demo setup or the judges page).
+  const [tourOpen, openTour, closeTour] = useJudgesTour(() => { setDevice("phone"); if (role?.key !== "user") router.push(ROLE_HREF.user); }, Boolean(role));
+  const pickWallet = (w: "test" | "lace") => {
+    if (w === "test") { if (wallet.kind !== "demo") window.location.assign("/app/demo"); return; }
+    if (!wallet.installed) { window.open("https://www.lace.io", "_blank", "noopener"); return; }
+    if (wallet.kind !== "demo") { if (wallet.status !== "connected") void wallet.connect(); return; }
+    // Leaving the demo forgets its words, so ask first.
+    if (window.confirm(t("Leave the demo? This forgets the demo wallet in this browser."))) { wallet.disconnect(); void wallet.connect(); }
+  };
 
   const body = (
-    <div className="l-app">
+    <div className="l-app" data-guia={phone ? undefined : "app"}>
       <div className="l-body">
         {role && <Sidebar role={role} pathname={pathname} />}
         <main className="l-main">
@@ -209,44 +224,23 @@ function Frame({ children }: { children: ReactNode }) {
 
   return (
     <div className={`l-frame${role ? " has-side" : ""}${phone ? " is-phone" : ""}${role?.subs && !(Array.isArray(role.subs) ? role.subs : role.tabs.map((t) => t.href)).includes(pathname) ? " is-sub" : ""}`}>
-      <header className="l-strip">
-        <Link href="/" className="l-brand" aria-label={t("Lintel, back to the landing")}><Symbol /><Wordmark /></Link>
-        <nav className="l-roles" aria-label={t("See the app as")}>
-          {ROLES.map((r) => (
-            <Link key={r.key} href={`/app/${r.key}`} className="l-role" aria-current={role?.key === r.key ? "page" : undefined}>
-              <span className="ri"><Icon name={ROLE_ICON[r.key]} size={18} /></span><span><b>{t(r.title)}</b><small>{t(r.sub)}</small></span>
-            </Link>
-          ))}
-        </nav>
-        <div className="l-strip-side">
-          <div className="l-disp" role="group" aria-label={t("Device")}>
-            {(["phone", "desktop"] as const).map((d) => (
-              <button key={d} type="button" aria-pressed={device === d} onClick={() => setDevice(d)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{d === "phone" ? <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></> : <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>}</svg>
-                {d === "phone" ? t("Phone") : t("Desktop")}
-              </button>
-            ))}
-          </div>
-          <div className="l-disp l-mode" role="group" aria-label={t("Wallet")}>
-            <button type="button" aria-pressed={wallet.kind === "demo"} onClick={() => { if (wallet.kind !== "demo") window.location.assign("/app/demo"); }}>Demo</button>
-            <button type="button" aria-pressed={wallet.status === "connected" && wallet.kind !== "demo"} onClick={() => {
-              if (!wallet.installed) { window.open("https://www.lace.io", "_blank", "noopener"); return; }
-              if (wallet.kind !== "demo") { if (wallet.status !== "connected") void wallet.connect(); return; }
-              // Leaving the demo forgets its words, so ask first.
-              if (window.confirm(t("Leave the demo? This forgets the demo wallet in this browser."))) { wallet.disconnect(); void wallet.connect(); }
-            }}>Lace</button>
-          </div>
-          <LangToggle className="l-disp l-mode" />
-          <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>{t("For judges")}</Link>
-          <div className="l-strip-acct"><Account /></div>
-        </div>
-      </header>
-      {phone ? <Phone role={role}>{body}{layers}</Phone> : <>{body}{layers}</>}
+      <DemoBar
+        role={role?.key ?? null}
+        onRoleChange={changeRole}
+        device={device}
+        onDeviceChange={setDevice}
+        wallet={wallet.status !== "connected" ? null : wallet.kind === "demo" ? "test" : "lace"}
+        onWalletChange={pickWallet}
+        lang={getLang()}
+        onLangChange={pickLang}
+        onOpenGuide={openTour}
+        judgesHref="/app/judges"
+      />
+      {phone ? <Phone role={role} onRole={changeRole}>{body}{layers}</Phone> : <>{body}{layers}</>}
+      <JudgesTour open={tourOpen} lang={getLang()} onClose={closeTour} />
     </div>
   );
 }
-
-const ROLE_ICON: Record<string, string> = { user: "people", provider: "markets", admin: "assets", issuer: "chat" };
 
 /** Phone or desktop, from the judge bar; kept in localStorage. Under 900px wide there is no choice: the page is the phone. */
 function useDevice(): ["phone" | "desktop", (d: "phone" | "desktop") => void] {
@@ -258,11 +252,12 @@ function useDevice(): ["phone" | "desktop", (d: "phone" | "desktop") => void] {
     wide.addEventListener("change", read);
     return () => wide.removeEventListener("change", read);
   }, []);
-  return [device, (d) => { try { localStorage.setItem("lintel.device", d); } catch { /* best effort */ } set(d); }];
+  const pick = useCallback((d: "phone" | "desktop") => { try { localStorage.setItem("lintel.device", d); } catch { /* best effort */ } set(window.matchMedia("(min-width: 900px)").matches ? d : "desktop"); }, []);
+  return [device, pick];
 }
 
 /** The app inside a phone (island, status bar, home indicator), scaled to fit the window, with who you are beside it. */
-function Phone({ role, children }: { role: RoleNav | null; children: ReactNode }) {
+function Phone({ role, onRole, children }: { role: RoleNav | null; onRole: (r: RoleId) => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const fit = () => {
@@ -277,8 +272,8 @@ function Phone({ role, children }: { role: RoleNav | null; children: ReactNode }
   }, []);
   return (
     <div className="l-stage">
-      {role && <section className="l-info" aria-live="polite"><p className="eb">{t("You are seeing the app as")}</p><h2>{t(role.title)}</h2><p>{t(ROLE_DESC[role.key]!)}</p></section>}
-      <div className="l-phone" ref={ref}>
+      {role && <section className="l-info" aria-live="polite"><p className="eb">{t("You are seeing the app as")}</p><h2>{t(role.title)}</h2><p>{t(ROLE_DESC[role.key]!)}</p><p className="l-try"><b>{COPY[getLang()].stage.tryThis}</b> {COPY[getLang()].roles[role.key].tryThis}</p><NextView role={role.key} lang={getLang()} onRoleChange={onRole} /></section>}
+      <div className="l-phone" ref={ref} data-guia="app">
         <div className="l-screen">
           <div className="l-island" aria-hidden="true" />
           <div className="l-sbar" aria-hidden="true"><span>9:41</span><span /></div>

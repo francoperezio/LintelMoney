@@ -29,36 +29,11 @@ a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction 
 .l-brand .l-iso { color: var(--porton); } /* the mark keeps its orange; the word is ink, or white on the dark strip */
 .l-iso { width: 26px; height: 22px; } .l-logo { height: 17px; width: auto; }
 .l-symbol { display: inline-flex; }
-/* Judge bar: dark, role pills with an icon, device switch, For judges and the wallet. */
-.l-strip { background: #121212; color: #F2F2F2; padding: 10px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.l-strip > .l-brand { color: #FFFFFF; }
-.l-roles { display: flex; gap: 4px; background: #1E1E1E; padding: 4px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
-.l-roles::-webkit-scrollbar { display: none; }
-.l-role { border: 0; background: transparent; color: #C7C7C7; border-radius: 999px; padding: 6px 16px 6px 8px; display: flex; align-items: center; gap: 10px; text-align: left; min-height: 44px; white-space: nowrap; text-decoration: none; }
-.l-role:hover { background: #2A2A2A; }
-.l-role .ri { width: 32px; height: 32px; border-radius: 50%; background: #2A2A2A; display: grid; place-items: center; }
-.l-role b { display: block; font-weight: 600; font-size: 15px; line-height: 18px; } .l-role small { display: block; font-size: 12px; color: #9A9A9A; line-height: 15px; }
-.l-role[aria-current="page"] { background: #F2F2F2; color: #1A1A1A; } .l-role[aria-current="page"] .ri { background: #E6E6E6; } .l-role[aria-current="page"] small { color: #6B6B6B; }
-.l-strip-side { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
-.l-disp { display: none; gap: 2px; background: #1E1E1E; padding: 3px; border-radius: 999px; }
-.l-disp button { border: 0; background: none; color: #C7C7C7; border-radius: 999px; height: 34px; padding: 0 12px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
-.l-disp button[aria-pressed="true"] { background: #F2F2F2; color: #1A1A1A; }
-.l-mode { display: flex; } .l-mode button[aria-pressed="true"] { background: var(--porton); color: #fff; }
 .l-jlink, .l-wbtn { min-height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; border: 0; }
-.l-jlink { color: #9A9A9A; background: none; }
-.l-jlink:hover, .l-jlink[aria-current="page"] { color: #F2F2F2; background: #1E1E1E; }
 .l-wbtn { background: #F2F2F2; color: #1A1A1A; }
 .l-wbtn.alt { background: #1E1E1E; color: #F2F2F2; }
 .l-wbtn:disabled { opacity: .6; cursor: default; }
 .l-jnote { padding: var(--sp2) var(--sp3); border-radius: var(--r1); background: var(--peligro-f); color: var(--peligro); font-size: 14px; }
-@media (max-width: 899px) { .l-roles { order: 3; flex-basis: 100%; } .l-role { flex: 1 0 auto; } .l-role small { display: none; } .l-logo { display: none; } }
-/* On a real phone the four roles fit without scrolling: names only. */
-@media (max-width: 480px) { .l-role .ri { display: none; } .l-role { padding: 6px 12px; justify-content: center; } }
-@media (min-width: 900px) {
-  .l-disp { display: flex; }
-  .l-strip { flex-wrap: nowrap; }
-  .has-side:not(.is-phone) .l-strip-acct { display: none; }
-}
 .l-acct-dot { width: 8px; height: 8px; border-radius: 50%; background: #3BA272; flex: none; display: inline-block; }
 /* The wallet: sidebar footer, or a pill in the judge bar where there is no sidebar. */
 .l-me { position: relative; }
@@ -141,7 +116,9 @@ a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction 
 .l-info { width: 320px; padding-top: 28px; display: flex; flex-direction: column; gap: 12px; }
 .l-info .eb { font-size: 13px; font-weight: 500; color: var(--mut); }
 .l-info h2 { font-size: 38px; line-height: 42px; letter-spacing: -.03em; font-weight: 700; }
-.l-info p:last-child { font-size: 15px; line-height: 22px; color: var(--mut); }
+.l-info .lb-next { align-self: flex-start; }
+.l-info .l-try b { color: var(--hierro); font-weight: 600; }
+.l-info p:not(.eb) { font-size: 15px; line-height: 22px; color: var(--mut); }
 .l-phone { width: 418px; height: 872px; border-radius: 64px; background: #1A1A1A; padding: 14px; position: relative; flex: none; transform-origin: top center; box-shadow: 0 0 0 2px #2A2A2A, 0 40px 80px -32px rgba(0,0,0,.45), 0 16px 32px -16px rgba(0,0,0,.3); }
 .l-phone::before, .l-phone::after { content: ""; position: absolute; width: 4px; background: #2A2A2A; border-radius: 2px; }
 .l-phone::before { left: -4px; top: 168px; height: 64px; box-shadow: 0 88px 0 #2A2A2A; }
