@@ -45,8 +45,8 @@ body:has(.lp) { background: #121212; }
 .lp-cta.line, .lp-cta.sm { background: transparent; color: var(--texto); box-shadow: inset 0 0 0 1.5px var(--texto); }
 .lp-cta.line:hover, .lp-cta.sm:hover { background: color-mix(in srgb, var(--texto) 10%, transparent); }
 .lp-cta.sm { height: 44px; padding: 0 18px; font-size: 14px; }
-.lp-cta.ink, .lp-cta.ink:active { background: var(--sobre-acento); color: var(--texto); }
-.lp-cta.ink:hover { background: var(--superficie); }
+.lp-cta.ink, .lp-cta.ink:active { background: var(--sobre-acento); color: #1A1A1A; }
+.lp-cta.ink:hover { background: #E6E6E6; }
 .lp-row { display: flex; flex-wrap: wrap; gap: 12px; }
 .lp-row > * { flex: 1 1 140px; }
 
