@@ -11,6 +11,9 @@ import { percent, useApp } from "./shell";
 type Task = Extract<Suggestion, { kind: "card" }>;
 const short = (q: bigint, t: Token) => formatShort(q, t.decimals);
 
+// ponytail: preprod still holds the markets under their first tickers; drop this when they are redeployed as lXAU, lXAG and lSPY.
+const DEPLOYED_AS: Record<string, string> = { tXAU: "lXAU", tXAG: "lXAG" };
+
 /** One small drawing per asset; the ticker beside it is the text, so it is decor. */
 export function AssetArt({ ticker }: { ticker: string }) {
   const art: Record<string, React.ReactElement> = {
@@ -33,7 +36,7 @@ export function AssetArt({ ticker }: { ticker: string }) {
   };
   return (
     <svg className="art" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
-      {art[ticker] ?? <>
+      {art[ticker] ?? art[DEPLOYED_AS[ticker] ?? ""] ?? <>
         <circle cx="32" cy="32" r="20" fill="#f3f3f3" stroke="#c9cdd9" strokeWidth="1.5" />
         <circle cx="32" cy="32" r="12" fill="none" stroke="#c9cdd9" strokeWidth="1.5" />
       </>}
