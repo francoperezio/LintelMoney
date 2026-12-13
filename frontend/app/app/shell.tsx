@@ -274,11 +274,16 @@ function Account({ role }: { role?: RoleNav }) {
         ) : <span className="l-wbtn"><i className="l-acct-dot" aria-hidden="true" />{short(address, 6, 4)}</span>}
       </summary>
       <div className="l-me-menu">
-        <p className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />{wallet.networkId === 0 ? "Preprod" : "Wrong network"}{ada ? <b>{ada} ADA</b> : null}</p>
-        <p className="l-me-addr l-mono">{address}</p>
-        <button type="button" onClick={copy}>{copied ? "Copied" : "Copy address"}</button>
-        <a href={addressUrl(address)} target="_blank" rel="noreferrer">View on explorer</a>
-        <button type="button" className="out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}>Disconnect</button>
+        <div className="l-me-head">
+          <span><small>Balance</small><b>{ada ?? "—"} <em>ADA</em></b></span>
+          <span className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />{wallet.networkId === 0 ? "Preprod" : "Wrong network"}</span>
+        </div>
+        <button type="button" className="l-me-addr" onClick={copy} title={address} aria-label={copied ? "Address copied" : "Copy address"}>
+          <span className="l-mono">{short(address, 12, 6)}</span>
+          <span className="l-me-copy">{copied ? <><Icon name="check" size={16} />Copied</> : <Icon name="copy" size={16} />}</span>
+        </button>
+        <a className="l-me-item" href={addressUrl(address)} target="_blank" rel="noreferrer"><Icon name="external" size={18} />View on explorer</a>
+        <button type="button" className="l-me-item out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}><Icon name="logout" size={18} />Disconnect</button>
       </div>
     </details>
   );
