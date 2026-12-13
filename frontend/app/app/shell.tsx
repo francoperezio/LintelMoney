@@ -134,6 +134,16 @@ function Frame({ children }: { children: ReactNode }) {
     return () => { current = false; };
   }, [preprod, tick]);
 
+  const refreshWallet = wallet.refresh;
+  // Everything on screen follows the chain without Ctrl-R: a read every 20 s (about one block) while the tab is
+  // visible, and one on coming back to it. Covers dollars and assets received from other wallets and others' actions.
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === "visible") { setTick((t) => t + 1); refreshWallet().catch(() => {}); } };
+    const timer = setInterval(again, 20_000);
+    document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", again); };
+  }, [refreshWallet]);
+
   // A stale price pauses a market: ask the demo operator to republish (it only signs for old feeds), then read again.
   const asked = useRef(false);
   useEffect(() => {

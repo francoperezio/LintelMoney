@@ -180,7 +180,10 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
     const me = async () => {
       if (!wallet) return null;
       const { address, keyHash } = await walletKey(wallet);
-      const [utxos, held] = await Promise.all([wallet.getUtxos(), s.heldBy({ kind: "key", hash: keyHash })]);
+      // The indexer by address, not Lace: Lace's view of its UTxOs trails the chain, so a reload right after a
+      // transaction (already seen at this address by waitFor) would still show the old balances.
+      const fromChain = s.provider.fetchAddressUTxOs(address).catch(() => wallet.getUtxos());
+      const [utxos, held] = await Promise.all([fromChain, s.heldBy({ kind: "key", hash: keyHash })]);
       const sum = (unit: string) => utxos.reduce((t, u) => t + qtyOf(u, unit), 0n);
       return { address, keyHash, held, stable: sum(s.w.usdrf.unit), shares: sum(s.market.shareUnit), collateral: held[s.issuer.unit] ?? 0n, sharesOf: all.map(({ x }) => sum(x.market.shareUnit)) };
     };
