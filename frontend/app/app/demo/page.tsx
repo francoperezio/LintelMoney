@@ -13,7 +13,7 @@ import { Sheet, Top, TxLink } from "../ui";
 type Step = { label: string; state: "todo" | "busy" | "done" | "error"; hash?: string; note?: string };
 const STEPS: Step[] = [
   { label: "Receive 30 test ada from Lintel", state: "todo" },
-  { label: "The issuer enables your wallet (KYC) and sends you 100 lXAU. About two minutes: the issuer's list change waits a minute before it applies", state: "todo" },
+  { label: "The issuer enables your wallet (KYC) and sends you 100 lXAU. Up to five minutes: the issuer's list change waits a minute before it applies, then the chain confirms three transactions", state: "todo" },
   { label: "Mint 100,000 test USDrf", state: "todo" },
 ];
 const USDRF = 100_000n * 1_000_000n;

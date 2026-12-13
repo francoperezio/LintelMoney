@@ -87,7 +87,7 @@ export default function Judges() {
       <div className="lj-intro">
         <Top eyebrow="For judges" title="Dollars against tokenized gold" />
         <p className="l-p">A dollar credit line on Cardano against a CIP-113 token: one person per line, a due date, and the token&apos;s issuer as the only buyer on default. Numbers are Rosa&apos;s demo line, computed with the protocol&apos;s own formulas.</p>
-        <p className="l-p"><Link className="l-btn" href="/app/demo">Try it without a wallet</Link> No Lace needed: a demo wallet in this browser, funded with test assets in about two minutes.</p>
+        <p className="l-p"><Link className="l-btn" href="/app/demo">Try it without a wallet</Link> No Lace needed: a demo wallet in this browser, funded with test assets in about five minutes.</p>
       </div>
 
       <Sheet title="Criteria and evidence">
