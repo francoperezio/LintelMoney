@@ -165,7 +165,7 @@ Everything in [`docs/`](docs/). A new document gets a row here.
 | Document | What it holds |
 |---|---|
 | [`docs/business-model.md`](docs/business-model.md) | The business model, the unit economics and the Mercado Cripto case |
-| [`docs/ES_business_model_canvas.pdf`](docs/ES_business_model_canvas.pdf) | The Business Model Canvas on one page, in Spanish. It wins where it differs from `business-model.md` |
+| [`docs/EN_business_model_canvas.pdf`](docs/EN_business_model_canvas.pdf) · [`ES`](docs/ES_business_model_canvas.pdf) | The Business Model Canvas on one page, in English and Spanish. It wins where it differs from `business-model.md` |
 | [`docs/transfer.puml`](docs/transfer.puml) | Source of the "A transfer, end to end" diagram |
 | [`docs/screens/`](docs/screens/) | Screenshots used in this README |
 
