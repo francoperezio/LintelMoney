@@ -128,7 +128,7 @@ The user screens (borrow, loan, send, pay, receive) need a wallet: Lace on prepr
 | Criterion | What Lintel does | Where to check |
 |---|---|---|
 | **Technical execution** | One Aiken validator, `market.ak`, holds the pool, the lines, the vaults and every NFT and share token of a market. Interest, shares and the buyback are integer formulas in `math.ak`, mirrored line for line by `quote.ts` and shown before signing. | [`on-chain/validators/market.ak`](on-chain/validators/market.ak), [`on-chain/lib/stocky/math.ak`](on-chain/lib/stocky/math.ak), [`off-chain/src/quote.ts`](off-chain/src/quote.ts) |
-| **Innovation and applicability** | Credit against tokenized real-world assets (CIP-113, with the issuer's KYC) where the issuer buys the collateral back at a discount instead of an open-market auction, as in Aave Horizon. Deposit and withdraw are also written in Tx3. The issuer asks its data in plain language. | [`spec/lending.md`](spec/lending.md), [`off-chain/tx3/stocky.tx3`](off-chain/tx3/stocky.tx3), [`docs/business-model.md`](docs/business-model.md) |
+| **Innovation and applicability** | Credit against tokenized real-world assets (CIP-113, with the issuer's KYC) where the issuer buys the collateral back at a discount instead of an open-market auction, as in Aave Horizon. Deposit and withdraw are also written in Tx3. The issuer asks its data in plain language. | [`spec/lending.md`](spec/lending.md), [`off-chain/tx3/stocky.tx3`](off-chain/tx3/stocky.tx3), [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) |
 | **Completeness** | Three live markets on preprod (lXAU, lXAG, lBRKB), a web app per role (borrower, lender, operator, issuer), and a demo wallet so anyone can try it without an extension. Every deployment transaction is below. | [lintelmoney.vercel.app](https://lintelmoney.vercel.app), [`/app/demo`](https://lintelmoney.vercel.app/app/demo), [Deployed on preprod](#deployed-on-preprod) |
 | **Protocol security** | 192 Aiken tests, 129 of them attacks that must fail. Ten attacks are also submitted as real transactions to a devnet and rejected by the node, each next to an honest control that passes. | [`spec/lending.md`](spec/lending.md#threat-model-and-assumptions), [Attacks rejected by the node](#attacks-rejected-by-the-node), [`off-chain/src/attacks.integration.test.ts`](off-chain/src/attacks.integration.test.ts) |
 | **cardano-init and ContractsLibrary** | Generated with cardano-init (first commit). Two ContractsLibrary Settings instances per market (the issuer's KYC list, the market's risk), the CIP-113 core and transfer rules, and `registerWithdrawalScript` from `@contracts-library/meshjs`. | [`off-chain/src/setup.ts`](off-chain/src/setup.ts), [`on-chain/validators/rwa.ak`](on-chain/validators/rwa.ak) |
@@ -222,7 +222,7 @@ Borrowed at the full max LTV, a line is liquidated after a fall of `1 - max_ltv 
 
 ## Business model
 
-Tokenizers offer their clients loans against their tokens without putting up liquidity: RealFi lends USDrf from the pool, and on default the tokenizer buys its own token back at a discount, so it is never dumped on an open market. Lintel keeps 10% of the interest and 1% of the debt of each liquidation; each 1,000,000 USDrf outstanding brings about 7,000 a year. CIP-113 issuance for new issuers is a possible third source. The full model, the unit economics and the Mercado Cripto case are in [`docs/business-model.md`](docs/business-model.md).
+Tokenizers offer their clients loans against their tokens without putting up liquidity: RealFi lends USDrf from the pool, and on default the tokenizer buys its own token back at a discount, so it is never dumped on an open market. Lintel keeps 10% of the interest and 1% of the debt of each liquidation; each 1,000,000 USDrf outstanding brings about 7,000 a year. CIP-113 issuance for new issuers is a possible third source. The full model, the unit economics and the Mercado Cripto case are in [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf).
 
 ## Deployed on preprod
 
@@ -261,9 +261,9 @@ Everything in [`docs/`](docs/). A new document gets a row here.
 | Document | What it holds |
 |---|---|
 | [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) | The pitch deck, 12 pages |
-| [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) | The Business Model Canvas on one page. It wins where it differs from `business-model.md` |
+| [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) | The Business Model Canvas on one page. |
 | [`docs/mercado_crypto_interview.pdf`](docs/mercado_crypto_interview.pdf) | The interview with Mercado Cripto, a rental car tokenizer with 200 users, held 2026-12-11, 4 pages |
-| [`docs/business-model.md`](docs/business-model.md) | The business model, the unit economics and the Mercado Cripto case |
+| [`docs/DOB_protocol_interview.pdf`](docs/DOB_protocol_interview.pdf) | The conversation with DOB Protocol, a Chilean platform that tokenizes revenue from real-world infrastructure, held 2026-12-12, 3 pages |
 | [`docs/transfer.puml`](docs/transfer.puml) | Source of the "A transfer, end to end" diagram |
 | [`docs/screens/`](docs/screens/) | Screenshots used in this README |
 
