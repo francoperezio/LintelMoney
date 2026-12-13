@@ -143,33 +143,30 @@ function Frame({ children }: { children: ReactNode }) {
   const account = connected && wallet.address ? wallet.address : null;
 
   return (
-    <div className="l-frame">
-      <header className="l-jbar">
-        <div className="l-jbar-in">
-          <Link href="/" className="l-brand" aria-label="Lintel, back to the landing"><Symbol />Lintel</Link>
-          <span className="l-jlabel">Judge mode · See the app as</span>
-          <nav className="l-roles" aria-label="Roles">
-            {ROLES.map((r) => (
-              <Link key={r.key} href={`/app/${r.key}`} className="l-role" aria-current={role?.key === r.key ? "page" : undefined}><b>{r.title}</b><small>{r.sub}</small></Link>
-            ))}
-          </nav>
-          <div className="l-jside">
-            <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
-            {account ? (
-              <AccountMenu address={account} disconnect={wallet.disconnect} />
-            ) : wallet.installed ? (
-              <button type="button" className="l-jbtn" onClick={() => void wallet.connect()} disabled={wallet.status === "connecting"}>{wallet.status === "connecting" ? "Connecting…" : "Connect Lace"}</button>
-            ) : (
-              <a className="l-jbtn" href="https://www.lace.io" target="_blank" rel="noreferrer">Install Lace</a>
-            )}
-          </div>
-        </div>
-        {wallet.error && <p className="l-jnote" role="alert">{wallet.error}</p>}
-        {connected && wallet.networkId !== 0 && <p className="l-jnote" role="alert">Switch Lace to Preprod: Lintel runs on the Cardano test network.</p>}
-      </header>
+    <div className={`l-frame${role ? " has-side" : ""}`}>
       <div className="l-body">
         {role && <Sidebar role={role} pathname={pathname} account={account} />}
         <main className="l-main">
+          <header className="l-strip">
+            <Link href="/" className="l-brand" aria-label="Lintel, back to the landing"><Symbol />Lintel</Link>
+            <nav className="l-roles" aria-label="See the app as">
+              {ROLES.map((r) => (
+                <Link key={r.key} href={`/app/${r.key}`} className="l-role" aria-current={role?.key === r.key ? "page" : undefined}>{r.title}</Link>
+              ))}
+            </nav>
+            <div className="l-strip-side">
+              <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
+              {account ? (
+                <AccountMenu address={account} disconnect={wallet.disconnect} />
+              ) : wallet.installed ? (
+                <button type="button" className="l-wbtn" onClick={() => void wallet.connect()} disabled={wallet.status === "connecting"}>{wallet.status === "connecting" ? "Connecting…" : "Connect Lace"}</button>
+              ) : (
+                <a className="l-wbtn" href="https://www.lace.io" target="_blank" rel="noreferrer">Install Lace</a>
+              )}
+            </div>
+          </header>
+          {wallet.error && <p className="l-jnote" role="alert">{wallet.error}</p>}
+          {connected && wallet.networkId !== 0 && <p className="l-jnote" role="alert">Switch Lace to Preprod: Lintel runs on the Cardano test network.</p>}
           {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <Loader />}
         </main>
       </div>
@@ -192,6 +189,7 @@ function Sidebar({ role, pathname, account }: { role: RoleNav; pathname: string;
   );
   return (
     <aside className="l-side" aria-label={`${role.title} navigation`}>
+      <Link href="/" className="l-brand l-side-brand" aria-label="Lintel, back to the landing"><Symbol />Lintel</Link>
       {role.cta && <Link href={role.cta.href} className="l-btn l-side-cta" aria-current={current === role.cta.href ? "page" : undefined}><Icon name={role.cta.icon} />{role.cta.label}</Link>}
       <nav aria-label={role.title}>{role.tabs.map(link)}</nav>
       {role.section && <nav aria-label={role.section.title}><p className="l-side-h">{role.section.title}</p>{role.section.items.map(link)}</nav>}
@@ -213,7 +211,7 @@ function TabBar({ role, pathname }: { role: RoleNav; pathname: string }) {
   );
 }
 
-/** The connected wallet as one button the size of "Connect Lace": it opens the address and the way out. */
+/** The connected wallet as one compact button the size of "Connect Lace": it opens the address and the way out. */
 function AccountMenu({ address, disconnect }: { address: string; disconnect: () => void }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const [copied, setCopied] = useState(false);
@@ -228,7 +226,7 @@ function AccountMenu({ address, disconnect }: { address: string; disconnect: () 
   const copy = () => void navigator.clipboard.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   return (
     <details className="l-acct" ref={menu}>
-      <summary className="l-jbtn"><i className="l-acct-dot" aria-hidden="true" />{short(address, 6, 4)}</summary>
+      <summary className="l-wbtn"><i className="l-acct-dot" aria-hidden="true" />{short(address, 6, 4)}</summary>
       <div className="l-acct-list">
         <span className="l-mono" title={address}>{short(address, 12, 6)}</span>
         <button type="button" onClick={copy}>{copied ? "Copied" : "Copy my address"}</button>
