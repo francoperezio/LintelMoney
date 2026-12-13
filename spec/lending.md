@@ -110,7 +110,7 @@ The market Settings instance, run by the operator, holds what can change (`Marke
 | `liquidation_discount_bps` | Discount the liquidator gets on the collateral | 500 |
 | `oracle_policy`, `oracle_name` | The feed NFT | the mock feed |
 | `oracle_scale` | Divisor of the feed's price | 1,000,000 |
-| `oracle_max_age_ms` | Oldest price accepted | 1 hour |
+| `oracle_max_age_ms` | Oldest price accepted | 96 hours (a weekend without a price; the demo operator still republishes hourly) |
 
 
 **Usable** only if `0 <= rate_bps_year <= 100_000`, `0 <= fee_bps <= 10_000`, `0 < max_ltv_bps < liquidation_threshold_bps <= 10_000`, `0 <= liquidation_discount_bps < 10_000`, `oracle_scale > 0`, `oracle_max_age_ms > 0`. Checked every time the settings are read. Every change waits the instance's `apply_delay`.

@@ -17,7 +17,7 @@ export const SETTINGS: [string, keyof MarketSettings, "pct" | "ms"][] = [
   ["Liquidation discount", "liquidationDiscountBps", "pct"],
   ["Oldest price accepted", "oracleMaxAgeMs", "ms"],
 ];
-export const showSetting = (s: MarketSettings, key: keyof MarketSettings, kind: "pct" | "ms") => (kind === "pct" ? percent(s[key] as bigint) : `${Number(s[key]) / 60_000} min`);
+export const showSetting = (s: MarketSettings, key: keyof MarketSettings, kind: "pct" | "ms") => (kind === "pct" ? percent(s[key] as bigint) : `${Number(s[key]) / 3_600_000} h`);
 export const time = (ms: number) => new Date(ms).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
 
 function Field({ label, value, set }: { label: string; value: string; set: (v: string) => void }) {
@@ -38,7 +38,7 @@ export function PublishPrice({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
   }
   return (
     <Sheet title={`Publish the ${m.ticker} price`}>
-      <p className="l-hint">A mock feed in Charli3&apos;s datum format{m.source ? <>, from CoinGecko&apos;s <span className="l-mono">{m.source}</span> price</> : ""}. The market accepts a price for {Number(set.oracleMaxAgeMs) / 60_000} minutes.</p>
+      <p className="l-hint">A mock feed in Charli3&apos;s datum format{m.source ? <>, from CoinGecko&apos;s <span className="l-mono">{m.source}</span> price</> : ""}. The market accepts a price for {Number(set.oracleMaxAgeMs) / 3_600_000} hours.</p>
       <Field label={`USD per ${m.ticker}`} value={text} set={setText} />
       {m.source && <button type="button" className="l-btn sm alt" onClick={() => void coingecko()}>Use CoinGecko&apos;s price</button>}
       {note && <p className="l-hint" role="status">{note}</p>}
@@ -84,7 +84,7 @@ export function Settings({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
     const v = (form[key] ?? "").trim().replace(",", ".");
     if (!v) continue;
     if (!Number.isFinite(Number(v))) { numbers = false; continue; }
-    (next as Record<string, unknown>)[key] = BigInt(Math.round(Number(v) * (kind === "pct" ? 100 : 60_000)));
+    (next as Record<string, unknown>)[key] = BigInt(Math.round(Number(v) * (kind === "pct" ? 100 : 3_600_000)));
   }
   // The validator's usability rule (spec/lending.md, Settings); the builder would fail otherwise.
   const usable = next.rateBpsYear >= 0n && next.rateBpsYear <= 100_000n && next.feeBps >= 0n && next.feeBps <= 10_000n && next.maxLtvBps > 0n

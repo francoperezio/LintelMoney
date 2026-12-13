@@ -26,7 +26,7 @@ function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
         right={<StatusChip tone={fresh ? "ok" : "bad"}>{fresh ? "Price fresh" : m.price ? `No fresh price for ${since}` : "No price yet"}</StatusChip>} />
       {!fresh && (
         <Notice tone="bad" title="This market is paused">
-          The operator publishes the {m.ticker} price, and the market accepts one for {Number(current.oracleMaxAgeMs) / 60_000} minutes. No fresh price arrived in that time, so the contract stops new spending, taking collateral back and liquidations. Repaying, adding collateral and closing a line still work. It resumes on its own once a fresh price is published.
+          The operator publishes the {m.ticker} price, and the market accepts one for {Number(current.oracleMaxAgeMs) / 3_600_000} hours. No fresh price arrived in that time, so the contract stops new spending, taking collateral back and liquidations. Repaying, adding collateral and closing a line still work. It resumes on its own once a fresh price is published.
         </Notice>
       )}
       <div className="a-cols l-wide">

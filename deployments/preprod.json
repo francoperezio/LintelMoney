@@ -63,7 +63,9 @@
     "asset-stakes-tXAG": "28f382f564961b0f36cd02c596004ce1948346ffa08f09134b389eba8d5ec4b5",
     "asset-register-tXAG": "b5407e515a6a740d4b2c4ae56032185ee9a77ce2ac947115c9e0b46c6678815c",
     "asset-stakes-tUSTB": "75b9518b1023c3f37b2b9ec87c76da71d486e4afea7cf837f3bbc0029459e55a",
-    "asset-register-tUSTB": "81c8e3d5d5615e1eb25d3e1cc663152ec4017efef2e1bc14710e763dfaa2ce19"
+    "asset-register-tUSTB": "81c8e3d5d5615e1eb25d3e1cc663152ec4017efef2e1bc14710e763dfaa2ce19",
+    "market-propose": "76e5281595a1aaaffb5ccb64daf2997256539ebd9a5204e0f3e573e384abf556",
+    "market-apply": "e04263bacdd5e81f44460121cb66a33fdd23ef03f6c68821ba07296bdc25dd19"
   },
   "issuer": {
     "key": "edd836d609a95c5f218310a0cadfc2bf8240a13c1015a5ad77eae156",
@@ -178,7 +180,9 @@
         "market-create": "b2cb197dde948544ff67175ba09fddf9ba7ca5738b282b7b1ee5fc93b7449843",
         "deposit": "7ac4ea764079154e8ea226d2e60f2fc2af0b1f7630a9406db71190bf84ee9275",
         "issuer-allow": "2b7ad32ec1ab4ea53e7994e3bd49263b17621288e567dfa38457ba2b92c363f2",
-        "issuer-apply": "d632de137887a2b63bfa4eef05554172e4c3b8b038ffe6f27c3532ec979f5053"
+        "issuer-apply": "d632de137887a2b63bfa4eef05554172e4c3b8b038ffe6f27c3532ec979f5053",
+        "market-propose": "42e608b1d014c1036ed4dc242f32f6349abb18d9398b9af4a794fbce19355975",
+        "market-apply": "6db1b41d76e9dc518acf8ac904138a8fdf7e41953e03e025847641dd815bd604"
       },
       "summary": {
         "collateralPolicy": "962e533b8b89f608a951cd196f34630fb3f551dc115a6edf31f3c750",
@@ -236,7 +240,9 @@
         "market-create": "4d370a848d4f575518f00bb4269ffb02887379be7bcaa2adf481202ebffdd1d2",
         "deposit": "9fe753b4cb927a090fb19c87c7e140ef66b7ef58295c56ce910131ab2da49816",
         "issuer-allow": "6fdc5c4560ebcb7e5d315085dc62c40025bdee54921eeff5ae1549fed55d0bfd",
-        "issuer-apply": "6248ad223f3199c7f75c3a445a292b58da19de13fe3a7e40d3a882af4f846599"
+        "issuer-apply": "6248ad223f3199c7f75c3a445a292b58da19de13fe3a7e40d3a882af4f846599",
+        "market-propose": "0f2bf646b83e094b35a052fc8e2086ebb7311dd48fb71feadad20bf9a63648b8",
+        "market-apply": "c6e20507d39b33317a362bb6d7dc82c515378b819220d8afa8fcf001a6ac8fa2"
       },
       "summary": {
         "collateralPolicy": "e751178e2c5f9af3a91c86198a0f6a0c7af80ab1c82f40f932439062",

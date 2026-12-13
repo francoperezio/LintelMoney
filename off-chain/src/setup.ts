@@ -177,7 +177,7 @@ export async function publishPriceParts(s: Stocky, price: Price): Promise<PartsI
   ] as never;
 }
 /** A Charli3-format price from `usd` dollars a unit: valid from `now` for `ttlMs`. */
-export function priceFrom(usd: number, scale: bigint, now = Date.now(), ttlMs = 3_600_000): Price {
+export function priceFrom(usd: number, scale: bigint, now = Date.now(), ttlMs = 96 * 3_600_000): Price {
   // A feed price is USDrf base units per collateral base unit, times the scale; both have 6 decimals.
   return { price: BigInt(Math.round(usd * Number(scale))), created: now - 60_000, expiry: now + ttlMs };
 }

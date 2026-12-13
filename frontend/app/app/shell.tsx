@@ -144,10 +144,11 @@ function Frame({ children }: { children: ReactNode }) {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", again); };
   }, [refreshWallet]);
 
-  // A stale price pauses a market: ask the demo operator to republish (it only signs for old feeds), then read again.
+  // A stale price pauses a market: when a price is over an hour old, ask the demo operator to republish (it only signs
+  // for old feeds), then read again.
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current || market?.status !== "live" || market.snapshot.markets.every((m) => !m.pool || m.price?.fresh)) return;
+    if (asked.current || market?.status !== "live" || market.snapshot.markets.every((m) => !m.pool || (m.price?.fresh && Date.now() - m.price.created < 3_600_000))) return;
     asked.current = true;
     void fetch("/api/oracle", { method: "POST" }).then((r) => r.json()).then((b: { done?: Record<string, string> }) => { if (b.done && Object.keys(b.done).length) setTick((t) => t + 1); }, () => {});
   }, [market]);
