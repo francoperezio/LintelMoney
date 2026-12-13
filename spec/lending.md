@@ -341,6 +341,45 @@ Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machine
 - **Market identity** is the `market` script hash. The frontend lists only the markets in `deployments/`.
 - **Test setup.** The CIP-113 core on preprod is our own deployment, its upgrade multisig the operator key. Anyone can mint the preprod USDrf. ContractsLibrary v0.2.0 is not audited; CIP-113 is not final.
 
+## Races and time boundaries
+
+Every rule below is read from `market.ak` and `math.ak`; the test that pins it is named.
+
+**Time.** Every action that reads time takes it from the validity range, which must be finite on both sides and at most `max_range_ms` (10 minutes) wide. The validator never trusts a time the builder writes into a datum or redeemer.
+
+| Boundary | Rule | Test |
+|---|---|---|
+| Open | `due > lower`: a line cannot open already due | `open_already_due` |
+| Spend | `upper <= due`: the whole window must end by the due date, inclusive | `spend_up_to_the_due_date`, `spend_after_the_due_date` |
+| Default | `lower > due + grace_ms` and debt left: the whole window must start after the grace, exclusive | `liquidate_a_healthy_line_within_the_grace`, `liquidate_a_paid_line_past_due` |
+| Between due and due + grace | No Spend and no default buyback; the owner repays, adds collateral or closes. A buyback still goes through if the line is past the threshold | `liquidate_a_line_past_the_threshold` |
+| Price | `upper <= expiry` and `upper - created <= oracle_max_age_ms`: the price must be fresh for the whole window | `withdraw_collateral_at_an_old_price` |
+| Threshold | A line exactly at the liquidation threshold is not liquidatable | `the_liquidation_threshold_is_exclusive` |
+
+**Races.** Each one is settled by the ledger, since both transactions spend the same UTxO and exactly one lands. The loser fails on a missing input (`BadInputsUTxO` or an unknown reference input), never on a script error, and nothing it would have changed moved.
+
+| Race | Who wins | What the loser does |
+|---|---|---|
+| Owner repays while the issuer buys back the same line | Whichever lands first | If the repay landed, re-read the line: if it is healthy the buyback is refused off-chain, and on-chain if forced (`liquidate_a_healthy_line`). If the buyback landed, the line NFT is burned and there is nothing left to repay |
+| A new price is published while a buyback built on the old one is in flight | The publish, which spends the feed UTxO | The buyback references a spent feed and fails; rebuild at the new price, which may make the line healthy again |
+| The owner takes collateral out while the price drops | Whichever lands first | A withdrawal that lands is borrowable at the price it referenced, which was fresh; a buyback after it sees the smaller vault |
+| Two pool actions (deposits, withdrawals, spends, repays) at once | The first to land | Rebuild against the new pool UTxO. This is the one-pool contention named in the threat model |
+| The operator applies new settings while a spend is in flight | The spend only references the settings UTxO; applying spends it | The spend fails and is rebuilt at the new rate and risk |
+| The issuer removes a holder while a transfer to them is in flight | Whichever lands first | A transfer that lands moved to a holder that was enabled at the time |
+
+**Errors and retries.** What the app does with each failure.
+
+| Failure | Meaning | Retry |
+|---|---|---|
+| Missing input or reference input | Lost a race above | Yes: re-read the chain, rebuild, and check the action still makes sense |
+| Stale price | No fresh price inside `oracle_max_age_ms` | After the next publish (preprod publishes on demand through `/api/oracle`) |
+| Pool short of cash | Providers withdrew or other lines spent | After deposits or repayments |
+| Spend after `due` | The line reached its due date | Never on this line: repay and close, or open a new one |
+| Line healthy, or still within the grace | Buyback not allowed | Only if the price falls past the threshold or the grace ends |
+| Not the market's buyer | Someone other than the issuer tried to buy back | Never |
+| Holder not enabled | The receiver is not on the issuer's KYC list | Only after the issuer enables them |
+| Line has debt | Close refused | After repaying all of it |
+
 ## CIP-113 notes
 
 Read on 2026-12-10 from `cardano-foundation/cip113-programmable-tokens` (the CIP is the open pull request `cardano-foundation/CIPs#444`).
