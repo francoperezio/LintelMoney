@@ -7,7 +7,7 @@ import { useId, type ReactNode } from "react";
 
 import { Icon } from "../icons";
 
-export { Actions, SigningSheet, Success, Toast, ToastProvider, TxLink, txUrl, useToast, type Action } from "./feedback";
+export { Actions, SigningSheet, Success, Toast, ToastProvider, TxLink, txUrl, addressUrl, useToast, type Action } from "./feedback";
 
 type Tone = "ok" | "warn" | "bad" | "muted";
 

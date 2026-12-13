@@ -9,7 +9,7 @@ import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LineSta
 import { useWallet, WalletProvider } from "../../lib/wallet";
 import { Icon } from "./icons";
 import { activeHref, roleOf, ROLES, type RoleNav } from "./nav";
-import { SigningSheet, ToastProvider, TxLink, txUrl } from "./ui/feedback";
+import { addressUrl, SigningSheet, ToastProvider, TxLink, txUrl } from "./ui/feedback";
 
 export { TxLink, txUrl };
 
@@ -156,12 +156,11 @@ function Frame({ children }: { children: ReactNode }) {
   }, [market, connected, wallet.networkId, preprod, reload]);
 
   const role = roleOf(pathname);
-  const account = connected && wallet.address ? wallet.address : null;
 
   return (
     <div className={`l-frame${role ? " has-side" : ""}`}>
       <div className="l-body">
-        {role && <Sidebar role={role} pathname={pathname} account={account} />}
+        {role && <Sidebar role={role} pathname={pathname} />}
         <main className="l-main">
           <header className="l-strip">
             <Link href="/" className="l-brand" aria-label="Lintel, back to the landing"><Symbol />Lintel</Link>
@@ -172,13 +171,7 @@ function Frame({ children }: { children: ReactNode }) {
             </nav>
             <div className="l-strip-side">
               <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
-              {account ? (
-                <AccountMenu address={account} disconnect={wallet.disconnect} />
-              ) : wallet.installed ? (
-                <button type="button" className="l-wbtn" onClick={() => void wallet.connect()} disabled={wallet.status === "connecting"}>{wallet.status === "connecting" ? "Connecting…" : "Connect Lace"}</button>
-              ) : (
-                <a className="l-wbtn" href="https://www.lace.io" target="_blank" rel="noreferrer">Install Lace</a>
-              )}
+              <div className="l-strip-acct"><Account /></div>
             </div>
           </header>
           {wallet.error && <p className="l-jnote" role="alert">{wallet.error}</p>}
@@ -197,7 +190,7 @@ export function Symbol() {
 }
 
 /** Desktop nav (≥900px): optional primary button, the role's tabs, an optional section, and who is acting. */
-function Sidebar({ role, pathname, account }: { role: RoleNav; pathname: string; account: string | null }) {
+function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
   const items = [...role.tabs, ...(role.section?.items ?? []), ...(role.cta ? [role.cta] : [])];
   const current = activeHref(pathname, items.map((i) => i.href));
   const link = (i: { href: string; label: string; icon: string }) => (
@@ -209,10 +202,7 @@ function Sidebar({ role, pathname, account }: { role: RoleNav; pathname: string;
       {role.cta && <Link href={role.cta.href} className="l-btn l-side-cta" aria-current={current === role.cta.href ? "page" : undefined}><Icon name={role.cta.icon} />{role.cta.label}</Link>}
       <nav aria-label={role.title}>{role.tabs.map(link)}</nav>
       {role.section && <nav aria-label={role.section.title}><p className="l-side-h">{role.section.title}</p>{role.section.items.map(link)}</nav>}
-      <div className="l-ident">
-        <span className="l-avatar" aria-hidden="true">{role.ident.letter}</span>
-        <span><b>{role.ident.name}</b><small className={account ? "l-mono" : undefined}>{account ? short(account, 10, 6) : role.ident.detail}</small></span>
-      </div>
+      <Account role={role} />
     </aside>
   );
 }
@@ -227,8 +217,13 @@ function TabBar({ role, pathname }: { role: RoleNav; pathname: string }) {
   );
 }
 
-/** The connected wallet as one compact button the size of "Connect Lace": it opens the address and the way out. */
-function AccountMenu({ address, disconnect }: { address: string; disconnect: () => void }) {
+/**
+ * The wallet, in one place: in the sidebar's footer (with the role's avatar) or, without a sidebar, a pill in the top strip.
+ * Disconnected it is the way in (Connect or Install Lace); connected it opens upward or downward to the address, the ada
+ * balance, copy, the explorer and Disconnect.
+ */
+function Account({ role }: { role?: RoleNav }) {
+  const wallet = useWallet();
   const menu = useRef<HTMLDetailsElement>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -239,14 +234,40 @@ function AccountMenu({ address, disconnect }: { address: string; disconnect: () 
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
   }, []);
+  const address = wallet.status === "connected" ? wallet.address : null;
+  const where = role ? "l-me" : "l-me top";
+  if (!address) {
+    const busy = wallet.status === "connecting";
+    const way = wallet.installed
+      ? <button type="button" className={role ? "l-btn sm" : "l-wbtn"} onClick={() => void wallet.connect()} disabled={busy}>{busy ? "Connecting…" : "Connect Lace"}</button>
+      : <a className={role ? "l-btn sm" : "l-wbtn"} href="https://www.lace.io" target="_blank" rel="noreferrer">Install Lace</a>;
+    if (!role) return way;
+    return (
+      <div className={`${where} off`}>
+        <span className="l-me-row"><span className="l-avatar" aria-hidden="true">{role.ident.letter}</span><span><b>{role.ident.name}</b><small>{role.ident.detail}</small></span></span>
+        {way}
+      </div>
+    );
+  }
+  const ada = wallet.holdings.find((h) => h.policyId === "")?.display;
   const copy = () => void navigator.clipboard.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   return (
-    <details className="l-acct" ref={menu}>
-      <summary className="l-wbtn"><i className="l-acct-dot" aria-hidden="true" />{short(address, 6, 4)}</summary>
-      <div className="l-acct-list">
-        <span className="l-mono" title={address}>{short(address, 12, 6)}</span>
-        <button type="button" onClick={copy}>{copied ? "Copied" : "Copy my address"}</button>
-        <button type="button" onClick={disconnect}>Disconnect</button>
+    <details className={where} ref={menu}>
+      <summary aria-label="Your wallet">
+        {role ? (
+          <span className="l-me-row">
+            <span className="l-avatar" aria-hidden="true">{role.ident.letter}</span>
+            <span><b>{role.ident.name}</b><small className="l-mono"><i className="l-acct-dot" aria-hidden="true" />{short(address, 8, 4)}</small></span>
+            <Icon name="chevron" size={16} />
+          </span>
+        ) : <span className="l-wbtn"><i className="l-acct-dot" aria-hidden="true" />{short(address, 6, 4)}</span>}
+      </summary>
+      <div className="l-me-menu">
+        <p className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />Lace on {wallet.networkId === 0 ? "Preprod" : "another network"}{ada ? <b>{ada} ADA</b> : null}</p>
+        <p className="l-me-addr l-mono">{address}</p>
+        <button type="button" onClick={copy}>{copied ? "Copied" : "Copy address"}</button>
+        <a href={addressUrl(address)} target="_blank" rel="noreferrer">View on explorer</a>
+        <button type="button" className="out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}>Disconnect</button>
       </div>
     </details>
   );

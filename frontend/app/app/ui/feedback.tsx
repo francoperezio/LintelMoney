@@ -10,6 +10,8 @@ const EXPLORER = "https://preprod.cardanoscan.io/";
 
 /** Explorer URL of a preprod transaction. */
 export const txUrl = (hash: string) => `${EXPLORER}transaction/${hash}`;
+/** Explorer URL of a preprod address. */
+export const addressUrl = (address: string) => `${EXPLORER}address/${address}`;
 /** A short tx hash linking to the explorer; `children` replaces the hash text. */
 export const TxLink = ({ hash, children }: { hash: string; children?: ReactNode }) => (
   <a className="l-mono" href={txUrl(hash)} target="_blank" rel="noreferrer">{children ?? short(hash, 8, 6)}</a>
