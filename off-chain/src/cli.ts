@@ -61,6 +61,8 @@ const DEMO_SETTINGS = (s: Stocky): MarketSettings => ({
 });
 const SCALE = 1_000_000n;
 const COLLATERAL = { name: "lXAU", ticker: "lXAU", decimals: DEC };
+/** Mainnet's stable: Moneta's USDM (CIP-68 fungible, label 333), checked on Koios 2026-12-13. No faucet. */
+const USDM = { tag: "usdm", name: "USDM", decimals: 6, policy: "c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad", nameHex: "0014df105553444d" };
 
 async function main() {
   const [cmd = "status", ...args] = process.argv.slice(2);
@@ -126,7 +128,7 @@ async function main() {
         const topped = await topupOnDevnet(a.provider, opKey.address, "20000");
         if (topped) for (let i = 0; i < 6; i++) await topupOnDevnet(a.provider, opKey.address, "100");
         if (topped) await new Promise((r) => setTimeout(r, 3000));
-        dep = { network, networkId: loaded.env.networkId, core: setup.coreConfig(await setup.seeds(a.operator, 4)), operator: opKey.keyHash, usdrf: { tag: "usdrf", name: "USDrf", decimals: DEC }, collateral: COLLATERAL, txs: {} };
+        dep = { network, networkId: loaded.env.networkId, core: setup.coreConfig(await setup.seeds(a.operator, 4)), operator: opKey.keyHash, usdrf: network === "mainnet" ? USDM : { tag: "usdrf", name: "USDrf", decimals: DEC }, collateral: COLLATERAL, txs: {} };
         writeDeployment(dep);
       }
       const s = op();

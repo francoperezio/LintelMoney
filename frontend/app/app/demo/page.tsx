@@ -41,9 +41,10 @@ export default function Demo() {
       if (!fund.ok && fund.status !== 409) throw Object.assign(new Error(fund.json.reason ?? "Funding failed"), { step: 0 });
       set(0, { state: "done", hash: fund.json.hash });
       set(1, { state: "busy" });
-      // Two visitors at once race for the issuer's list: try once more.
+      // Two visitors at once race for the issuer's list (502), or a slow chain runs past the function's time (504):
+      // the route picks up a pending change, so asking again resumes it.
       let kyc = await post("/api/issuer", { keyHash });
-      if (kyc.status === 502) kyc = await post("/api/issuer", { keyHash });
+      for (let i = 0; i < 2 && (kyc.status === 502 || kyc.status === 504); i++) kyc = await post("/api/issuer", { keyHash });
       if (!kyc.ok && kyc.status !== 409) throw Object.assign(new Error(kyc.json.reason ?? "The issuer could not enable the wallet"), { step: 1 });
       set(1, { state: "done", hash: kyc.json.txs?.["token-mint"] });
       set(2, { state: "busy" });

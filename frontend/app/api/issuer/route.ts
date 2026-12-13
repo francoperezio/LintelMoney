@@ -7,7 +7,7 @@ import { serverProvider } from "../../../lib/server";
 // the delay, apply) and mints 100 of the asked asset to it, signed here with the issuer key.
 // Every asset shares one holder list, so the key is enabled once for all of them.
 // ponytail: no lock; two callers at once race for the issuer settings UTxO and one fails. Queue them if the demo gets busy.
-export const maxDuration = 300;
+export const maxDuration = 800;
 export const dynamic = "force-dynamic";
 
 const MINT = 100n;
