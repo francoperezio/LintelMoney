@@ -49,6 +49,7 @@ function Body({ s }: { s: MarketSnapshot }) {
               { label: "Borrow", icon: "borrow", href: "/app/user/borrow", primary: true },
               { label: "Repay", icon: "repay", href: debt.length ? "/app/user/pay" : "/app/user/loan" },
               { label: "Collateral", icon: "loan", href: COLLATERAL },
+              { label: "Send", icon: "send", href: "/app/user/send" },
             ]}>
               <Amount value={fmt(num(total > 0n ? total : cap, t))} currency={t.ticker} after />
               <div>
