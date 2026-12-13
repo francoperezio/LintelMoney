@@ -21,7 +21,7 @@ const TITLES: Record<string, string> = {
   "line-open": "Opened a line", "line-manage": "Changed allowances", "line-close": "Closed a line",
   "collateral-add": "Added collateral", "collateral-take": "Took collateral back",
   spend: "Sent", repay: "Paid", deposit: "Deposited", withdraw: "Withdrew",
-  "faucet-usdrf": "Got test USDrf", transfer: "Received tokens", liquidate: "Liquidation", sync: "Market update", collect: "Collected",
+  "faucet-usdrf": "Got test USDrf", "demo-fund": "Got test ADA", transfer: "Received tokens", liquidate: "Liquidation", sync: "Market update", collect: "Collected",
 };
 
 /** The label of a Lintel transaction, or null. Accepts the array form and Tx3's single string ("stocky deposit"). */

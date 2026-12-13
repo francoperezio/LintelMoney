@@ -16,7 +16,7 @@ const time = (ms: number) => new Date(ms).toLocaleString("en", { dateStyle: "med
 
 type Tool = "send" | "mint" | "holder" | "asset";
 const TOOLS: { value: Tool; label: string }[] = [
-  { value: "send", label: "Send" }, { value: "mint", label: "Mint" }, { value: "holder", label: "Enable holder" }, { value: "asset", label: "Create asset" },
+  { value: "send", label: "Send" }, { value: "mint", label: "Mint" }, { value: "holder", label: "KYC" }, { value: "asset", label: "New asset" },
 ];
 
 export default function IssuerTools() {

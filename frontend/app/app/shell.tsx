@@ -88,7 +88,7 @@ export function Sign({ need = "wallet", label, summary, problem, build, market }
     <div className="l-signrow">
       {summary && <p className="l-p">{summary}</p>}
       <button type="button" className="l-btn" onClick={() => void go()} disabled={Boolean(blocked || problem) || state.phase === "busy" || state.phase === "sent"}>{label}</button>
-      {blocked ? <p className="l-hint">{blocked.reason}</p> : problem ? <p className="l-err">{problem}</p> : null}
+      {blocked ? <p className="l-hint">{blocked.reason}</p> : problem ? <p className={/^(Type|Choose|Pick) /.test(problem) ? "l-hint" : "l-err"}>{problem}</p> : null}
       {state.phase === "busy" && <p className="l-hint" role="status">{state.text.replace(/…$/, "")}<Dots /></p>}
       {state.phase === "busy" && state.text === SIGN_STEP && <SigningSheet />}
       {(state.phase === "sent" || state.phase === "done") && <p className="l-hint" role="status">{state.phase === "sent" ? "Submitted, waiting for the chain:" : "On-chain:"} <TxLink hash={state.hash} />{state.phase === "sent" && <Dots />}</p>}

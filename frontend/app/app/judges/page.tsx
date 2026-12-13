@@ -97,16 +97,16 @@ export default function Judges() {
         <Sheet title="Where it stands">
           {market.status === "none" && <p className="l-p">No market is deployed on the test network yet.</p>}
           {market.status === "error" && <p className="l-p">A market is deployed on the test network, but this page could not read it just now. Reload in a minute.</p>}
-          {market.status === "live" && <p className="l-p">A market is live on the Cardano test network{market.snapshot.pool ? `, with ${market.snapshot.lines.length} open line(s)` : ", waiting for its pool"}. The other screens read it from the chain.</p>}
+          {market.status === "live" && <p className="l-p">A market is live on the Cardano test network{market.snapshot.pool ? `, with ${market.snapshot.lines.length} open line${market.snapshot.lines.length === 1 ? "" : "s"}` : ", waiting for its pool"}. The other screens read it from the chain.</p>}
         </Sheet>
       </div>
-      <div className="l-dg4 l-wide">
+      <div className="l-dg4 l-wide lj-facts">
         {FACTS.map(([k, v]) => <div key={k} className="l-kpi"><span className="l-label">{k}</span><b>{v}</b></div>)}
       </div>
 
       <Sheet title="Criteria and evidence" className="tbl l-wide">
         <Table head={["Criterion", "What Lintel does"]} rows={CRITERIA} />
-        <p className="l-hint">Every row links to code, tests and preprod transactions in the <a href={`${REPO}#at-a-glance-criteria-and-evidence`} target="_blank" rel="noreferrer">README</a>, with the <a href={`${REPO}#attacks-rejected-by-the-node`} target="_blank" rel="noreferrer">attacks rejected by the node</a>.</p>
+        <p className="l-hint">Every row links to code, tests and preprod transactions in the <a className="lj-a" href={`${REPO}#at-a-glance-criteria-and-evidence`} target="_blank" rel="noreferrer">README</a>, with the <a className="lj-a" href={`${REPO}#attacks-rejected-by-the-node`} target="_blank" rel="noreferrer">attacks rejected by the node</a>.</p>
       </Sheet>
 
       <section className="lj-try l-wide" aria-labelledby="lj-try">
@@ -155,7 +155,7 @@ export default function Judges() {
             </div>
             <ArchViz />
           </div>
-          <Table head={["Transaction", "Bytes · CPU steps"]} rows={MEASURED.map(([k, b, s]) => [k, `${b} · ${s}`])} />
+          <Table head={["Transaction", "Size · CPU"]} rows={MEASURED.map(([k, b, s]) => [k, `${b} bytes · ${s} CPU steps`])} />
           <p className="l-hint">Measured on a Yaci devnet on 2026-12-12, every redeemer summed. Scaffolded with cardano-init (Aiken, MeshJS, Yaci DevKit, Next.js, one blueprint between them). From ContractsLibrary: <code>is_authorized</code> for owners (key or script), and Settings instances for the market&apos;s rate, risk and oracle, and for the issuer&apos;s KYC list, each change behind an on-chain delay.</p>
         </Sheet>
 
@@ -177,7 +177,7 @@ export default function Judges() {
             <p className="l-p">Providers deposit USDrf and earn the interest the lines pay. Lintel keeps <code>fee_bps</code> (10%) of that interest and 1% of the debt of every buyback, both in the market&apos;s reserve and both read from its Settings on chain. Issuance (CIP-113) and a white-label app are priced per tokenizer. Users pay interest only on what was spent, only until they repay.</p>
             <MoneyViz />
           </div>
-          <p className="l-hint">Unit economics and the tokenizer scenario are in <a href={`${REPO}/blob/main/docs/business-model.md`} target="_blank" rel="noreferrer">docs/business-model.md</a>.</p>
+          <p className="l-hint">Unit economics and the tokenizer scenario are in <a className="lj-a" href={`${REPO}/blob/main/docs/business-model.md`} target="_blank" rel="noreferrer">docs/business-model.md</a>.</p>
         </Sheet>
       </div>
     </>

@@ -86,3 +86,7 @@
 @keyframes lj-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes lj-fade { from { opacity: 0; } }
 @keyframes lj-grow { from { transform: scaleX(0); } }
+/* The four facts share one height when a label wraps. */
+.lj-facts { align-items: stretch; }
+/* Inline links in the accent, with a taller hit area. */
+.lj-a { color: var(--porton); text-underline-offset: 2px; padding-block: 12px; }
