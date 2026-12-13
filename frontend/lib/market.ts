@@ -92,7 +92,7 @@ const poolOf = (v: PoolView): Pool => ({
 });
 
 // ponytail: the registry carries tickers only; one name per preprod asset.
-const NAMES: Record<string, string> = { lXAU: "Gold", lXAG: "Silver", lSPY: "S&P 500" };
+const NAMES: Record<string, string> = { lXAU: "Gold", lXAG: "Silver", lBRKB: "Berkshire Hathaway B" };
 const pendingOf = <T, U>(x: Settings<T>, f: (y: T) => U) => (x.next && x.nextApply !== null ? { ...f(x.next), applyAfter: x.nextApply } : null);
 const priceOf = (v: Omit<MarketView, "settings"> | null): Price | null => (v?.feed ? { price: v.price, created: v.feed.created, expiry: v.feed.expiry, fresh: v.fresh } : null);
 const linesOf = (v: Omit<MarketView, "settings"> | null, s: MarketSettings): Line[] => (v?.lines ?? []).map((l) => ({

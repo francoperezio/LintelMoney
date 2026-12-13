@@ -153,16 +153,16 @@ export function Avatar({ letter, color }: { letter: string; color?: string }) {
   return <span className="l-avatar" style={color ? { background: color } : undefined} aria-hidden="true">{letter.slice(0, 2).toUpperCase()}</span>;
 }
 
-/** The asset's short mark from its ticker: gold Au, silver Ag, S&P SP (blue); others get their first two letters. */
+/** The asset's short mark from its ticker: gold Au, silver Ag, Berkshire BK (blue); others get their first two letters. */
 export function assetMark(ticker: string): [string, "au" | "ag" | "sp" | "other"] {
   const t = ticker.toUpperCase();
   if (t.includes("XAU")) return ["Au", "au"];
   if (t.includes("XAG")) return ["Ag", "ag"];
-  if (t.includes("SPY") || t.includes("SP")) return ["SP", "sp"];
+  if (t.includes("BRK")) return ["BK", "sp"];
   return [t.replace(/^[lt]/i, "").slice(0, 2) || t.slice(0, 2), "other"];
 }
 
-/** Round asset chip (Au/Ag/SP colored). */
+/** Round asset chip (Au/Ag/BK colored). */
 export function AssetChip({ ticker }: { ticker: string }) {
   const [text, kind] = assetMark(ticker);
   return <span className={`l-achip ${kind}`} aria-hidden="true">{text}</span>;

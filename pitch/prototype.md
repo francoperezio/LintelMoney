@@ -8,7 +8,7 @@ The UI copy is in Spanish (es-AR). Quoted labels below are left as they appear o
 
 ## 1. What it is
 
-It is a clickable prototype of **Lintel**, a mobile wallet that lends dollars against tokenized assets. The persona is **Rosa**, who holds tokenized gold, silver and S&P 500. She needs dollars without selling, so she locks one asset as collateral and borrows **USDrf** on a fixed installment plan.
+It is a clickable prototype of **Lintel**, a mobile wallet that lends dollars against tokenized assets. The persona is **Rosa**, who holds tokenized gold, silver and Berkshire Hathaway B. She needs dollars without selling, so she locks one asset as collateral and borrows **USDrf** on a fixed installment plan.
 
 A judge bar at the top switches between **4 views (roles)** and **2 devices (phone and desktop)**, which makes 8 combinations. All of them share one in-memory state, so an action in one role shows up in the others. For example, tokens the issuer sends appear in Rosa's balance, and Rosa's loan appears in the Lintel market and in the lender's pool.
 
@@ -60,7 +60,7 @@ A judge bar at the top switches between **4 views (roles)** and **2 devices (pho
 |---|---|---|---|---|---|---|---|---|---|
 | `xau` | Oro | lXAU | 1 | 3,707.83 | 98,400 | 140,000 | 62 | [58, 3, 1] | The only price the demo control moves |
 | `xag` | Plata | lXAG | 20 | 30 | 18,200 | 52,000 | 18 | [17, 1, 0] | |
-| `spy` | S&P 500 | lSPY | 3 | 680 | 23,400 | 90,000 | 21 | [20, 1, 0] | **Frenado**: no oracle price for 3 h |
+| `brk` | Berkshire Hathaway B | lBRKB | 3 | 680 | 23,400 | 90,000 | 21 | [20, 1, 0] | **Frenado**: no oracle price for 3 h |
 
 ### 3.2 Constants
 - `TNA = 8 %` nominal annual rate, so the monthly rate is `r = TNA/12`.
@@ -74,7 +74,7 @@ A judge bar at the top switches between **4 views (roles)** and **2 devices (pho
 - Send defaults: 50 USDrf to Mamá, paid from the balance.
 - Lender deposits: xau 30,000 · xag 12,000 · spy 8,000 (total 50,000). Market = xau, deposit 10,000, withdraw 5,000.
 - Issuer: period 30d, mint xau × 1.
-- Activity log: 3 "Recibiste …" token receipts dated 3 Dec 2026 (lXAU 1, lXAG 20, lSPY 3) from "Tu tokenizadora".
+- Activity log: 3 "Recibiste …" token receipts dated 3 Dec 2026 (lXAU 1, lXAG 20, lBRKB 3) from "Tu tokenizadora".
 
 ### 3.4 Per-line derivation `L(a)`
 ```
@@ -91,14 +91,14 @@ tope    = frenado ? 0 : floor(libre × P × 50 % / 50) × 50     ← max new bor
 ```
 `D()` sums totals across the 3 assets: value, debt, tope and installment.
 
-- Initial topes: gold **1,850**, silver **300**, S&P **0** (frenado). Total "podés pedir hasta" is **USDrf 2,150**.
+- Initial topes: gold **1,850**, silver **300**, Berkshire **0** (frenado). Total "podés pedir hasta" is **USDrf 2,150**.
 - Example: 1,000 USDrf over 12 months gives an installment of **86.99**, a total of 1,043.86, and interest of 43.86.
 - Demo control with a max gold loan (1,850 over 12 months, which locks 0.998 lXAU): `Hoy` gives LTV 50% (Tranquila), `−30 %` gives LTV 71.4% (**En aviso**), and `−40 %` gives LTV 83.3% (**Venta**).
 
 ### 3.5 Market derivation `mercado(a)`
 This takes the static market numbers and adds Rosa's line. Her debt is added to borrowed, her line adds 1 to the line count, and it adds 1 to the health bucket that matches her status. The pool (`cupo`) also includes what the lender deposited in the demo (`extraCupo`).
 
-Lender APY = `8 % × (borrowed / pool) × 0.9`, because 10% of interest goes to the reserve. Initial values: gold ≈ 5.06%, silver ≈ 2.52%, S&P ≈ 1.87%.
+Lender APY = `8 % × (borrowed / pool) × 0.9`, because 10% of interest goes to the reserve. Initial values: gold ≈ 5.06%, silver ≈ 2.52%, Berkshire ≈ 1.87%.
 
 ### 3.6 Receipt ids
 Each receipt gets `LN-` followed by a 6-digit sequence starting at `004101`.
@@ -163,7 +163,7 @@ Bottom nav (4 tabs): **Inicio** `u-inicio` · **Préstamo** `u-prestamo` · **Ac
 
 **`u-pagar`: Pay**
 - With no debt, it shows "No debés nada".
-- With more than one line, a segmented control asks "¿Qué préstamo pagás?" (Con oro / plata / S&P).
+- With more than one line, a segmented control asks "¿Qué préstamo pagás?" (Con oro / plata / Berkshire).
 - Two radio options: **La cuota** (due date and amount) or **Todo lo que debés** ("Recuperás tu {asset}").
 - "Sale de tu saldo" shows the balance, and "Te queda" shows either the remainder or "No alcanza".
 - If the balance is short, an orange box reads "Te faltan USDrf X" with a button "Recibir dólares" → `u-recibir`, and the pay button is disabled. Otherwise a note reads "Si pagás antes, pagás menos interés."
@@ -184,9 +184,9 @@ Bottom nav (4 tabs): **Inicio** `u-inicio` · **Préstamo** `u-prestamo` · **Ac
 
 **`u-activos`: My assets**
 - "Valen en total USD X".
-- One card per asset: a row with its value, and a **part-of-whole drawing**: "Tenés N" with "En garantía M" and "Libre K". S&P adds "Sin precio nuevo hace 3 h: por ahora no se puede usar de garantía."
+- One card per asset: a row with its value, and a **part-of-whole drawing**: "Tenés N" with "En garantía M" and "Libre K". Berkshire adds "Sin precio nuevo hace 3 h: por ahora no se puede usar de garantía."
 - Note: the issuer mints the assets, and they stay Rosa's, only locked while a loan is open.
-- Tech: the 3 prices (S&P "hace 3 h") · Fuente oráculo cada 1 hora · Tipo CIP-113 (programable) · wallet.
+- Tech: the 3 prices (Berkshire "hace 3 h") · Fuente oráculo cada 1 hora · Tipo CIP-113 (programable) · wallet.
 
 **`u-actividad`: Activity**
 - The full log as rows (title, date, amount, colored green when positive). Tapping a row opens its receipt.
@@ -225,10 +225,10 @@ Bottom nav (4 tabs): **Inicio** `u-inicio` · **Préstamo** `u-prestamo` · **Ac
 - Tech: Moneda USDrf · borrowers pay 8 % · reserve 10 % of interest · "Tu rendimiento = 8 % × % prestado × 0,9" · one pool per market.
 
 **`p-depositar`: Deposit**
-- ¿En qué mercado? is a segmented control (Oro / Plata / S&P 500). ¿Cuánto depositás? offers 1.000 / 10.000 / 50.000.
+- ¿En qué mercado? is a segmented control (Oro / Plata / Berkshire Hathaway B). ¿Cuánto depositás? offers 1.000 / 10.000 / 50.000.
 - Result card: "Ganarías por mes, más o menos USDrf X", calculated as `dep × APY / 12`, with "Hoy rinde Y % al año. Sube cuando se presta más."
 - "Cómo está el pool de {asset}": a part drawing, Pool against Prestado and Libre, with "Retirás cuando quieras lo que esté libre".
-- For the S&P market, an orange "Préstamos frenados" box: no oracle price for 3 h, and the money resumes lending once a price arrives.
+- For the Berkshire market, an orange "Préstamos frenados" box: no oracle price for 3 h, and the money resumes lending once a price arrives.
 - Tech: Líneas abiertas · **Préstamo máximo (LTV) 70 %** · Venta 80 % · Reserva 10 % · Acción **Deposit**.
 - Button "Depositar USDrf X" triggers `depositar`.
 
@@ -267,7 +267,7 @@ Screens without a custom desktop layout render the phone view at a drawing width
 
 **`l-mercado`: One market** (title "Oro (lXAU)")
 - Price card with a long status chip: "Precio al día" or "Sin precio hace 3 h".
-- For the S&P market, a **frozen explainer**: an oracle publishes every hour, there has been none for 3 h (for example, the stock market is closed), so the contract stops new loans, withdrawals and sales, while payments continue. It unlocks automatically when a price arrives.
+- For the Berkshire market, a **frozen explainer**: an oracle publishes every hour, there has been none for 3 h (for example, the stock market is closed), so the contract stops new loans, withdrawals and sales, while payments continue. It unlocks automatically when a price arrives.
 - "Cómo están las líneas": a **stacked bar** with 3 counts (tranquilas / en aviso / para vender), and "N líneas, USDrf X prestados de Y".
 - "Líneas para mirar":
   - Rosa's line if she has one, with a colored LTV pill: bronze when ok, orange in aviso, red in venta.
@@ -276,7 +276,7 @@ Screens without a custom desktop layout render the phone view at a drawing width
 - Button "Editar reglas" shows a toast: rule changes wait on-chain before they apply (a timelock). It is not built.
 
 ### 6.3 Desktop
-- Sidebar: Mercados, then a "Por activo" section with Oro / Plata / S&P 500, each a direct link to `l-mercado`. Footer: L · Lintel · Administración.
+- Sidebar: Mercados, then a "Por activo" section with Oro / Plata / Berkshire Hathaway B, each a direct link to `l-mercado`. Footer: L · Lintel · Administración.
 - **`l-mercados`** (custom):
   - Title with an "+ Abrir un mercado" button.
   - Hero split into **4 KPIs**: Prestado · En los pools · Líneas abiertas · Mercados frenados.
@@ -316,7 +316,7 @@ Screens without a custom desktop layout render the phone view at a drawing width
 
 **`t-emitir`: Send test tokens**
 - Orange box: "Solo para la demo. En la vida real, Rosa compra sus tokens en la tokenizadora."
-- Para: Rosa and her wallet. Token: lXAU / lXAG / lSPY. Cantidad: 0,5 / 1 / 5.
+- Para: Rosa and her wallet. Token: lXAU / lXAG / lBRKB. Cantidad: 0,5 / 1 / 5.
 - Tech: Transferencia CIP-113 · Requisito: Rosa habilitada por el emisor (**KYC**) · Cardano Preprod.
 - Button "Enviar N lTOKEN a Rosa" triggers `emitir`.
 
@@ -400,7 +400,7 @@ Drawing width is a global `W`. The phone uses 310, and desktop swaps it temporar
 
 | Prototype | Stocky today (`spec/lending.md`, `AGENTS.md`) | Note |
 |---|---|---|
-| Lintel, assets lXAU / lXAG / lSPY | lXAU on preprod, plus tXAG / tUSTB markets | lSPY and its frozen-oracle story are new |
+| Lintel, assets lXAU / lXAG / lBRKB | lXAU on preprod, plus tXAG / tUSTB markets | lBRKB and its frozen-oracle story are new |
 | One market per asset, one USDrf pool, a lender earns APY | Same: an isolated market per collateral token with a shared USDrf pool and a share token | Matches |
 | OpenLine / Spend / Repay / AddCollateral / Deposit / Withdraw | `market.ak` actions with the same names: open, Spend, repay, deposit, withdraw | AddCollateral needs checking against the validator |
 | **Fixed installments (French system, 3–24 months)** | Lines are **open-ended**: borrow-index interest, repay any time, close at zero debt | Divergence: the installment plan only exists in the UI |

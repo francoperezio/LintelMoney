@@ -123,10 +123,10 @@ describe("manage market", () => {
     const late = { ...settings, maxLtvBps: 8500n, liquidationThresholdBps: 9500n };
     const s = snap(
       col("lXAU", 0, viewOf([line(1000n, false, A, "01"), line(8500n, true, B, "02")])),
-      col("lSPY", 2, viewOf([line(9000n, false, A, "03")]), 0n, late),
+      col("lBRKB", 2, viewOf([line(9000n, false, A, "03")]), 0n, late),
     );
     const all = borrowers(s.markets);
-    expect(all.map((b) => [b.owner, b.worst, b.lines.map((l) => l.market.ticker)])).toEqual([[B, "liquidatable", ["lXAU"]], [A, "watch", ["lSPY", "lXAU"]]]);
+    expect(all.map((b) => [b.owner, b.worst, b.lines.map((l) => l.market.ticker)])).toEqual([[B, "liquidatable", ["lXAU"]], [A, "watch", ["lBRKB", "lXAU"]]]);
     expect(all[1]!.owed).toBe(120_000n * USD);
   });
   it("scopes the snapshot to one market for the panels", () => {

@@ -33,7 +33,7 @@ describe("sendSources", () => {
   it("allowances first, then the wallet's lines, then one lock option per market, cheapest rate first", () => {
     const theirs = line("t1", KIN, [card(OTHER, 100n * USD, 0n), card(ME, 300n * USD, 250n * USD)]);
     const mine = line("m1", ME, [card(KIN, 100n * USD, 0n)]);
-    const s = snap([col(0, "lXAU", 800n, [theirs, mine]), col(1, "lXAG", 500n, []), col(2, "lSPY", 600n, [], { pool: null })]);
+    const s = snap([col(0, "lXAU", 800n, [theirs, mine]), col(1, "lXAG", 500n, []), col(2, "lBRKB", 600n, [], { pool: null })]);
     expect(keys(s, 100n * USD)).toEqual([
       ["allowance:t1:1", "50 USDrf left this month"],
       ["line:m1", "ok"],

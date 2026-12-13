@@ -328,7 +328,7 @@ Added 2026-12-12. The screen manages every asset of the deployment's one issuer;
 
 ### Several markets and the Liquidity screen (`/app/provider`)
 
-Added 2026-12-12. One market per collateral token (lXAU, lXAG, lSPY); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. Manage market covers all of them (next section); My line sends from and repays lines on any market (see *My line: Send money*), its summary still reads the first.
+Added 2026-12-12. One market per collateral token (lXAU, lXAG, lBRKB); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. Manage market covers all of them (next section); My line sends from and repays lines on any market (see *My line: Send money*), its summary still reads the first.
 
 | File | Change |
 |---|---|
