@@ -207,6 +207,14 @@ function Frame({ children }: { children: ReactNode }) {
               </button>
             ))}
           </div>
+          <div className="l-disp l-mode" role="group" aria-label="Wallet">
+            <button type="button" aria-pressed={wallet.kind === "demo"} onClick={() => { if (wallet.kind !== "demo") window.location.assign("/app/demo"); }}>Demo</button>
+            <button type="button" aria-pressed={wallet.status === "connected" && wallet.kind !== "demo"} onClick={() => {
+              if (wallet.kind !== "demo") { if (wallet.status !== "connected") void wallet.connect(); return; }
+              // Leaving the demo forgets its words, so ask first.
+              if (window.confirm("Leave the demo? This forgets the demo wallet in this browser.")) { wallet.disconnect(); void wallet.connect(); }
+            }}>Lace</button>
+          </div>
           <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
           <div className="l-strip-acct"><Account /></div>
         </div>

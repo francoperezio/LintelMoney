@@ -38,10 +38,11 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-role .ri { width: 32px; height: 32px; border-radius: 50%; background: #323336; display: grid; place-items: center; }
 .l-role b { display: block; font-weight: 600; font-size: 15px; line-height: 18px; } .l-role small { display: block; font-size: 12px; color: #8E8E93; line-height: 15px; }
 .l-role[aria-current="page"] { background: #F2F2F7; color: #1C1C1E; } .l-role[aria-current="page"] .ri { background: #E5E5EA; } .l-role[aria-current="page"] small { color: #6C6C70; }
-.l-strip-side { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.l-strip-side { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 .l-disp { display: none; gap: 2px; background: #26272A; padding: 3px; border-radius: 999px; }
 .l-disp button { border: 0; background: none; color: #D1D1D6; border-radius: 999px; height: 34px; padding: 0 12px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .l-disp button[aria-pressed="true"] { background: #F2F2F7; color: #1C1C1E; }
+.l-mode { display: flex; } .l-mode button[aria-pressed="true"] { background: var(--porton); color: #fff; }
 .l-jlink, .l-wbtn { min-height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; border: 0; }
 .l-jlink { color: #A1A1A6; background: none; }
 .l-jlink:hover, .l-jlink[aria-current="page"] { color: #F2F2F7; background: #26272A; }
