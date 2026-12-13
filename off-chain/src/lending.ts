@@ -90,7 +90,8 @@ export type Deployment = {
   /** CIP-113 core one-shots; `operator` is its upgrade multisig key. */
   core: CoreConfig;
   operator: string;
-  usdrf: { tag: string; name: string; decimals: number };
+  /** The market's stable. `policy` names a real one (mainnet USDM); without it, the test token minted from `tag`, which anyone can mint. */
+  usdrf: { tag: string; name: string; decimals: number; policy?: string };
   /**
    * `ticker` is the name the app shows; `name` is the asset name on-chain. `param` is `rwa_issuance`'s
    * `asset` for an asset made with `asset-create` (`assetParam`); without it, the bare name (lXAU's).
@@ -139,7 +140,8 @@ export function derive(dep: Deployment) {
   const core = applyCoreScripts(dep.core);
   const plb = scriptHashOf(core.programmableLogicBase);
   const usdrfScript = withHash(applyScript(code("test_token.mint"), [hex(dep.usdrf.tag)]));
-  const usdrf = { script: usdrfScript, policy: usdrfScript.hash, name: hex(dep.usdrf.name), unit: usdrfScript.hash + hex(dep.usdrf.name) };
+  const usdrfPolicy = dep.usdrf.policy ?? usdrfScript.hash;
+  const usdrf = { script: usdrfScript, policy: usdrfPolicy, name: hex(dep.usdrf.name), unit: usdrfPolicy + hex(dep.usdrf.name), faucet: !dep.usdrf.policy };
   const world = {
     dep, networkId: n, core, plb, usdrf,
     addr: (h: string, stake?: Credential) => scriptAddressOf(h, n, stake && { hash: stake.hash, isScript: stake.kind === "script" }),
@@ -1032,6 +1034,7 @@ export class Stocky {
 
   /** Test USDrf: anyone can mint it. */
   async mintUsdrf(qty: bigint, to?: string): Promise<BuiltTx> {
+    if (!this.w.usdrf.faucet) throw new Error("This deployment's stable is a real asset: there is no faucet");
     const p = await this.payer();
     return this.build("faucet-usdrf", [
       mint.plutus({ script: this.w.usdrf.script, redeemer: { data: unitData }, assets: { [this.w.usdrf.name]: qty } }),

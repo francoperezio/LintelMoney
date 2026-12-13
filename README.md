@@ -6,6 +6,51 @@ Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 
 
 ![Landing](docs/screens/landing.png)
 
+## At a glance: criteria and evidence
+
+| Criterion | What Lintel does | Where to check |
+|---|---|---|
+| **Technical execution** | One Aiken validator, `market.ak`, holds the pool, the lines, the vaults and every NFT and share token of a market. Interest, shares and the buyback are integer formulas in `math.ak`, mirrored line for line by `quote.ts` and shown before signing. | [`on-chain/validators/market.ak`](on-chain/validators/market.ak), [`on-chain/lib/stocky/math.ak`](on-chain/lib/stocky/math.ak), [`off-chain/src/quote.ts`](off-chain/src/quote.ts) |
+| **Innovation and applicability** | Credit against tokenized real-world assets (CIP-113, with the issuer's KYC) where the issuer buys the collateral back at a discount instead of an open-market auction, as in Aave Horizon. Deposit and withdraw are also written in Tx3. The issuer asks its data in plain language. | [`spec/lending.md`](spec/lending.md), [`off-chain/tx3/stocky.tx3`](off-chain/tx3/stocky.tx3), [`docs/business-model.md`](docs/business-model.md) |
+| **Completeness** | Three live markets on preprod (lXAU, lXAG, lBRKB), a web app per role (borrower, lender, operator, issuer), and a demo wallet so anyone can try it without an extension. Every deployment transaction is below. | [lintelmoney.vercel.app](https://lintelmoney.vercel.app), [`/app/demo`](https://lintelmoney.vercel.app/app/demo), [Deployed on preprod](#deployed-on-preprod) |
+| **Protocol security** | 192 Aiken tests, 129 of them attacks that must fail. Ten attacks are also submitted as real transactions to a devnet and rejected by the node, each next to an honest control that passes. | [`spec/lending.md`](spec/lending.md#threat-model-and-assumptions), [Attacks rejected by the node](#attacks-rejected-by-the-node), [`off-chain/src/attacks.integration.test.ts`](off-chain/src/attacks.integration.test.ts) |
+| **cardano-init and ContractsLibrary** | Generated with cardano-init (first commit). Two ContractsLibrary Settings instances per market (the issuer's KYC list, the market's risk), the CIP-113 core and transfer rules, and `registerWithdrawalScript` from `@contracts-library/meshjs`. | [`off-chain/src/setup.ts`](off-chain/src/setup.ts), [`on-chain/validators/rwa.ak`](on-chain/validators/rwa.ak) |
+| **Business** | Lintel keeps 10% of the interest of every loan and 1% of the debt of every liquidation, both read from each market's Settings on chain, plus issuance and white-label fees per tokenizer. | [Business model](#business-model) |
+
+### Evidence on preprod
+
+| Step | Transaction |
+|---|---|
+| CIP-113 core: protocol params | [`7a00aacc0af117ea…`](https://preprod.cardanoscan.io/transaction/7a00aacc0af117eaaf42bf4c85976d142369ecc0d12ff3ff28fccc0208f00890) |
+| Issuer launch (KYC Settings) | [`74689b2594f4514d…`](https://preprod.cardanoscan.io/transaction/74689b2594f4514d397de7c3bbb7ac4b3d66f94d3ad43a3b45b660cd959a9132) |
+| lXAU registered | [`8abac4ac51b2ca80…`](https://preprod.cardanoscan.io/transaction/8abac4ac51b2ca80e0116e55f93c1e8d3f3b9b0e71a76a6bda29bc0f257ceef5) |
+| Mock oracle launched | [`37adde3f8a876cc1…`](https://preprod.cardanoscan.io/transaction/37adde3f8a876cc13fe4cb9515d70de3c460c52288bde2097e773bd79446d12c) |
+| lXAU market Settings | [`864494d4bf7cdd3c…`](https://preprod.cardanoscan.io/transaction/864494d4bf7cdd3cafd0e22b9298d5d832c16358c9bf08a56195320610e6e59b) |
+| Issuer enables the market script | [`25724a08135f8f3b…`](https://preprod.cardanoscan.io/transaction/25724a08135f8f3b960f99fb2159f2adc7f068b1c25704493ba9de76f57efa69) |
+| lXAU pool created | [`7502ee9767e9d6e7…`](https://preprod.cardanoscan.io/transaction/7502ee9767e9d6e7df5799c5ff4cc6af5fc9ce5fa69896b05797ad81be1199ae) |
+
+## Attacks rejected by the node
+
+Each attack is an honest transaction from the off-chain builder with one thing changed, built without local evaluation so the node's own script run decides; each sits next to an honest control built the same way. They run on a Yaci devnet in 53 s ([`off-chain/src/attacks.integration.test.ts`](off-chain/src/attacks.integration.test.ts), part of `just test`).
+
+| Threat | Attack | Result |
+|---|---|---|
+| pool | Withdraw that burns one share fewer than the USDrf it takes | rejected |
+| control | Withdraw that burns every share it is paid for | accepted |
+| control | Spend within the due date | accepted |
+| due | ManageLine that moves the due date a year later | rejected |
+| control | ManageLine that lowers the credit limit | accepted |
+| collateral | Close a line that still owes, taking its collateral home | rejected |
+| collateral | Withdraw collateral leaving the line over its maximum LTV | rejected |
+| ltv | Spend that takes the line over its maximum LTV | rejected |
+| buyback | Issuer buys back a healthy line that is not in default | rejected |
+| buyback | Operator liquidates an underwater line instead of the issuer | rejected |
+| buyback | Issuer buys back paying the pool one USDrf short | rejected |
+| buyback | Issuer buys back at a price 10% under the feed to take more collateral | rejected |
+| control | Issuer buys back the underwater line | accepted |
+| kyc | Transfer lXAU to a key the issuer has not enabled | rejected |
+| control | Transfer lXAU to an enabled holder | accepted |
+
 ## Actors and actions
 
 | Actor | Actions |
@@ -57,6 +102,10 @@ The same 1,000 USDrf line at a 50% target in each pool:
 At the liquidation price the issuer pays the 1,000 owed to the pool plus Lintel's 1% fee to the reserve, and takes token worth the debt plus its buyback discount and the fee; the rest of the token stays with the owner. Only the issuer liquidates, as in Aave Horizon, where liquidation is permissioned and the issuer of the real-world asset buys it back.
 
 Borrowed at the full max LTV, a line is liquidated after a fall of `1 - max_ltv / threshold`: 12.5% on lXAU, 15.4% on lXAG, 14.3% on lBRKB. 1,000 USDrf owed for 30 days at 6% (lXAU) becomes 1,004.93.
+
+## Business model
+
+Tokenizers offer their clients loans against their tokens without putting up liquidity: RealFi lends USDrf from the pool, and on default the tokenizer buys its own token back at a discount, so it is never dumped on an open market. Lintel keeps 10% of the interest and 1% of the debt of each liquidation; each 1,000,000 USDrf outstanding brings about 7,000 a year. Issuance (CIP-113) and a white-label app per tokenizer are priced per tokenizer. The full model, the unit economics and the Mercado Cripto case are in [`docs/business-model.md`](docs/business-model.md).
 
 ## Deployed on preprod
 
