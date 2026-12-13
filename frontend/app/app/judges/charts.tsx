@@ -108,38 +108,6 @@ export function ArchViz() {
   );
 }
 
-/** Rosa's plan: what she locks, the line, and the two thresholds on the collateral's value. */
-export function PlanViz() {
-  const value = usd(ROSA.qty * PRICE / S.oracleScale);
-  const stopAt = value * Number(S.maxLtvBps) / 1e4, liqAt = value * Number(S.liquidationThresholdBps) / 1e4;
-  const locked = <>Locked: {n(usd(ROSA.qty))} lXAU × 2,000 = <tspan className="strong">{n(value)}</tspan></>;
-  const m = (v: number) => (v / value) * N, s = (v: number) => 20 + (v / value) * 600;
-  return (
-    <Viz
-      label={`Rosa locks ${n(usd(ROSA.qty))} lXAU worth ${n(value)}. Her line of 1,000 sits under ${n(stopAt)}, where spending stops, and ${n(liqAt)}, where liquidation starts.`}
-      narrow={[156, <>
-        <text x={0} y={14}>{locked}</text>
-        <rect className="tank" x={1} y={26} width={N - 2} height={36} rx={6} />
-        <rect className="bar ink" x={1} y={26} width={m(usd(LINE))} height={36} rx={6} />
-        <g className="limit warn"><path pathLength={1} d={`M${m(stopAt)} 20V70`} /><text x={m(stopAt) + 4} y={84} textAnchor="end">70% · spending stops</text></g>
-        <g className="limit bad"><path pathLength={1} d={`M${m(liqAt)} 20V88`} /><text x={m(liqAt) + 4} y={102} textAnchor="end">80% · liquidation</text></g>
-        <text x={0} y={126}>Line <tspan className="strong">1,000</tspan> at full use</text>
-        <text x={0} y={144}><tspan className="strong">{n(usd(ROSA.costYear))}</tspan> a year at 8%, only on what is spent</text>
-      </>]}
-      wide={[132, <>
-        <text x={20} y={16}>{locked}</text>
-        <rect className="tank" x={20} y={30} width={600} height={40} rx={6} />
-        <rect className="bar ink" x={20} y={30} width={s(usd(LINE)) - 20} height={40} rx={6} />
-        <g className="limit warn"><path pathLength={1} d={`M${s(stopAt)} 22V80`} /><text x={s(stopAt) - 6} y={92} textAnchor="end">70% · spending stops</text></g>
-        <g className="limit bad"><path pathLength={1} d={`M${s(liqAt)} 22V80`} /><text x={s(liqAt) + 6} y={92}>80% · liquidation</text></g>
-        <text x={20} y={114}>Line <tspan className="strong">1,000</tspan> at full use · <tspan className="strong">{n(usd(ROSA.costYear))}</tspan> a year at 8% · debt only on what is spent</text>
-      </>]}
-    >
-      The app answers the plan with <code>plan()</code>: the 50% target is the owner&apos;s safety margin; the chain enforces only 70% and 80%.
-    </Viz>
-  );
-}
-
 /** Gold falls with the line fully used: spending stops first, liquidation later, and Rosa keeps the rest. */
 export function DropViz() {
   const top = 2_100, bottom = 1_100;

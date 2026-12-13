@@ -2,7 +2,7 @@
 .lj, .lj-try { display: flex; flex-direction: column; gap: var(--sp3); }
 .lj code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em; background: var(--cal); border-radius: 6px; padding: 1px 5px; }
 .lj strong { color: var(--hierro); font-weight: 600; }
-.lj code, .lj-t { overflow-wrap: anywhere; }
+.lj code { overflow-wrap: anywhere; }
 /* A section's prose beside its picture from 900px; stacked in the phone frame. */
 .lj-cols { display: grid; gap: var(--sp3); min-width: 0; }
 .lj-cols > div { display: grid; gap: var(--sp3); align-content: start; min-width: 0; }
@@ -19,32 +19,14 @@
 .lj-role li + li { border-top: 1px solid var(--linea); }
 .lj-n { font-size: 14px; font-weight: 700; }
 
-/* Rosa's steps, and l-table with wrapping cells and a row header. */
-.lj-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; }
-.lj-steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 2px var(--sp3); padding: var(--sp3) 0; border-bottom: 1px solid var(--linea); font-size: 15px; line-height: 21px; }
-.lj-steps li:last-child { border-bottom: 0; }
-.lj-steps li::before { content: counter(s); grid-row: span 2; width: 36px; height: 36px; border-radius: 50%; background: var(--cal); color: var(--ink2); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
-.lj-steps b { font-weight: 600; }
-.lj-steps span { color: var(--mut); }
-.lj-scroll { overflow-x: auto; }
-.lj-t th, .lj-t td { white-space: normal; vertical-align: top; }
-.lj-t tbody th { width: 34%; padding: 14px 16px 14px 0; font-size: 15px; font-weight: 600; color: var(--hierro); overflow-wrap: anywhere; }
-.lj-t tbody tr:last-child th { border-bottom: 0; }
-.lj-t td { color: var(--mut); padding-right: 0; }
-/* Phone frame: each row stacks (header over its cells), so no table scrolls sideways. */
-.lj-t { width: 100%; }
-.lj-t thead { display: none; }
-.lj-t tbody tr { display: grid; padding: 12px 0; border-bottom: 1px solid var(--linea); }
-.lj-t tbody tr:last-child { border-bottom: 0; }
-.lj-t tbody th, .lj-t tbody td { width: auto; padding: 2px 0; border: 0; text-align: left; }
-@container app (min-width: 900px) {
-  .lj-t thead { display: table-header-group; }
-  .lj-t tbody tr { display: table-row; padding: 0; border: 0; }
-  .lj-t tbody th, .lj-t tbody td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--linea); }
-  .lj-t tbody th { width: 34%; }
-  .lj-t td { padding-right: 0; }
-  .lj-t tbody tr:last-child th, .lj-t tbody tr:last-child td { border-bottom: 0; }
-}
+/* Tiles: an icon or a chip, a title and one line. */
+.lj-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.lj-tiles li { display: grid; gap: 6px; align-content: start; padding: 14px; border-radius: 20px; background: var(--cal); min-width: 0; }
+@container app (min-width: 900px) { .lj-tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.lj-tiles .l-ficha { background: #fff; }
+.lj-tiles b { display: flex; align-items: center; justify-content: space-between; gap: var(--sp2); font-size: 15px; line-height: 20px; font-weight: 600; }
+.lj-tiles .l-chip { background: #fff; height: 24px; font-size: 12px; }
+.lj-tiles li > span:last-child { font-size: 13px; line-height: 18px; color: var(--mut); }
 
 /* Charts, on the Lintel tokens: hierro for what holds, porton for the one highlighted series, alerta/peligro for thresholds. */
 .lj .viz { margin: 0; padding: 12px; border-radius: 20px; background: var(--cal); display: grid; gap: var(--sp2); min-width: 0; }
@@ -62,20 +44,17 @@
 .lj .viz text.mark { fill: var(--porton); font-weight: 600; }
 .lj .viz .bad-text { fill: var(--peligro); }
 .lj .viz path { fill: none; stroke: var(--mut2); stroke-width: 1.5; stroke-dasharray: 1; animation: lj-draw 700ms ease-out both; }
-.lj .viz .box, .lj .viz .tank { fill: #fff; stroke: var(--tinte); }
+.lj .viz .box { fill: #fff; stroke: var(--tinte); }
 .lj .viz .lit .box, .lj .viz .lit-box { stroke: var(--hierro); stroke-width: 1.5; }
 .lj .viz g { animation: lj-fade 400ms ease-out both; }
 .lj .viz .flow { stroke: var(--porton); stroke-width: 2; animation-delay: 400ms; }
 .lj .viz .flow.back { stroke-dasharray: .02 .015; animation: lj-fade 500ms 900ms both; }
 .lj .viz .bar { transform-box: fill-box; transform-origin: left; animation: lj-grow 700ms ease-out both; }
-.lj .viz .bar.ink { fill: var(--hierro); }
 .lj .viz .bar.interest { fill: var(--porton); }
 .lj .viz .bar.fee { fill: var(--mut); }
 .lj .viz .bar.ok { fill: var(--pos); }
 .lj .viz .bar.loss { fill: var(--peligro-f); stroke: var(--peligro); stroke-dasharray: 4 3; }
 .lj .viz .bar.stale { fill: var(--alerta-f); stroke: var(--alerta); }
-.lj .viz .limit path { stroke: var(--alerta); stroke-width: 2; }
-.lj .viz .limit.bad path { stroke: var(--peligro); }
 .lj .viz .zone.grace { fill: var(--alerta-f); }
 .lj .viz .zone.bad { fill: var(--peligro-f); }
 .lj .viz .threshold path { stroke: var(--alerta); stroke-width: 1.5; }
