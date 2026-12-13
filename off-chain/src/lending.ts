@@ -26,6 +26,7 @@ import {
 import {
   type BuiltTx,
   CachedFetcher,
+  collateral,
   type Data,
   deserializeAddress,
   deserializeDatum,
@@ -43,8 +44,11 @@ import {
   referenceInput,
   serializeAddressObj,
   spend,
+  toMeshUtxo,
+  TxBuildError,
   TxBuilder,
   type UTxO,
+  utxosAfter,
   validity,
   withdrawal,
 } from "@meshsdk/core";
@@ -406,6 +410,38 @@ const VAULT_LOVELACE = 2_000_000n;
 const PAYOUT_LOVELACE = 1_500_000n;
 const WINDOW_MS = 300_000; // validity window, under the validator's 10 minutes
 const LAG_MS = 60_000; // lower bound behind the wall clock, for a node that lags
+const COLLATERAL_LOVELACE = 5_000_000n;
+/** What a wallet with no UTxO fit for collateral is told. */
+export const NO_COLLATERAL = "Your wallet needs 5 ADA in a clean UTxO (ADA only) as collateral. In Lace: Settings, Collateral.";
+
+/**
+ * The transactions this process sent a moment ago. A provider (and Lace) lists a
+ * wallet's UTxOs some seconds behind the chain, and its replicas disagree while a block spreads: a
+ * build right after another one would spend inputs that one already spent. Every build takes these
+ * as `after`, so their inputs are left alone and their change is spendable, and every read of an address
+ * (the pool, a line, the wallet) comes after them too.
+ * ponytail: kept by time, not until seen (a read can list a transaction and the next one not); a
+ * transaction that never lands holds its inputs back for SENT_MS. Drop it on a failed wait if that hurts.
+ */
+const SENT_MS = 180_000;
+let sent: { built: BuiltTx; at: number }[] = [];
+const justSent = (now = Date.now()) => (sent = sent.filter((x) => now - x.at < SENT_MS)).map((x) => x.built);
+/** `read`, the UTxOs a provider lists at `address`, as they are after the transactions just sent: less what they spend, plus what they leave there. */
+const afterSent = (read: UTxO[], address: string, after = justSent()): UTxO[] =>
+  after.length ? utxosAfter(read, after, (o) => o.address === address).map(toMeshUtxo) : read;
+
+/**
+ * The one collateral of every transaction that runs a script: the UTxO the wallet sets aside
+ * (`aside`, CIP-30 `getCollateral`), else its smallest UTxO holding ADA alone, 5 ADA or more.
+ * Null when there is none. Pure; tested in lending.test.ts.
+ */
+export function scriptCollateral(utxos: UTxO[], aside: UTxO[] = []): UTxO | null {
+  const fit = (u: UTxO) => u.output.amount.length === 1 && lovelaceOf(u) >= COLLATERAL_LOVELACE;
+  const byLovelace = (a: UTxO, b: UTxO) => Number(lovelaceOf(a) - lovelaceOf(b));
+  return aside.find(fit) ?? utxos.filter(fit).sort(byLovelace)[0] ?? null;
+}
+/** Whether any of the parts runs a Plutus script, so the transaction needs collateral. */
+const runsPlutus = (parts: unknown[]) => parts.flat(Infinity as 1).some((p) => (p as { witness?: { type?: string } } | null)?.witness?.type === "plutus");
 
 export type Provider = IFetcher & ISubmitter;
 export type Wallet = {
@@ -444,8 +480,12 @@ export class Stocky {
 
   // ----------------------------------------------------------- readers
 
+  /** The UTxOs at `address`, after the transactions just sent. */
+  async at(address: string): Promise<UTxO[]> {
+    return afterSent(await this.provider.fetchAddressUTxOs(address), address);
+  }
   async utxoWith(address: string, unit: string): Promise<UTxO> {
-    const u = (await this.provider.fetchAddressUTxOs(address)).find((x) => qtyOf(x, unit) > 0n);
+    const u = (await this.at(address)).find((x) => qtyOf(x, unit) > 0n);
     if (!u) throw new Error(`No UTxO with ${unit.slice(0, 16)}… at ${address.slice(0, 24)}…`);
     return u;
   }
@@ -473,7 +513,7 @@ export class Stocky {
   /** Every line of the market: a UTxO at the line address with one 32-byte market token and its datum. */
   async lines(): Promise<Line[]> {
     const m = this.market;
-    const us = await this.provider.fetchAddressUTxOs(m.lineAddress);
+    const us = await this.at(m.lineAddress);
     return us.flatMap((u) => {
       const own = u.output.amount.filter((a) => a.unit.startsWith(m.hash));
       if (own.length !== 1 || own[0]!.unit.length !== 56 + 64 || !u.output.plutusData) return [];
@@ -493,7 +533,7 @@ export class Stocky {
   /** The vaults of line `id` that hold only lovelace and the collateral: the ones a transaction can carry on. */
   async vaultsOf(id: string): Promise<UTxO[]> {
     const m = this.market, unit = this.issuer.unit;
-    const us = await this.provider.fetchAddressUTxOs(m.vaultAddress);
+    const us = await this.at(m.vaultAddress);
     return us.filter((u) => u.output.plutusData && datumOf(u)?.bytes === id && u.output.amount.every((a) => a.unit === "lovelace" || a.unit === unit));
   }
   /** Settings, price, the pool accrued to `now` and every line with its debt, risk and cards. */
@@ -534,20 +574,23 @@ export class Stocky {
     };
   }
   async fetchRef(ref: OutRef): Promise<UTxO> {
+    // An output of a transaction just sent: the provider may not know it yet.
+    const mine = justSent().flatMap((x) => x.outputs).find((o) => o.txHash === ref.txHash && o.outputIndex === ref.outputIndex);
+    if (mine) return toMeshUtxo(mine);
     const u = (await this.provider.fetchUTxOs(ref.txHash, ref.outputIndex)).find((x) => x.input.outputIndex === ref.outputIndex);
     if (!u) throw new Error(`${refKey(ref)} not found (already spent?)`);
     return u;
   }
   /** What `owner` holds at the PLB of `unit` (default the collateral). */
   async collateralOf(owner: Credential, unit = this.issuer.unit) {
-    const us = await this.provider.fetchAddressUTxOs(this.w.plbAddress(owner));
+    const us = await this.at(this.w.plbAddress(owner));
     const held = us.filter((u) => qtyOf(u, unit) > 0n);
     return { utxos: held, qty: held.reduce((s, u) => s + qtyOf(u, unit), 0n) };
   }
   /** Every unit `owner` holds at the PLB, with its quantity. */
   async heldBy(owner: Credential): Promise<Record<string, bigint>> {
     const held: Record<string, bigint> = {};
-    for (const u of await this.provider.fetchAddressUTxOs(this.w.plbAddress(owner))) for (const a of u.output.amount) if (a.unit !== "lovelace") held[a.unit] = (held[a.unit] ?? 0n) + BigInt(a.quantity);
+    for (const u of await this.at(this.w.plbAddress(owner))) for (const a of u.output.amount) if (a.unit !== "lovelace") held[a.unit] = (held[a.unit] ?? 0n) + BigInt(a.quantity);
     return held;
   }
   /**
@@ -557,7 +600,7 @@ export class Stocky {
    */
   async assets(): Promise<IssuedAsset[]> {
     const i = this.issuer;
-    const [nodes, records] = await Promise.all([this.registryNodes(), this.provider.fetchAddressUTxOs(i.catalog).catch(() => [] as UTxO[])]);
+    const [nodes, records] = await Promise.all([this.registryNodes(), this.at(i.catalog).catch(() => [] as UTxO[])]);
     const registered = new Set(nodes.map((n) => n.key));
     const found = new Map<string, IssuedAsset>([[i.policy, i.collateral]]);
     for (const u of records) {
@@ -577,7 +620,7 @@ export class Stocky {
   }
   /** Registry nodes, for proofs: the node of a policy, or the node whose range covers it. */
   async registryNodes() {
-    const us = await this.provider.fetchAddressUTxOs(this.w.addr(this.w.core.registryNodeCs));
+    const us = await this.at(this.w.addr(this.w.core.registryNodeCs));
     return us.filter((u) => u.output.amount.some((a) => a.unit.startsWith(this.w.core.registryNodeCs))).map((u) => {
       const f = fieldsOf(datumOf(u));
       return { utxo: u, key: bytes(f[0]), next: bytes(f[1]), json: datumOf(u) };
@@ -590,10 +633,18 @@ export class Stocky {
 
   // --------------------------------------------------------- plumbing
 
+  /** The wallet as the next transaction finds it: its UTxOs less what the ones just sent spend, plus their change. */
   async payer() {
-    const utxos = await this.wallet.getUtxos();
-    const { address, keyHash } = await walletKey(this.wallet);
-    return { address, keyHash, utxos };
+    const [read, { address, keyHash }] = await Promise.all([this.wallet.getUtxos(), walletKey(this.wallet)]);
+    const after = justSent();
+    return { address, keyHash, utxos: afterSent(read, address, after), after };
+  }
+  /** The collateral of a transaction built for `p` (see `scriptCollateral`), or null. */
+  private async scriptCollateralOf(p: { utxos: UTxO[]; after: BuiltTx[] }): Promise<UTxO | null> {
+    const aside: UTxO[] = await (this.wallet as { getCollateral?: () => Promise<UTxO[]> }).getCollateral?.().catch(() => []) ?? [];
+    // The wallet answers from the same late read: leave out what the transactions just sent spend.
+    const spent = new Set(p.after.flatMap((b) => b.inputs.map((i) => refKey(i))));
+    return scriptCollateral(p.utxos, aside.filter((u) => !spent.has(refKey(refOf(u)))));
   }
   /** Validity bounds at slot starts: exactly what the validator reads. */
   bounds(now = Date.now()) {
@@ -607,33 +658,40 @@ export class Stocky {
     const r = this.market.refScript;
     if (r && !this.refUtxo) this.refUtxo = await this.fetchRef(r).catch(() => undefined);
   }
+  /**
+   * Every transaction is built here. One that runs a script puts up the wallet's one collateral
+   * (`scriptCollateral`), which is not spent as an input unless the rest cannot pay; with none, NO_COLLATERAL.
+   */
   async build(label: string, parts: PartsInput, canSelect?: (u: OutRef) => boolean): Promise<BuiltTx> {
     const p = await this.payer();
-    const all = [...(parts as never[]), metadata({ metadataLabel: 674, value: { msg: ["stocky", label] } })];
-    return this.builder.build(all as never, { payer: { changeAddress: p.address, utxos: p.utxos }, ...(canSelect ? { canSelect: canSelect as never } : {}) });
+    const all: unknown[] = [...(parts as never[]), metadata({ metadataLabel: 674, value: { msg: ["stocky", label] } })];
+    let kept: string | null = null;
+    if (runsPlutus(all)) {
+      const c = await this.scriptCollateralOf(p);
+      if (!c) throw new Error(NO_COLLATERAL);
+      all.push(collateral({ utxo: c }));
+      kept = refKey(refOf(c));
+    }
+    const go = (spare: boolean) => this.builder.build(all as never, {
+      payer: { changeAddress: p.address, utxos: p.utxos }, after: p.after, topUpCollateral: false,
+      canSelect: ((u: OutRef) => !(spare && refKey(u) === kept) && (canSelect?.(u) ?? true)) as never,
+    });
+    return go(true).catch((e) => { if (kept && TxBuildError.is(e, "INSUFFICIENT_FUNDS")) return go(false); throw e; });
   }
   /**
    * Transaction `tx` of tx3/stocky.tx3, resolved through the TRP, or null to build it with
-   * MeshJS: no TRP configured, or the TRP refused (e.g. a wallet with no ADA-only UTxO for collateral).
+   * MeshJS: no TRP configured, a transaction sent a moment ago, or the TRP refused.
    */
   private async viaTx3(tx: string, parties: Record<string, string>, args: Record<string, unknown>): Promise<BuiltTx | null> {
     const trp = this.input.trp;
-    if (!trp) return null;
+    // The TRP picks the wallet's inputs from its own read of the chain: right after another transaction, MeshJS builds it.
+    if (!trp || justSent().length) return null;
     try {
       return { tx: await resolveTx3(trp, tx, parties, args), via: "tx3" } as unknown as BuiltTx;
     } catch (e) {
       console.warn(`Tx3 could not resolve ${tx}; building it with MeshJS.`, e instanceof Error ? e.message : e);
       return null;
     }
-  }
-  /**
-   * An ADA-only UTxO of at least 5 ADA, the only collateral Tx3 accepts: the one a CIP-30 wallet
-   * sets aside (Lace's "collateral"), else one among its UTxOs. Withdraw names it, so its many-input source leaves it alone.
-   */
-  private async collateralRef(utxos: UTxO[]): Promise<string | null> {
-    const aside: UTxO[] = await (this.wallet as { getCollateral?: () => Promise<UTxO[]> }).getCollateral?.().catch(() => []) ?? [];
-    const u = [...aside, ...utxos].find((x) => x.output.amount.length === 1 && lovelaceOf(x) >= 5_000_000n);
-    return u ? refKey(refOf(u)) : null;
   }
   /** What deposit and withdraw share in tx3/stocky.tx3: the pool, the market and the pool's next datum. */
   private poolArgs(pool: Pool, datum: PoolDatum, lower: number, upper: number) {
@@ -657,6 +715,9 @@ export class Stocky {
     const hash = await this.provider.submitTx(signed);
     // A wallet on this provider caches its UTxOs: forget them, they are spent now.
     CachedFetcher.wrap(this.provider).clearVolatile();
+    // The next build takes it as `after`. A Tx3 transaction is only bytes: read it back.
+    const mine = "inputs" in built ? built : await this.builder.fromCbor((built as { tx: string }).tx).catch(() => null);
+    if (mine) sent.push({ built: mine, at: Date.now() });
     return hash;
   }
 
@@ -793,7 +854,9 @@ export class Stocky {
     if (shares <= 0n || paid <= 0n) throw new Error("Burn at least one share's worth");
     if (paid > pool.cash) throw new Error(`The pool holds ${pool.cash} in cash; withdraw fewer shares or wait for repayments`);
     const t = this.poolArgs(pool, { ...a, totalShares: a.totalShares - shares }, lower, upper);
-    const collateralRef = t && await this.collateralRef(p.utxos);
+    // Tx3 takes the same collateral, named, so its many-input source leaves it alone.
+    const c = t && await this.scriptCollateralOf(p);
+    const collateralRef = c && refKey(refOf(c));
     const viaTx3 = t && collateralRef && await this.viaTx3("withdraw", { ...t.parties, wallet: p.address }, { ...t.args, shares, paid, collateral_ref: collateralRef });
     if (viaTx3) return viaTx3;
     return this.build("withdraw", [
@@ -823,7 +886,10 @@ export class Stocky {
     const { lower, upper } = this.bounds();
     const { picked, change } = await this.pickCollateral(p.keyHash, o.collateralQty);
     // The id is the hash of the transaction's first input: make it an input we choose, and select none before it.
-    const seed = [...p.utxos, ...picked].sort((a, b) => cmpRef(a.input, b.input))[0]!;
+    // The seed is spent: any UTxO but the collateral, unless the wallet holds nothing else.
+    const c = await this.scriptCollateralOf(p);
+    const spendable = p.utxos.filter((u) => !c || refKey(refOf(u)) !== refKey(refOf(c)));
+    const seed = [...(spendable.length ? spendable : p.utxos), ...picked].sort((a, b) => cmpRef(a.input, b.input))[0]!;
     const id = nftNameFromRef(seed.input);
     const line: LineDatum = {
       id, owner: key(p.keyHash), borrower: o.borrower ?? p.address, debtNorm: 0n, collateralQty: o.collateralQty,

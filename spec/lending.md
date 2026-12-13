@@ -308,6 +308,13 @@ Where the `amount` of USDrf goes is the holder's choice: the holder signed the t
 
 Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machinery: Spend, the transaction that runs most, is the lightest. Every builder adds transaction metadata label 674, `["stocky", "<action>"]`, a hint for people that no validator checks.
 
+### Fee collateral and transactions in a row
+
+This is off-chain only (`Stocky.build`, `payer` and `send` in `lending.ts`); no validator reads it.
+
+- **One fee collateral.** Every transaction that runs a script puts up one UTxO as its (Cardano) collateral: the one the wallet sets aside (CIP-30 `getCollateral`, Lace's "Collateral" setting), else the wallet's smallest UTxO that holds ADA alone, 5 ADA or more. The builder is not left to choose or top it up. That UTxO is not selected as an input unless the rest of the wallet cannot pay. A wallet with no such UTxO gets no transaction: the build fails with "Your wallet needs 5 ADA in a clean UTxO (ADA only) as collateral. In Lace: Settings, Collateral." The Tx3 withdraw names the same UTxO; the Tx3 deposit lets the TRP pick one of 5 ADA from the wallet.
+- **Transactions in a row.** A provider (and Lace) lists a wallet's UTxOs some seconds behind the chain, and may list a new transaction in one read and not in the next. A transaction built from such a read spends inputs the previous one already spent, and the node refuses it (`BadInputsUTxO`, listed after `CollateralContainsNonADA` when a collateral input is among them). So the library keeps each transaction it sends for three minutes, by change address, and builds the next ones after them (MeshJS `after`): their inputs are left alone, their change is spendable. This holds within one process (one browser tab, one server instance).
+
 ## Invariants
 
 - I1. A market has one pool: the pool NFT is minted once, by the Create that spends `cfg.seed`, and every action that spends the pool sends it on to the same address.
