@@ -4,7 +4,7 @@ import { suggestions, type SessionState } from "./actions";
 import { formatUnits, marketHoldings, parseUnits, toHoldings } from "./assets";
 
 const POLICY = "ab".repeat(28);
-const base: SessionState = { view: "user", installed: true, connected: true, networkId: 0, market: true, pool: true, holder: false, issuer: false, assets: [{ unit: `${POLICY}74584155`, ticker: "tXAU" }], hasStable: false, hasCollateral: false, hasShares: false, ticker: "tXAU", free: "0", lines: 0, owed: null };
+const base: SessionState = { view: "user", installed: true, connected: true, networkId: 0, market: true, pool: true, holder: false, issuer: false, assets: [{ unit: `${POLICY}74584155`, ticker: "lXAU" }], hasStable: false, hasCollateral: false, hasShares: false, ticker: "lXAU", free: "0", lines: 0, owed: null };
 const ada = { unit: "lovelace", quantity: "1250500000" };
 const token = { unit: POLICY + "74584155", quantity: "100000" };
 const ids = (state: SessionState) => suggestions(state).map((s) => s.id);
@@ -29,26 +29,26 @@ describe("suggestions", () => {
       expect(ids({ ...state, connected: false, installed: false })).toEqual(["install"]);
     }
   });
-  it("user with no line and no allowance: only Send money, primary; off with the reason while no market has a pool", () => {
-    expect(ids(base)).toEqual(["send"]);
+  it("user with no line and no allowance: Send money, primary, and the quiet test assets; off with the reason while no market has a pool", () => {
+    expect(ids(base)).toEqual(["send", "verify"]);
     expect(suggestions(base)[0]).toMatchObject({ label: "Send money", primary: true, ref: { card: "send" } });
     expect(reason({ ...base, pool: false }, "send")).toMatch(/not created/);
     expect(ids(base)).not.toContain("faucet");
   });
   it("user whose lines owe: Send money, then Repay with the total", () => {
     const owes = { ...base, lines: 2, owed: "225.74" };
-    expect(ids(owes)).toEqual(["send", "repay", "manage"]);
+    expect(ids(owes)).toEqual(["send", "repay", "manage", "verify"]);
     expect(suggestions(owes)[1]).toMatchObject({ label: "Repay", note: "225.74 owed", ref: { card: "repay" } });
-    expect(ids({ ...base, owed: "1" })).toEqual(["send", "repay"]);
+    expect(ids({ ...base, owed: "1" })).toEqual(["send", "repay", "verify"]);
   });
   it("user who owns a line and owes nothing: Send money and a quiet Manage my line, no Repay", () => {
     const owns = { ...base, lines: 1 };
-    expect(ids(owns)).toEqual(["send", "manage"]);
+    expect(ids(owns)).toEqual(["send", "manage", "verify"]);
     expect(suggestions(owns)[1]).toMatchObject({ label: "Manage my line", note: "1 line", quiet: true, ref: { card: "manage" } });
-    expect(enabled(owns)).toEqual(["send", "manage"]);
+    expect(enabled(owns)).toEqual(["send", "manage", "verify"]);
   });
-  it("user holding only an allowance: Send money alone (the allowance is a source inside it)", () => {
-    expect(ids({ ...base, holder: false, lines: 0, owed: null })).toEqual(["send"]);
+  it("user holding only an allowance: Send money and test assets (the allowance is a source inside it)", () => {
+    expect(ids({ ...base, holder: false, lines: 0, owed: null })).toEqual(["send", "verify"]);
   });
   it("provider: faucet always, deposit with USDrf once a pool exists, withdraw with shares", () => {
     expect(ids({ ...base, view: "provider" })).toEqual(["faucet", "deposit", "withdraw"]);

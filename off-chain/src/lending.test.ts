@@ -64,7 +64,7 @@ describe("datums", () => {
 });
 
 describe("spend", () => {
-  // tXAU at 2,000 with the demo settings: 1 tXAU borrows up to 1,400.
+  // lXAU at 2,000 with the demo settings: 1 lXAU borrows up to 1,400.
   const s = { rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n, oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n };
   const price = 2000_000000n, cash = 100_000_000000n;
   const open = { ...rosa, cards: rosa.cards.map((c) => ({ ...c, frozen: false })) };

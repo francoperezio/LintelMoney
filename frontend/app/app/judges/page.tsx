@@ -7,8 +7,8 @@ import { ArchViz, CardsViz, DropViz, MoneyViz, PlanViz, PriceAgeViz } from "./ch
 // "Threat model", "Measured", "Demo values"); update both together. Pictures live in charts.tsx.
 
 const STEPS: [string, string][] = [
-  ["Plan", "Rosa asks for a 1,000 USDrf line. The app answers: lock 1 tXAU (gold at 2,000). Spending stops at a 28.6% fall; liquidation at 37.5%."],
-  ["Lock", "She signs once. The tXAU moves into the line's vault; the debt is zero."],
+  ["Plan", "Rosa asks for a 1,000 USDrf line. The app answers: lock 1 lXAU (gold at 2,000). Spending stops at a 28.6% fall; liquidation at 37.5%."],
+  ["Lock", "She signs once. The lXAU moves into the line's vault; the debt is zero."],
   ["Give allowances", "Mother 500 a month, brother 200, herself 300 for a trip. Each allowance is a key the app keeps on the member's phone."],
   ["Spend and repay", "Her mother pays 35 at the pharmacy: 35 USDrf leave the pool for the local payment partner and the debt is 35. Rosa repays monthly from her salary; the line stays open."],
 ];

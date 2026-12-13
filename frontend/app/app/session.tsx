@@ -57,7 +57,7 @@ const lineName = (line: Line) => <>Line <span className="mono">{short(line.id, 6
 export const whole = (q: bigint, t: Token) => amount(q, t).split(" ")[0];
 const units = (text: string, t: Token) => parseUnits(text, t.decimals) ?? 0n;
 const time = (ms: number) => new Date(ms).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
-/** A feed price (USDrf base units per tXAU base unit, times the scale) as USDrf per whole tXAU. */
+/** A feed price (USDrf base units per lXAU base unit, times the scale) as USDrf per whole lXAU. */
 export const perToken = (s: MarketSnapshot, feedPrice: bigint) => (feedPrice * 10n ** BigInt(s.tokens.collateral.decimals)) / s.settings.current.oracleScale;
 
 function LineChart({ line, s }: { line: Line; s: MarketSnapshot }) {
@@ -273,6 +273,36 @@ const rowsProblem = (rows: Row[], t: Token) => {
   if (i < 0) return null;
   return rows[i].was === undefined && !holderOk(rows[i].holder) ? `Allowance ${i + 1}: paste a preprod address` : `Allowance ${i + 1}: type a monthly limit`;
 };
+
+/** Get test assets: the demo issuer enables the key once and mints 100 of the chosen asset, signed on the server. */
+function Verify({ s }: { s: MarketSnapshot }) {
+  const app = useApp();
+  const done = useContext(DoneContext);
+  const [state, setState] = useState<{ busy?: string; error?: string; txs?: Record<string, string> }>({});
+  const me = s.wallet;
+  const blocked = app.block("wallet");
+  async function go(ticker: string) {
+    setState({ busy: ticker });
+    const r = await fetch("/api/issuer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keyHash: me?.keyHash, ticker }) }).catch(() => null);
+    const body = (await r?.json().catch(() => ({}))) as { reason?: string; txs?: Record<string, string> };
+    if (r?.ok) { setState({ txs: body.txs }); app.reload(); const last = Object.values(body.txs ?? {}).at(-1); if (last) done(`Get test ${ticker}`, last); }
+    else setState({ error: body?.reason ?? "The issuer did not answer", txs: body?.txs });
+  }
+  return (
+    <section className="card">
+      <h3>Get test assets</h3>
+      <p>The issuer decides who may hold its tokens. On preprod the demo issuer enables your key and sends you 100 of the asset you pick, in transactions it signs itself. The first time takes a few minutes; after that, about one.</p>
+      {blocked?.hide ? <p className="hint">{blocked.reason}</p> : (
+        <div className="actions">
+          {s.markets.map((m) => <button key={m.ticker} className="primary" disabled={Boolean(blocked) || Boolean(state.busy)} onClick={() => void go(m.ticker)}>Get 100 {m.ticker} ({m.name})</button>)}
+          {state.busy && <span className="hint" role="status">The issuer is signing {state.busy}<Dots /></span>}
+        </div>
+      )}
+      {state.txs && Object.entries(state.txs).map(([label, hash]) => <p key={label} className="hint">{label}: <TxLink hash={hash} /></p>)}
+      {state.error && <p className="error" role="alert">{state.error}</p>}
+    </section>
+  );
+}
 
 /** The line at a glance and the statement of every card. */
 function LineStatus({ line, s }: { line: Line; s: MarketSnapshot }) {
@@ -539,6 +569,8 @@ export function Card({ item, open }: { item: CardRef; open: (ref: CardRef, said:
   const gone = <p className="card note">That line is no longer open.</p>;
 
   switch (item.card) {
+    case "verify":
+      return <Verify s={s} />;
     case "faucet": {
       const qty = units(form.faucet, t.stable);
       return (

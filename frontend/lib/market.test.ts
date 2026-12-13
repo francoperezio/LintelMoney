@@ -51,8 +51,8 @@ describe("snapshot mapping", () => {
   });
   it("maps every market to a column: its pool, or none yet, and the wallet's shares", () => {
     const r = raw([]);
-    const s = toSnapshot({ ...r, markets: [col("tXAU", 0, r.view, 3n), col("tXAG", 1, null)] });
-    expect(s.markets.map((m) => [m.ix, m.ticker, m.name, m.share.unit, m.shares])).toEqual([[0, "tXAU", "Gold", "s0", 3n], [1, "tXAG", "Silver", "s1", 0n]]);
+    const s = toSnapshot({ ...r, markets: [col("lXAU", 0, r.view, 3n), col("lXAG", 1, null)] });
+    expect(s.markets.map((m) => [m.ix, m.ticker, m.name, m.share.unit, m.shares])).toEqual([[0, "lXAU", "Gold", "s0", 3n], [1, "lXAG", "Silver", "s1", 0n]]);
     expect(s.markets[0].pool).toEqual(s.pool);
     expect(s.markets[0].price).toEqual(s.price);
     expect(s.markets[1]).toMatchObject({ pool: null, price: null, lines: [] });
@@ -106,7 +106,7 @@ describe("manage market", () => {
     expect(TICKERS.length).toBe(1 + (DEPLOYMENT.markets?.length ?? 0));
   });
   it("flags what matters: no pool, a stale price, lines past or near the threshold, else healthy", () => {
-    const flag = (view: Raw["view"]) => marketFlag(snap(col("tXAU", 0, view)).markets[0]!);
+    const flag = (view: Raw["view"]) => marketFlag(snap(col("lXAU", 0, view)).markets[0]!);
     expect(flag(null)).toEqual({ text: "No pool yet", tone: "muted" });
     expect(flag(viewOf([line(8500n, true)], false))).toEqual({ text: "Price stale: spending paused", tone: "bad" });
     expect(flag(viewOf([line(8500n, true), line(9000n, true)]))).toEqual({ text: "2 lines past the threshold", tone: "bad" });
@@ -115,24 +115,24 @@ describe("manage market", () => {
     expect(flag(viewOf([]))).toEqual({ text: "No open lines", tone: "muted" });
   });
   it("sorts lines closest to the threshold first", () => {
-    const m = snap(col("tXAU", 0, viewOf([line(1000n, false, A, "01"), line(8500n, true, B, "02"), line(7500n, false, C, "03")]))).markets[0]!;
+    const m = snap(col("lXAU", 0, viewOf([line(1000n, false, A, "01"), line(8500n, true, B, "02"), line(7500n, false, C, "03")]))).markets[0]!;
     expect(byRisk(m.lines).map((l) => l.id)).toEqual(["02", "03", "01"]);
   });
   it("groups lines by owner across markets, riskiest owner first, with what each owes in total", () => {
-    // tUSTB sells at 95%: its 9000 bps line is only near, so it ranks under a tXAU line past 80%.
-    const ustb = { ...settings, maxLtvBps: 8500n, liquidationThresholdBps: 9500n };
+    // a market that sells at 95%: its 9000 bps line is only near, so it ranks under a lXAU line past 80%.
+    const late = { ...settings, maxLtvBps: 8500n, liquidationThresholdBps: 9500n };
     const s = snap(
-      col("tXAU", 0, viewOf([line(1000n, false, A, "01"), line(8500n, true, B, "02")])),
-      col("tUSTB", 2, viewOf([line(9000n, false, A, "03")]), 0n, ustb),
+      col("lXAU", 0, viewOf([line(1000n, false, A, "01"), line(8500n, true, B, "02")])),
+      col("lSPY", 2, viewOf([line(9000n, false, A, "03")]), 0n, late),
     );
     const all = borrowers(s.markets);
-    expect(all.map((b) => [b.owner, b.worst, b.lines.map((l) => l.market.ticker)])).toEqual([[B, "liquidatable", ["tXAU"]], [A, "watch", ["tUSTB", "tXAU"]]]);
+    expect(all.map((b) => [b.owner, b.worst, b.lines.map((l) => l.market.ticker)])).toEqual([[B, "liquidatable", ["lXAU"]], [A, "watch", ["lSPY", "lXAU"]]]);
     expect(all[1]!.owed).toBe(120_000n * USD);
   });
   it("scopes the snapshot to one market for the panels", () => {
-    const s = snap(col("tXAU", 0, r.view), col("tXAG", 1, viewOf([line(1000n, false)])));
+    const s = snap(col("lXAU", 0, r.view), col("lXAG", 1, viewOf([line(1000n, false)])));
     const x = scoped(s, s.markets[1]!);
-    expect([x.tokens.collateral.ticker, x.tokens.share.unit, x.lines.length, x.pool]).toEqual(["tXAG", "s1", 1, s.markets[1]!.pool]);
+    expect([x.tokens.collateral.ticker, x.tokens.share.unit, x.lines.length, x.pool]).toEqual(["lXAG", "s1", 1, s.markets[1]!.pool]);
   });
   it("says how long ago, shortly", () => {
     expect([ago(-5), ago(4 * 60_000), ago(2 * 3_600_000), ago(3 * 86_400_000)]).toEqual(["0 min", "4 min", "2 h", "3 d"]);

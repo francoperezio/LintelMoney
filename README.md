@@ -12,7 +12,7 @@ This section is the running log of the design. It is updated in the same commit 
 
 ### How it works
 
-- **A market** is one `market` script, one shared USDrf pool and one ContractsLibrary Settings instance, created only by the operator, one per collateral token (the demo uses `tXAU`, a CIP-113 test token tracking gold). The settings hold the rate (8% a year), our fee on interest (10%), the spending limit against the collateral (`max_ltv_bps`, 70%), the liquidation line (`liquidation_threshold_bps`, 80%), the liquidation discount (5%), the oracle feed and its maximum age. A change is proposed on-chain and can be applied only after a delay.
+- **A market** is one `market` script, one shared USDrf pool and one ContractsLibrary Settings instance, created only by the operator, one per collateral token (the demo uses `lXAU`, a CIP-113 test token tracking gold). The settings hold the rate (8% a year), our fee on interest (10%), the spending limit against the collateral (`max_ltv_bps`, 70%), the liquidation line (`liquidation_threshold_bps`, 80%), the liquidation discount (5%), the oracle feed and its maximum age. A change is proposed on-chain and can be applied only after a delay.
 - **Providers** deposit USDrf into the pool and receive the market's share token; the share value grows with the interest the lines pay.
 - **A line**: the owner locks collateral in a vault (a UTxO at the CIP-113 address, owned by the `market` script) and opens a credit line with a credit limit and up to 8 allowances. Each allowance names a family member's key and how much they may spend per period (30 days).
 - **Spend**: a family member signs a payment. The USDrf comes out of the shared pool, the line's debt grows by that amount, and the allowance counts it against its period limit. Spending stops when an allowance is used up, when the line reaches its credit limit, or when the debt would pass 70% of the collateral's value.
@@ -21,7 +21,7 @@ This section is the running log of the design. It is updated in the same commit 
 - **Liquidate**: past the liquidation line, any buyer the issuer approved pays the discounted value of the collateral. The pool is paid the debt and the owner gets the rest.
 - **The price** comes from an oracle feed in Charli3's datum format, read as a reference input with a maximum age. On preprod the feed is ours (a mock published from CoinGecko's PAX Gold price); a real feed is a settings change.
 
-With the demo values: Rosa locks 1 tXAU (2,000 USDrf) for a 1,000 USDrf line and gives allowances of 500 to her mother, 200 to her brother and 300 to herself. Her mother spends 35 and the debt is 35. With 1,000 owed, spending stops if gold falls to 1,428.57 and the line can be liquidated below 1,250.
+With the demo values: Rosa locks 1 lXAU (2,000 USDrf) for a 1,000 USDrf line and gives allowances of 500 to her mother, 200 to her brother and 300 to herself. Her mother spends 35 and the debt is 35. With 1,000 owed, spending stops if gold falls to 1,428.57 and the line can be liquidated below 1,250.
 
 ### Screens
 
@@ -181,7 +181,7 @@ just test-off-chain
 
 ```bash
 just -f off-chain/Justfile status                                  # the market, its lines and their allowances
-just -f off-chain/Justfile line-open 1 1000 me=300,<key>=500,<key>=200   # lock 1 tXAU, a 1,000 line, three allowances
+just -f off-chain/Justfile line-open 1 1000 me=300,<key>=500,<key>=200   # lock 1 lXAU, a 1,000 line, three allowances
 just -f off-chain/Justfile spend <line> 0 35                          # allowance 0 (yours) pays 35
 just -f off-chain/Justfile repay <line> all
 just -f off-chain/Justfile line-manage <line> freeze 1                # also: limit, days, card, unfreeze, remove

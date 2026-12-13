@@ -6,7 +6,7 @@
 export type View = "user" | "provider" | "issuer" | "admin";
 
 export type CardKind =
-  | "assets" | "faucet" | "deposit" | "withdraw"
+  | "assets" | "faucet" | "verify" | "deposit" | "withdraw"
   | "send" | "manage" | "line" | "cards" | "repay" | "collateral" | "close"
   | "holders" | "asset" | "mint" | "transfer" | "create" | "settings" | "price" | "risk" | "reserve";
 /** A card a task opens; `id` names the line, `ix` a card on it, `fill` prefills its form, `market` the market it acts on (index of `marketsOf`, default the first). */
@@ -59,13 +59,14 @@ const when = (ok: boolean, label: string, kind: CardKind, reason: string) => (ok
 const noPool = "The operator has not created the market yet";
 export const NOT_ISSUER = "Connect the issuer wallet";
 
-/** Send money always; Repay only while the wallet's lines owe; managing them is secondary. */
+/** Send money always; Repay only while the wallet's lines owe; managing them and getting test assets are secondary. */
 function userTasks(state: SessionState): Suggestion[] {
   const n = state.lines;
   return [
     { ...when(state.pool, "Send money", "send", noPool), primary: true },
     ...(state.owed ? [{ ...card("Repay", "repay"), note: `${state.owed} owed`, primary: false }] : []),
     ...(n ? [{ ...card(n === 1 ? "Manage my line" : "Manage my lines", "manage"), note: `${n} line${n === 1 ? "" : "s"}`, quiet: true }] : []),
+    { ...card("Get test assets", "verify"), quiet: true },
   ];
 }
 

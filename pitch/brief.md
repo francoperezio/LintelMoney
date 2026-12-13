@@ -24,9 +24,9 @@ The migrant locks part of their tokenized gold once and gets a dollar credit lin
 
 ## An example
 
-Rosa is from Rosario and works in Sydney. She has saved 12 tXAU (a token tracking gold, 2,000 dollars each).
+Rosa is from Rosario and works in Sydney. She has saved 12 lXAU (a token tracking gold, 2,000 dollars each).
 
-1. She asks for a 1,000 dollar line. The app answers: lock 1 tXAU. Gold can fall 28.6% before payments stop and 37.5% before anything is sold.
+1. She asks for a 1,000 dollar line. The app answers: lock 1 lXAU. Gold can fall 28.6% before payments stop and 37.5% before anything is sold.
 2. She signs once. The gold moves into the line's vault; she owes nothing.
 3. She gives three allowances: her mother 500 a month, her brother 200, herself 300.
 4. Her mother pays 35 at the pharmacy. She owes 35.
@@ -48,7 +48,7 @@ Rosa is from Rosario and works in Sydney. She has saved 12 tXAU (a token trackin
 | Piece | What it does | Status |
 |---|---|---|
 | Lending market | Holds the dollar pool, the lines and the vaults; checks every allowance, the credit limit and the price on each payment; runs liquidations | Built and deployed on Cardano preprod |
-| Collateral | A CIP-113 token for tokenized gold, held only by holders its issuer approved | tXAU, our test token |
+| Collateral | A CIP-113 token for tokenized gold, held only by holders its issuer approved | lXAU, our test token |
 | Dollar | A dollar stablecoin on Cardano | Test USDrf; RealFi's USDr on mainnet |
 | Price | A gold price feed with a maximum age | Our mock feed from CoinGecko; a real feed is a settings change |
 | Local payment partner | Lets the family pay shops in local currency (QR in Argentina, PIX in Brazil) | To define |

@@ -25,7 +25,7 @@ This is the statement of intent the validators are reviewed against. Validators:
 | Asset | What | On preprod and the devnet |
 |---|---|---|
 | USDrf | The dollar that is lent. A plain native token | Asset name `USDrf`, 6 decimals, minted by the `test_token` policy (anyone can mint). On mainnet RealFi's policy with asset name `USDr`; only the market configuration changes |
-| Collateral | A CIP-113 token held only by enabled holders | `tXAU`, a test token tracking gold, 6 decimals, issued through our `rwa` module on the CIP-113 core |
+| Collateral | A CIP-113 token held only by enabled holders | `lXAU`, a test token tracking gold, 6 decimals, issued through our `rwa` module on the CIP-113 core |
 | Pool NFT | Identifies the market's one pool UTxO | Market policy, asset name `pool` |
 | Share token | A provider's claim on the pool | Market policy, asset name `share`, 6 decimals |
 | Line NFT | Proves a line UTxO was created by a valid OpenLine | Market policy, asset name the line id (32 bytes) |
@@ -50,7 +50,7 @@ The issuer settings' `current` is `IssuerKyc { holders: List<Credential> }`. The
 
 One issuer issues any number of assets with these three scripts, all on the one `IssuerKyc` list: every asset's `rwa_transfer` reads the same issuer settings. No validator changes for this; the off-chain library derives and finds them.
 
-- **Parameter.** The deployment's collateral (`tXAU`) has `asset` = its asset name. Every asset created later has `asset` = one byte of decimals, then the asset name (`assetParam` in `lending.ts`; ticker 1 to 31 printable ASCII bytes, decimals 0 to 18). Decimals and name are bound into the policy hash.
+- **Parameter.** The deployment's collateral (`lXAU`) has `asset` = its asset name. Every asset created later has `asset` = one byte of decimals, then the asset name (`assetParam` in `lending.ts`; ticker 1 to 31 printable ASCII bytes, decimals 0 to 18). Decimals and name are bound into the policy hash.
 - **Create.** Two issuer-signed transactions: register the new `rwa_issuance` and `rwa_transfer` stake credentials (`rwa_third_party` has no parameters and is already registered), then insert the asset's registry node (`globalStateCs` = the issuer settings policy) and, in the same transaction, a **catalog record**: an output at the core's always-fail script staked to the issuer settings policy (`issuer.catalog`), inline datum = the `asset` parameter. Nothing can spend it.
 - **Discovery.** `Stocky.assets()` reads the catalog address, derives each record's policy from (issuer key, record) and keeps it only if the registry has a node with that key. Only the issuer can register a policy of its `rwa_issuance`, so a record posted by anyone else derives to an unregistered policy and is dropped; a record cannot lie about decimals, since they are part of the derivation. The collateral comes from the deployment file and is always listed first.
 - **Supply** is read from the provider's per-policy asset list (Blockfrost `assets/policy`); when the provider has none, it shows as unknown.
@@ -60,7 +60,7 @@ One issuer issues any number of assets with these three scripts, all on the one 
 
 The market reads the collateral's price from a reference input that holds the feed NFT named in the market settings. Its inline datum is in Charli3's push-oracle format (`lib/oracle_datum.ak` of `Charli3-Official/oracle-integration-aiken` at `c81a331`): `OracleDatum { price_data: GenericData { price_map } }`, CBOR `121([_ 123([_ {_ 0: price, 1: created_ms, 2: expiry_ms }])])`. Keys 0, 1 and 2 are read; any other key is ignored.
 
-- **Units.** `price` is USDrf base units per collateral base unit, times `oracle_scale`. With both tokens at 6 decimals and `oracle_scale = 1_000_000`, `price = 2_000_000_000` is 2,000 USDrf per tXAU.
+- **Units.** `price` is USDrf base units per collateral base unit, times `oracle_scale`. With both tokens at 6 decimals and `oracle_scale = 1_000_000`, `price = 2_000_000_000` is 2,000 USDrf per lXAU.
 - **Fresh.** `price > 0`, `upper <= expiry` and `upper - created <= oracle_max_age_ms`, where `upper` is the upper bound of the validity range.
 - **The mock feed** (`mock_oracle`, parameters `owner: VerificationKeyHash`, `seed: OutputReference`). `mint`: the seed is spent and exactly one `OracleFeed` is minted, or the owner signed and only burns. `spend`: the owner signed. The operator publishes it from CoinGecko's PAX Gold price (`oracle-publish` in the CLI). Moving to a real feed is a market-settings change of `oracle_policy`, `oracle_name`, `oracle_scale` and `oracle_max_age_ms`. The real feed is `[INPUT]`.
 
@@ -85,11 +85,11 @@ pub type MarketConfig {
 
 One market per collateral token, isolated: its own pool, share token, settings instance and feed. `collateral` is a parameter of `market`, so a second collateral is a second `market` script and needs no validator change. All markets share the core, the issuer (one holder list: each `market` script must be enabled as a holder before lines can lock its collateral) and USDrf.
 
-`deployments/<network>.json` keeps the first market (tXAU) at the top level, as before, so its hashes never change. Every later market is an entry of `markets`, with the same keys as the top level for what differs:
+`deployments/<network>.json` keeps the first market (lXAU) at the top level, as before, so its hashes never change. Every later market is an entry of `markets`, with the same keys as the top level for what differs:
 
 ```json
 "markets": [{
-  "collateral": { "name": "tXAG", "ticker": "tXAG", "decimals": 6, "param": "0674584147" },
+  "collateral": { "name": "lXAG", "ticker": "lXAG", "decimals": 6, "param": "0674584147" },
   "oracle": { "key": "…", "seed": { "txHash": "…", "outputIndex": 0 } },
   "market": { "seed": …, "settings": { "seed": …, "key": "…", "applyDelay": 60000 }, "treasury": "…", "refScript": … },
   "txs": { "oracle-launch": "…", "market-create": "…" },
@@ -97,7 +97,7 @@ One market per collateral token, isolated: its own pool, share token, settings i
 }]
 ```
 
-`collateral.param` is the asset's `rwa_issuance` parameter (`assetParam`); without it, the bare name (tXAU). An oracle without `source` takes only fixed prices. A later market's `summary` lists only what differs from the top level's. `marketsOf(dep)` returns every market as a deployment of its own, the first first; `new Stocky({ deployment: marketsOf(dep)[i], … })` reads and builds in market `i`. The CLI picks a market with `MARKET=<ticker>` (`market-add <ticker>` lists one, `markets` reads them all) and keeps every seed of every market out of seed and coin selection.
+`collateral.param` is the asset's `rwa_issuance` parameter (`assetParam`); without it, the bare name (lXAU). An oracle without `source` takes only fixed prices. A later market's `summary` lists only what differs from the top level's. `marketsOf(dep)` returns every market as a deployment of its own, the first first; `new Stocky({ deployment: marketsOf(dep)[i], … })` reads and builds in market `i`. The CLI picks a market with `MARKET=<ticker>` (`market-add <ticker>` lists one, `markets` reads them all) and keeps every seed of every market out of seed and coin selection.
 
 The market Settings instance, run by the operator, holds what can change (`MarketSettings` in `types.ak`):
 
@@ -112,7 +112,6 @@ The market Settings instance, run by the operator, holds what can change (`Marke
 | `oracle_scale` | Divisor of the feed's price | 1,000,000 |
 | `oracle_max_age_ms` | Oldest price accepted | 1 hour |
 
-The tUSTB market lends more against a token that barely moves: `max_ltv_bps` 9000, `liquidation_threshold_bps` 9500, `liquidation_discount_bps` 200; the rest as above (`RISK` in `cli.ts`).
 
 **Usable** only if `0 <= rate_bps_year <= 100_000`, `0 <= fee_bps <= 10_000`, `0 < max_ltv_bps < liquidation_threshold_bps <= 10_000`, `0 <= liquidation_discount_bps < 10_000`, `oracle_scale > 0`, `oracle_max_age_ms > 0`. Checked every time the settings are read. Every change waits the instance's `apply_delay`.
 
@@ -183,7 +182,7 @@ All integer arithmetic; `quote.ts` uses the same formulas with `bigint`. `BPS = 
 | Plan (off-chain) | quantity `ceil(line * BPS * oracle_scale / (price * target_ltv_bps))`; stop price `line * BPS * oracle_scale / (qty * max_ltv_bps)`; liquidation price the same with the threshold | |
 | Share value, supply APY (off-chain) | `assets_down / total_shares`; `rate_bps_year * utilization * (BPS - fee_bps) / BPS` | |
 
-The time `t` of every accrual is the **lower** bound of the validity range, so nobody pays interest in advance; price freshness is checked against the **upper** bound. Demo values (Rosa's line on tXAU at 2,000) are in [`card.md`](card.md#demo-values) and checked by `math.ak` and `quote.test.ts`.
+The time `t` of every accrual is the **lower** bound of the validity range, so nobody pays interest in advance; price freshness is checked against the **upper** bound. Demo values (Rosa's line on lXAU at 2,000) are in [`card.md`](card.md#demo-values) and checked by `math.ak` and `quote.test.ts`.
 
 ## The validator
 

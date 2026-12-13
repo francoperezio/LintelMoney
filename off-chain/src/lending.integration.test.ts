@@ -45,7 +45,7 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
 
     const dep: Deployment = {
       network: "devnet", networkId: 0, core: setup.coreConfig(await setup.seeds(opW, 4)), operator: op.keyHash,
-      usdrf: { tag: "usdrf", name: "USDrf", decimals: 6 }, collateral: { name: "tXAU", ticker: "tXAU", decimals: 6 }, txs: {},
+      usdrf: { tag: "usdrf", name: "USDrf", decimals: 6 }, collateral: { name: "lXAU", ticker: "lXAU", decimals: 6 }, txs: {},
     };
     const S = () => new Stocky({ deployment: dep, provider, network, wallet: opW });
     const I = () => new Stocky({ deployment: dep, provider, network, wallet: isW });
@@ -87,7 +87,7 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     await parts(I(), "asset-mint", setup.mintCollateralParts(I(), { kind: "key", hash: is.keyHash }, 500n, ag));
     await send(I(), "asset-transfer", I().transferCollateral(fresh, 120n, ag));
     const listed = await S().assets();
-    expect(listed.map((x) => [x.ticker, x.decimals])).toEqual([["tXAU", 6], ["tAG", 2]]);
+    expect(listed.map((x) => [x.ticker, x.decimals])).toEqual([["lXAU", 6], ["tAG", 2]]);
     expect(await S().heldBy(fresh)).toEqual({ [ag.unit]: 120n });
     expect((await I().collateralOf({ kind: "key", hash: is.keyHash }, ag.unit)).qty).toBe(380n);
     log("tAG supply as the indexer reports it", await S().supplyOf(listed[1]!));
@@ -111,7 +111,7 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     const shares = (await provider.fetchAddressUTxOs(op.address)).reduce((t, u) => t + qtyOf(u, S().market.shareUnit), 0n);
     expect(shares).toBe(100_000n * USD);
 
-    // ---- a line on 50 tXAU with two cards: the operator's (500) and the issuer's (200)
+    // ---- a line on 50 lXAU with two cards: the operator's (500) and the issuer's (200)
     const opCred = { kind: "key" as const, hash: op.keyHash }, isCred = { kind: "key" as const, hash: is.keyHash };
     await send(S(), "line-open", S().openLine({ collateralQty: 50n * USD, creditLimit: 60_000n * USD, cards: [{ holder: opCred, limit: 500n * USD }, { holder: isCred, limit: 200n * USD }] }));
     const [line] = await S().linesOwnedBy(op.keyHash);

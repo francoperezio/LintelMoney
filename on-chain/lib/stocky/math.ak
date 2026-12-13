@@ -165,7 +165,7 @@ pub fn card_period(card: Card, period_ms: Int, lower: Int) -> (Int, Int) {
 }
 
 // ------------------------------------------------------------------ tests
-// The demo table of the spec, in base units (6 decimals). tXAU at 2,000.
+// The demo table of the spec, in base units (6 decimals). lXAU at 2,000.
 
 pub const usd = 1_000_000
 
@@ -185,7 +185,7 @@ pub fn demo_settings() -> MarketSettings {
   }
 }
 
-/// 2,000 USDrf per tXAU, times the scale.
+/// 2,000 USDrf per lXAU, times the scale.
 pub const demo_price = 2_000_000_000
 
 /// After the seed (100), a deposit of 100,000 and a loan of 60,000.

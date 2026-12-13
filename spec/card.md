@@ -22,10 +22,10 @@ The line is in dollars, which suits families in countries with a weak currency: 
 
 ### In one example
 
-Rosa is from Rosario and works in Sydney. Her mother and her brother live in Rosario. She has saved 12 `tXAU` (a token tracking gold, 2,000 USDrf each). Today she sends money home every month and loses part of it in fees.
+Rosa is from Rosario and works in Sydney. Her mother and her brother live in Rosario. She has saved 12 `lXAU` (a token tracking gold, 2,000 USDrf each). Today she sends money home every month and loses part of it in fees.
 
-1. She asks for a 1,000 USDrf line. The app answers: lock 1 tXAU. At that size the line can be fully used and gold can fall 37.5% before anything is sold; the cards stop working at a 28.6% fall, and Rosa is notified then.
-2. She signs once. The tXAU moves into the line's vault. Debt is zero.
+1. She asks for a 1,000 USDrf line. The app answers: lock 1 lXAU. At that size the line can be fully used and gold can fall 37.5% before anything is sold; the cards stop working at a 28.6% fall, and Rosa is notified then.
+2. She signs once. The lXAU moves into the line's vault. Debt is zero.
 3. She issues three cards: her mother (500 a month), her brother (200 a month) and herself (300 a month, for a trip to Bali). The family's cards live in the app on their phones; they do not install a wallet.
 4. Her mother pays 35 USDrf at the pharmacy with a local QR. Her phone signs; 35 USDrf leave the market's pool and reach the local payment partner, which pays the pharmacy in pesos. The debt is 35.
 5. At the end of the month Rosa sees one statement per card and repays from her AUD salary, through an on-ramp. The line stays open with the same collateral, and her gold stays hers.
@@ -221,18 +221,18 @@ Every formula of `synthetic-markets` stands. New:
 
 ### Demo values
 
-tXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_bps` 7000, threshold 8000, discount 500). To be checked in `math.ak` and `quote.test.ts`.
+lXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_bps` 7000, threshold 8000, discount 500). To be checked in `math.ak` and `quote.test.ts`.
 
 | Step | Result |
 |---|---|
-| Rosa plans a 1,000 USDrf line at a 50% target | lock 1 tXAU (value 2,000). Stop price 1,428.57, liquidation price 1,250 at full use |
+| Rosa plans a 1,000 USDrf line at a 50% target | lock 1 lXAU (value 2,000). Stop price 1,428.57, liquidation price 1,250 at full use |
 | She opens it with cards mother 500, brother 200, Rosa 300, period 30 days | debt 0 |
 | Her mother spends 35 | debt 35; her mother has 465 left this period |
 | Her brother spends 190, then 20 more | the 20 fails: 210 is over his 200 |
 | 30 days later, no other movement on the pool | debt about 226.48 (225 at 8% for 30 days) |
 | Rosa repays 226.48 | debt 0, line open, each card's period restarts on its next spend |
-| With 1,000 owed, tXAU falls to 1,400 | spending stops (1,000 > 1 × 1,400 × 70%); nothing is sold |
-| tXAU falls to 1,240 | liquidatable (1,000 > 1,240 × 80%): sale 1,178, the pool gets the debt, Rosa gets the rest |
+| With 1,000 owed, lXAU falls to 1,400 | spending stops (1,000 > 1 × 1,400 × 70%); nothing is sold |
+| lXAU falls to 1,240 | liquidatable (1,000 > 1,240 × 80%): sale 1,178, the pool gets the debt, Rosa gets the rest |
 
 ### Transactions
 
@@ -309,7 +309,7 @@ Audit of branch `synthetic-markets` at `deb5e3f`, read 2026-12-12. The work happ
 | `frontend/lib/actions.ts` | views `user`, `provider`, `issuer`, `admin` | `user` keeps one screen: the owner's tasks, then the member's tasks. A member's tasks come from the lines that name the wallet on a card |
 | `frontend/lib/market.ts` | loans in the snapshot | lines and their cards in the snapshot |
 | `frontend/app/app/session.tsx` | borrow, repay, collateral cards | plan, open line, cards (issue, limit, freeze), spend, statement, repay, collateral, close |
-| `deployments/preprod.json` | the tXAU market of the branch | a new market (the script hash changes): new seed, `Create`, reference script. Core, token, issuer settings, market settings and oracle are reused |
+| `deployments/preprod.json` | the lXAU market of the branch | a new market (the script hash changes): new seed, `Create`, reference script. Core, token, issuer settings, market settings and oracle are reused |
 | `spec/lending.md` (branch) | the loan protocol | rewritten from this document when the code lands |
 | `pitch/brief.md` | borrow against an apartment | the family card |
 
@@ -319,16 +319,16 @@ Added 2026-12-12. The screen manages every asset of the deployment's one issuer;
 
 | File | Change |
 |---|---|
-| `off-chain/src/lending.ts` | `derive` builds `issuer.asset(param)` for any asset, `issuer.collateral` for tXAU (its hashes unchanged) and `issuer.catalog`; `assetParam`/`assetFromParam`; readers `assets()`, `supplyOf(asset)`, `heldBy(owner)`; `transferCollateral` and the CIP-113 plumbing take the asset to move |
-| `off-chain/src/setup.ts` | `registerRwaParts`, `insertNodeParts` (adds the catalog record) and `mintCollateralParts` take an asset, default tXAU |
-| `off-chain/src/cli.ts` | `asset-create <ticker> [decimals]`, `assets`, `asset-mint`, `asset-transfer`; the tXAU commands unchanged |
+| `off-chain/src/lending.ts` | `derive` builds `issuer.asset(param)` for any asset, `issuer.collateral` for lXAU (its hashes unchanged) and `issuer.catalog`; `assetParam`/`assetFromParam`; readers `assets()`, `supplyOf(asset)`, `heldBy(owner)`; `transferCollateral` and the CIP-113 plumbing take the asset to move |
+| `off-chain/src/setup.ts` | `registerRwaParts`, `insertNodeParts` (adds the catalog record) and `mintCollateralParts` take an asset, default lXAU |
+| `off-chain/src/cli.ts` | `asset-create <ticker> [decimals]`, `assets`, `asset-mint`, `asset-transfer`; the lXAU commands unchanged |
 | `frontend/lib/actions.ts` | issuer tasks: Create an asset, Enable a holder (KYC), then Mint and Transfer per asset. All visible; disabled with "Connect the issuer wallet" unless the wallet's payment key is `issuer.key` |
 | `frontend/lib/market.ts` | the snapshot carries the assets with supply and what the wallet holds |
 | `frontend/app/app/session.tsx` | the list of assets and the holder list on top; cards for create (two signatures: scripts, then registry and record), mint, transfer |
 
 ### Several markets and the Liquidity screen (`/app/provider`)
 
-Added 2026-12-12. One market per collateral token (tXAU, tXAG, tUSTB on preprod); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. Manage market covers all of them (next section); My line sends from and repays lines on any market (see *My line: Send money*), its summary still reads the first.
+Added 2026-12-12. One market per collateral token (lXAU, lXAG, lSPY); the deployment shape is in `spec/lending.md`, *Markets of a deployment*. Manage market covers all of them (next section); My line sends from and repays lines on any market (see *My line: Send money*), its summary still reads the first.
 
 | File | Change |
 |---|---|
@@ -395,7 +395,7 @@ Repay lists every owing line of the wallet, on any market, each with its repayme
 ## Open decisions
 
 - [INPUT] Base branch: build on `synthetic-markets` (recommended) and merge it into `main`, or port the line onto `main`'s per-lender pools.
-- [INPUT] Collateral: `tXAU` (already issued on the branch, oracle-priced) or `STKY-APT` (issued on `main`, priced by its issuer today, which would need an oracle feed).
+- [INPUT] Collateral: `lXAU` (already issued on the branch, oracle-priced) or `STKY-APT` (issued on `main`, priced by its issuer today, which would need an oracle feed).
 - [INPUT] First corridor (Australia to Argentina, Chile or Colombia), its local payment partner and the AUD on-ramp.
 - [INPUT] The family member's key: created by the app, backed up how, replaced how when a phone is lost. The owner's `ManageLine` already replaces a card's `holder`.
 - [INPUT] Debt on spend (recommended) or cards loaded in advance from a loan.

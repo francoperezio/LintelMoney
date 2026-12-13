@@ -33,19 +33,19 @@ describe("sendSources", () => {
   it("allowances first, then the wallet's lines, then one lock option per market, cheapest rate first", () => {
     const theirs = line("t1", KIN, [card(OTHER, 100n * USD, 0n), card(ME, 300n * USD, 250n * USD)]);
     const mine = line("m1", ME, [card(KIN, 100n * USD, 0n)]);
-    const s = snap([col(0, "tXAU", 800n, [theirs, mine]), col(1, "tXAG", 500n, []), col(2, "tUSTB", 600n, [], { pool: null })]);
+    const s = snap([col(0, "lXAU", 800n, [theirs, mine]), col(1, "lXAG", 500n, []), col(2, "lSPY", 600n, [], { pool: null })]);
     expect(keys(s, 100n * USD)).toEqual([
       ["allowance:t1:1", "50 USDrf left this month"],
       ["line:m1", "ok"],
-      ["lock:1", "You hold 0 tXAG"],
+      ["lock:1", "You hold 0 lXAG"],
       ["lock:0", "ok"],
     ]);
     const lock = sendSources(s, 100n * USD).find((x) => x.key === "lock:0");
-    // 100 USDrf at a 50% target on gold at 2,000: 0.1 tXAU.
+    // 100 USDrf at a 50% target on gold at 2,000: 0.1 lXAU.
     expect(lock).toMatchObject({ kind: "lock", qty: 100_000n, held: USD, rateBps: 800n });
   });
   it("the owner's line sends in one step only through their own unfrozen allowance with room", () => {
-    const own = (cards: ReturnType<typeof card>[]) => sendSources(snap([col(0, "tXAU", 800n, [line("m1", ME, cards)])]), 100n * USD)[0];
+    const own = (cards: ReturnType<typeof card>[]) => sendSources(snap([col(0, "lXAU", 800n, [line("m1", ME, cards)])]), 100n * USD)[0];
     expect(own([])).toMatchObject({ kind: "line", self: null });
     expect(own([card(ME, 50n * USD, 0n)])).toMatchObject({ self: null });
     expect(own([card(ME, 50n * USD, 0n, true)])).toMatchObject({ self: null });
@@ -53,15 +53,15 @@ describe("sendSources", () => {
     expect(own(Array.from({ length: 8 }, () => card(KIN, 1n, 0n))).disabled).toMatch(/8 allowances in use/);
   });
   it("sources the wallet cannot use now stay listed with the reason", () => {
-    const stale = col(0, "tXAU", 800n, [line("m1", ME, [], 950n * USD)], { price: { price: 2_000n * USD, created: 0, expiry: 1, fresh: false } });
+    const stale = col(0, "lXAU", 800n, [line("m1", ME, [], 950n * USD)], { price: { price: 2_000n * USD, created: 0, expiry: 1, fresh: false } });
     expect(keys(snap([stale], false), 100n * USD)).toEqual([["line:m1", "Price is stale: spending paused"], ["lock:0", "The issuer has not enabled your wallet"]]);
-    const owes = col(0, "tXAU", 800n, [line("m1", ME, [], 950n * USD)]);
+    const owes = col(0, "lXAU", 800n, [line("m1", ME, [], 950n * USD)]);
     expect(keys(snap([owes]), 100n * USD)[0]).toEqual(["line:m1", "50 USDrf can be drawn now"]);
-    const frozen = col(0, "tXAU", 800n, [line("t1", KIN, [card(ME, 300n * USD, 0n, true)])]);
+    const frozen = col(0, "lXAU", 800n, [line("t1", KIN, [card(ME, 300n * USD, 0n, true)])]);
     expect(keys(snap([frozen]), 1n)[0]).toEqual(["allowance:t1:0", "Frozen by the owner"]);
   });
   it("a lock is sized to the line, at least the amount", () => {
-    const s = snap([col(0, "tXAU", 800n, [])]);
+    const s = snap([col(0, "lXAU", 800n, [])]);
     expect(sendSources(s, 100n * USD, 200n * USD)[0]).toMatchObject({ qty: 200_000n });
   });
 });

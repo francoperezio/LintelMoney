@@ -45,14 +45,9 @@ const besides = (...rs: Ref[]) => (u: Ref) => !rs.some((r) => u.txHash === r.txH
 const DEMO_SETTINGS = (s: Stocky): MarketSettings => ({
   rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
   oraclePolicy: s.w.oracle!.policy, oracleName: s.w.oracle!.unit.slice(56), oracleScale: SCALE, oracleMaxAgeMs: 3_600_000n,
-  ...RISK[s.issuer.ticker],
 });
-/** Per collateral, where the demo values do not fit: T-bills barely move, so they lend more and sell at a smaller discount. */
-const RISK: Record<string, Partial<MarketSettings>> = {
-  tUSTB: { maxLtvBps: 9000n, liquidationThresholdBps: 9500n, liquidationDiscountBps: 200n },
-};
 const SCALE = 1_000_000n;
-const COLLATERAL = { name: "tXAU", ticker: "tXAU", decimals: DEC };
+const COLLATERAL = { name: "lXAU", ticker: "lXAU", decimals: DEC };
 
 async function main() {
   const [cmd = "status", ...args] = process.argv.slice(2);
@@ -257,7 +252,7 @@ async function main() {
     }
     case "oracle-launch": {
       const d = need();
-      // oracle-launch [usd] [coingecko id]: tXAU follows PAX Gold; a feed with no source takes a fixed price.
+      // oracle-launch [usd] [coingecko id]: lXAU follows PAX Gold; a feed with no source takes a fixed price.
       if (!d.oracle) {
         const id = args[1] ?? (d.collateral.name === COLLATERAL.name ? "pax-gold" : undefined);
         d.oracle = { key: opKey.keyHash, seed: (await setup.seeds(a.operator, 1, taken()))[0]!, ...(id && { source: { api: "coingecko" as const, id } }) };

@@ -8,7 +8,7 @@ const S: q.MarketSettings = {
   rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
   oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
 };
-const PRICE = 2_000_000_000n; // 2,000 USDrf per tXAU
+const PRICE = 2_000_000_000n; // 2,000 USDrf per lXAU
 const POOL: q.PoolDatum = { totalShares: 100_100n * USD, borrowedNorm: 60_000n * USD, index: q.RAY, lastAccrual: 0n, reserve: 0n, rateBpsYear: 800n, feeBps: 1000n };
 const CASH = 40_100n * USD;
 
@@ -111,7 +111,7 @@ describe("family card (spec/card.md demo values)", () => {
   const card = (limit: bigint, spent = 0n, periodStart = 0n): q.Card => ({ limit: limit * USD, spent, periodStart, frozen: false });
   const line = (debt: bigint) => ({ debt, creditLimit: LINE, collateralQty: USD });
 
-  it("plans a 1,000 USDrf line at 50% on tXAU at 2,000", () => {
+  it("plans a 1,000 USDrf line at 50% on lXAU at 2,000", () => {
     const p = q.plan(LINE, PRICE, S);
     expect(p.qty).toBe(USD);
     expect(p.stopPrice).toBe(1_428_571_429n);
@@ -122,12 +122,12 @@ describe("family card (spec/card.md demo values)", () => {
   });
   it("recommends the cheapest market the wallet holds enough of", () => {
     const { options, recommended } = q.planOptions(LINE, [
-      { name: "tXAU", held: USD, price: PRICE, settings: S },
+      { name: "lXAU", held: USD, price: PRICE, settings: S },
       { name: "cheap", held: 1n, price: PRICE, settings: { ...S, rateBpsYear: 500n } },
       { name: "dear", held: 10n * USD, price: PRICE, settings: { ...S, rateBpsYear: 1200n } },
     ]);
-    expect(options.map((o) => o.name)).toEqual(["cheap", "tXAU", "dear"]);
-    expect(recommended?.name).toBe("tXAU");
+    expect(options.map((o) => o.name)).toEqual(["cheap", "lXAU", "dear"]);
+    expect(recommended?.name).toBe("lXAU");
   });
   it("mother spends 35 of 500", () => {
     expect(q.cardAvailable(card(500n, 35n * USD), PERIOD, 1n, line(35n * USD), PRICE, S, 100_000n * USD)).toBe(465n * USD);

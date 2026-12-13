@@ -1095,7 +1095,7 @@ test withdraw_more_than_the_cash() fail {
 }
 
 // ------------------------------------------------------------------- lines
-// Rosa's line of `spec/card.md`: 1,000 USDrf against 1 tXAU at 2,000, cards
+// Rosa's line of `spec/card.md`: 1,000 USDrf against 1 lXAU at 2,000, cards
 // for her mother (500), her brother (200) and herself (300), 30-day periods.
 
 fn with_refs(self: Transaction, refs: List<Input>) -> Transaction {
@@ -1561,7 +1561,7 @@ test spend_resetting_the_period_by_hand() fail {
   )
 }
 
-/// With 1,000 owed, tXAU at 1,400: 1,000 > 1 x 1,400 x 70%, the cards stop.
+/// With 1,000 owed, lXAU at 1,400: 1,000 > 1 x 1,400 x 70%, the cards stop.
 test spend_when_the_price_stops_the_cards() fail {
   run(
     spend(0, usd(35)),
@@ -1935,7 +1935,7 @@ test add_collateral_taking_the_vaults_lovelace() fail {
 }
 
 // ----------------------------------------------------- WithdrawCollateral
-// Rosa owes 1,000 against 2 tXAU at 2,000: 0.714286 tXAU is the least that
+// Rosa owes 1,000 against 2 lXAU at 2,000: 0.714286 lXAU is the least that
 // keeps the line under 70%.
 
 fn backed() -> LineDatum {
@@ -2102,7 +2102,7 @@ test close_with_a_vault_of_another_line() fail {
 }
 
 // --------------------------------------------------------------- Liquidate
-// Rosa owes 1,000 against 1 tXAU. At 1,240 the line is past the threshold
+// Rosa owes 1,000 against 1 lXAU. At 1,240 the line is past the threshold
 // (1,000 > 1,240 x 80%): the sale is 1,178, the pool gets 1,000, Rosa 178.
 
 fn underwater() -> LineDatum {

@@ -14,7 +14,7 @@ const S: MarketSettings = {
   rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
   oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
 };
-const PRICE = 2_000n * USD; // 2,000 USDrf per tXAU
+const PRICE = 2_000n * USD; // 2,000 USDrf per lXAU
 const LINE = 1_000n * USD;
 const PERIOD = 30n * DAY_MS;
 const ROSA = plan(LINE, PRICE, S);
@@ -41,7 +41,7 @@ export function ArchViz() {
         <g style={{ animationDelay: "240ms" }}>
           <rect className="box" x={440} y={14} width={180} height={52} rx={8} />
           <text x={530} y={36} textAnchor="middle" className="strong">Vault UTxO</text>
-          <text x={530} y={54} textAnchor="middle">CIP-113 address · tXAU</text>
+          <text x={530} y={54} textAnchor="middle">CIP-113 address · lXAU</text>
         </g>
         <path pathLength={1} d="M410 40H440" />
         <text x={425} y={84} textAnchor="middle">same line id</text>
@@ -71,8 +71,8 @@ export function PlanViz() {
   const stopAt = value * Number(S.maxLtvBps) / 1e4, liqAt = value * Number(S.liquidationThresholdBps) / 1e4;
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 132`} role="img" aria-label={`Rosa locks ${n(usd(ROSA.qty))} tXAU worth ${n(value)}. Her line of 1,000 sits under ${n(stopAt)}, where spending stops, and ${n(liqAt)}, where liquidation starts.`}>
-        <text x={x0} y={16}>Locked: {n(usd(ROSA.qty))} tXAU × 2,000 = <tspan className="strong">{n(value)}</tspan></text>
+      <svg viewBox={`0 0 ${W} 132`} role="img" aria-label={`Rosa locks ${n(usd(ROSA.qty))} lXAU worth ${n(value)}. Her line of 1,000 sits under ${n(stopAt)}, where spending stops, and ${n(liqAt)}, where liquidation starts.`}>
+        <text x={x0} y={16}>Locked: {n(usd(ROSA.qty))} lXAU × 2,000 = <tspan className="strong">{n(value)}</tspan></text>
         <rect className="tank" x={x0} y={30} width={span} height={40} rx={6} />
         <rect className="bar ink" x={x0} y={30} width={s(usd(LINE)) - x0} height={40} rx={6} />
         <g className="limit"><path pathLength={1} d={`M${s(stopAt)} 22V80`} /><text x={s(stopAt) - 6} y={92} textAnchor="end">70% · spending stops</text></g>
@@ -127,7 +127,7 @@ export function DropViz() {
   const sold = liquidatable(LINE, ROSA.qty, at, S);
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 226`} role="img" aria-label={`1,000 owed on 1 tXAU. Below ${n(stop)} (a ${pct(ROSA.stopPrice)} fall) spending stops. Below ${n(liq)} (a ${pct(ROSA.liquidationPrice)} fall) anyone may liquidate. At 1,240 the sale pays ${n(usd(toPool))} to the pool and ${n(usd(surplus))} to Rosa.`}>
+      <svg viewBox={`0 0 ${W} 226`} role="img" aria-label={`1,000 owed on 1 lXAU. Below ${n(stop)} (a ${pct(ROSA.stopPrice)} fall) spending stops. Below ${n(liq)} (a ${pct(ROSA.liquidationPrice)} fall) anyone may liquidate. At 1,240 the sale pays ${n(usd(toPool))} to the pool and ${n(usd(surplus))} to Rosa.`}>
         <rect className="zone grace" x={L} y={y(stop)} width={R - L} height={y(liq) - y(stop)} />
         <rect className="zone bad" x={L} y={y(liq)} width={R - L} height={B - y(liq)} />
         <g className="threshold"><path pathLength={1} d={`M${L} ${y(stop)}H${R}`} /><text x={R} y={y(stop) - 6} textAnchor="end">{n(stop)} · −{pct(ROSA.stopPrice)} · spending stops, Rosa is told</text></g>

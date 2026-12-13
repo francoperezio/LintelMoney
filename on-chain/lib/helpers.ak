@@ -32,7 +32,7 @@ pub const oracle_policy =
 pub const collateral_policy =
   #"d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5"
 
-pub const collateral_name = "tXAU"
+pub const collateral_name = "lXAU"
 
 pub const stable_policy =
   #"e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6"
@@ -246,7 +246,7 @@ pub fn cards() -> List<Card> {
   [card(mother_key, 500), card(brother_key, 200), card(borrower_key, 300)]
 }
 
-/// Rosa's line as opened: 1,000 USDrf against 1 tXAU, no debt.
+/// Rosa's line as opened: 1,000 USDrf against 1 lXAU, no debt.
 pub fn line_datum() -> LineDatum {
   LineDatum {
     id: line_id(),

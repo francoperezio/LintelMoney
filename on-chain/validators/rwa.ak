@@ -1,4 +1,4 @@
-//// `rwa`: our CIP-113 module for the collateral token (`tXAU`, a test synthetic).
+//// `rwa`: our CIP-113 module for the collateral token (`lXAU`, a test synthetic).
 //// Three withdraw-zero scripts that the CIP-113 core calls: who may issue,
 //// who may hold, and who may act on someone else's tokens (nobody).
 
@@ -150,7 +150,7 @@ fn settings_ref() -> Input {
 fn to_plb(owner: Credential, policy: PolicyId) -> Output {
   Output {
     address: Address(Script(plb_hash), Some(Inline(owner))),
-    value: assets.from_lovelace(2_000_000) |> assets.add(policy, "tXAU", 10),
+    value: assets.from_lovelace(2_000_000) |> assets.add(policy, "lXAU", 10),
     datum: NoDatum,
     reference_script: None,
   }
@@ -168,7 +168,7 @@ fn transfer(outputs: List<Output>) -> Transaction {
 test issuance_with_the_issuer_signature() {
   rwa_issuance.withdraw(
     issuer,
-    "tXAU",
+    "lXAU",
     Void,
     Script(#"00"),
     Transaction { ..transaction.placeholder, extra_signatories: [issuer] },
@@ -178,7 +178,7 @@ test issuance_with_the_issuer_signature() {
 test issuance_without_the_issuer_signature() fail {
   rwa_issuance.withdraw(
     issuer,
-    "tXAU",
+    "lXAU",
     Void,
     Script(#"00"),
     Transaction { ..transaction.placeholder, extra_signatories: [stranger] },

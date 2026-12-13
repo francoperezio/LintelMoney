@@ -14,22 +14,21 @@ const short = (q: bigint, t: Token) => formatShort(q, t.decimals);
 /** One small drawing per asset; the ticker beside it is the text, so it is decor. */
 export function AssetArt({ ticker }: { ticker: string }) {
   const art: Record<string, React.ReactElement> = {
-    tXAU: <>
+    lXAU: <>
       <path d="M8 46h48l-8-18H16z" fill="#e2b53e" stroke="#9a7412" strokeWidth="1.5" strokeLinejoin="round" />
       <path d="M16 28h32l-4-7H20z" fill="#f3d98a" stroke="#9a7412" strokeWidth="1.5" strokeLinejoin="round" />
       <path d="M22 38h14" stroke="#fbe9b3" strokeWidth="2" strokeLinecap="round" />
     </>,
-    tXAG: <>
+    lXAG: <>
       {[42, 34, 26].map((y) => <g key={y}>
         <path d={`M14 ${y}v6c0 3.3 8 6 18 6s18-2.7 18-6v-6`} fill="#b4bac4" stroke="#6f7682" strokeWidth="1.5" />
         <ellipse cx="32" cy={y} rx="18" ry="6" fill="#dde1e7" stroke="#6f7682" strokeWidth="1.5" />
       </g>)}
     </>,
-    tUSTB: <>
-      <rect x="12" y="14" width="40" height="36" rx="3" fill="#e5efe9" stroke="#4f7a63" strokeWidth="1.5" />
-      <path d="M19 23h26M19 29h20M19 35h12" stroke="#4f7a63" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="43" cy="41" r="6" fill="#4f7a63" />
-      <circle cx="43" cy="41" r="3" fill="none" stroke="#e5efe9" strokeWidth="1.2" />
+    lSPY: <>
+      <rect x="10" y="12" width="44" height="40" rx="3" fill="#e8edf7" stroke="#3f5a8c" strokeWidth="1.5" />
+      {[[16, 40, 8], [26, 34, 14], [36, 28, 20]].map(([x, y, h]) => <rect key={x} x={x} y={y} width="6" height={h} fill="#9fb3d9" />)}
+      <path d="M15 38l10-7 9 3 15-14" fill="none" stroke="#3f5a8c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </>,
   };
   return (
