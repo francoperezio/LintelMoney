@@ -54,6 +54,7 @@ export const ROLES: RoleNav[] = [
     tabs: [
       { href: "/app/issuer", label: "Panel", icon: "line" },
       { href: "/app/issuer/ask", label: "Ask your data", icon: "chat" },
+      { href: "/app/issuer/buyback", label: "Buybacks", icon: "loan" },
       { href: "/app/issuer/tools", label: "Tools", icon: "tools" },
     ],
     ident: { letter: "I", name: "Issuer", detail: "Issuing account" },

@@ -16,12 +16,17 @@ export type MarketSettings = {
   feeBps: bigint;
   maxLtvBps: bigint;
   liquidationThresholdBps: bigint;
-  liquidationDiscountBps: bigint;
+  /** What the buyer earns in a liquidation, on the debt: the "buyback discount". */
+  liquidationBonusBps: bigint;
+  /** Share of the debt the owner pays to the reserve in a liquidation, as part of the penalty. */
+  liquidationFeeBps: bigint;
   oraclePolicy: string;
   /** Hex asset name of the feed NFT. */
   oracleName: string;
   oracleScale: bigint;
   oracleMaxAgeMs: bigint;
+  /** After a line's due date, how long before it may be liquidated for default. */
+  graceMs: bigint;
 };
 
 /** The pool's datum. Cash is the USDrf in the pool UTxO. */
@@ -42,7 +47,8 @@ const max = (a: bigint, b: bigint) => (a > b ? a : b);
 export function settingsUsable(s: MarketSettings): boolean {
   return s.rateBpsYear >= 0n && s.rateBpsYear <= MAX_RATE_BPS && s.feeBps >= 0n && s.feeBps <= BPS
     && s.maxLtvBps > 0n && s.maxLtvBps < s.liquidationThresholdBps && s.liquidationThresholdBps <= BPS
-    && s.liquidationDiscountBps >= 0n && s.liquidationDiscountBps < BPS && s.oracleScale > 0n && s.oracleMaxAgeMs > 0n;
+    && s.liquidationBonusBps >= 0n && s.liquidationFeeBps >= 0n
+    && s.liquidationThresholdBps * (BPS + s.liquidationBonusBps + s.liquidationFeeBps) < BPS * BPS && s.oracleScale > 0n && s.oracleMaxAgeMs > 0n && s.graceMs >= 0n;
 }
 
 // ------------------------------------------------------------------ index
@@ -76,12 +82,26 @@ export const withdrawalFor = (shares: bigint, p: PoolDatum, cash: bigint) => (sh
 export const within = (debt: bigint, qty: bigint, price: bigint, scale: bigint, limitBps: bigint) => debt * BPS * scale <= qty * price * limitBps;
 export const borrowable = (debt: bigint, qty: bigint, price: bigint, s: MarketSettings) => within(debt, qty, price, s.oracleScale, s.maxLtvBps);
 export const liquidatable = (debt: bigint, qty: bigint, price: bigint, s: MarketSettings) => !within(debt, qty, price, s.oracleScale, s.liquidationThresholdBps);
-/** What a liquidator pays for the whole collateral, rounded down. */
-export const sale = (qty: bigint, price: bigint, s: MarketSettings) => (qty * price * (BPS - s.liquidationDiscountBps)) / (s.oracleScale * BPS);
-export function splitLiquidation(saleAmount: bigint, debt: bigint) {
-  const toPool = min(saleAmount, debt);
-  return { toPool, surplus: saleAmount - toPool, shortfall: debt - toPool };
+/**
+ * A liquidation of `qty` owing `debt`, as `math.seize`: the buyer pays `toPool + fee` and takes `taken`; the owner keeps
+ * `qty - taken`. Worth `debt * (1 + bonus + fee)` or more, the buyer takes that much (rounded down) and pays the debt and
+ * the fee; worth `debt * (1 + bonus)` or more, it takes it all and pays its value less its bonus; less, it takes it all
+ * for its value over `1 + bonus` and the rest of the debt is the shortfall.
+ */
+export function seize(qty: bigint, price: bigint, debt: bigint, s: MarketSettings) {
+  const worth = qty * price * BPS;
+  const withBonus = debt * (BPS + s.liquidationBonusBps);
+  const full = withBonus + debt * s.liquidationFeeBps;
+  if (worth >= full * s.oracleScale) return { taken: (full * s.oracleScale) / (BPS * price), toPool: debt, fee: (debt * s.liquidationFeeBps) / BPS, shortfall: 0n };
+  if (worth >= withBonus * s.oracleScale) {
+    const value = (qty * price) / s.oracleScale;
+    return { taken: qty, toPool: debt, fee: value - debt - (debt * s.liquidationBonusBps) / BPS, shortfall: 0n };
+  }
+  const paid = worth / (s.oracleScale * (BPS + s.liquidationBonusBps));
+  return { taken: qty, toPool: paid, fee: 0n, shortfall: debt - paid };
 }
+/** Past `due` plus the grace, with debt left: the buyer may liquidate at any price. */
+export const defaulted = (debt: bigint, due: bigint, s: MarketSettings, now: bigint) => debt > 0n && now > due + s.graceMs;
 export const absorb = (reserve: bigint, shortfall: bigint) => max(0n, reserve - shortfall);
 
 // ------------------------------------------------ for people, not the chain

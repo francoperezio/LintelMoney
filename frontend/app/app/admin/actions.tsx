@@ -2,9 +2,9 @@
 // Operator actions on one market: publish the price, liquidate, propose/apply settings, sync and collect the reserve.
 // Moved from session.tsx's price, risk, settings and reserve cards; the builders are the same.
 
+import { settingsUsable } from "../../../lib/quote";
 import { useState } from "react";
 import { scoped, type MarketColumn, type MarketSettings, type MarketSnapshot } from "../../../lib/market";
-import { sale, splitLiquidation } from "../../../lib/quote";
 import { amount, percent, Sign } from "../shell";
 import { ListRows, Sheet } from "../ui";
 import { owner } from "./shared";
@@ -14,7 +14,9 @@ export const SETTINGS: [string, keyof MarketSettings, "pct" | "ms"][] = [
   ["Protocol fee, of interest", "feeBps", "pct"],
   ["Borrow limit (max LTV)", "maxLtvBps", "pct"],
   ["Liquidation threshold", "liquidationThresholdBps", "pct"],
-  ["Liquidation discount", "liquidationDiscountBps", "pct"],
+  ["Buyback discount", "liquidationBonusBps", "pct"],
+  ["Lintel fee on a buyback", "liquidationFeeBps", "pct"],
+  ["Grace after the due date", "graceMs", "ms"],
   ["Oldest price accepted", "oracleMaxAgeMs", "ms"],
 ];
 export const showSetting = (s: MarketSettings, key: keyof MarketSettings, kind: "pct" | "ms") => (kind === "pct" ? percent(s[key] as bigint) : `${Number(s[key]) / 3_600_000} h`);
@@ -51,25 +53,23 @@ export function PublishPrice({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
 export function Liquidate({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
   const set = scoped(s, m).settings.current, t = s.tokens.stable;
   const risky = m.lines.filter((l) => l.state === "liquidatable");
-  if (risky.length === 0) return <Sheet title="Liquidate"><p className="l-hint">No line is past the liquidation threshold{m.price?.fresh ? "" : ", and the price is stale"}.</p></Sheet>;
+  if (risky.length === 0) return <Sheet title="Buybacks"><p className="l-hint">No line is past the liquidation threshold or in default{m.price?.fresh ? "" : ", and the price is stale"}.</p></Sheet>;
   return (
-    <Sheet title="Liquidate">
-      <p className="l-hint">The buyer pays the collateral&apos;s value less the {percent(set.liquidationDiscountBps)} discount: the debt goes to the pool, the rest to the line&apos;s owner. The buyer must be an enabled holder to receive {m.ticker}.</p>
-      {risky.map((l) => {
-        const split = splitLiquidation(sale(l.collateralQty, m.price?.price ?? 0n, set), l.debt);
-        return (
-          <div className="a-sub" key={l.id}>
-            <ListRows rows={[
-              ["Owner", owner(l.ownerKey)],
-              ["To the pool", amount(split.toPool, t)],
-              ["Back to the owner", amount(split.surplus, t)],
-              split.shortfall > 0n && ["Shortfall", amount(split.shortfall, t)],
-              ["The buyer receives", amount(l.collateralQty, m.collateral)],
-            ]} />
-            <Sign need="holder" label={`Liquidate for ${amount(split.toPool + split.surplus, t)}`} market={m.ix} problem={m.price?.fresh ? null : "The price is stale"} build={(st) => st.liquidate(l.out)} />
-          </div>
-        );
-      })}
+    <Sheet title="Buybacks">
+      <p className="l-hint">Only the issuer buys back, from its own view. It pays the debt and Lintel&apos;s {percent(set.liquidationFeeBps)} fee, and takes {m.ticker} worth the debt plus its {percent(set.liquidationBonusBps)} buyback discount and the fee; the rest stays with the owner.</p>
+      {risky.map((l) => (
+        <div className="a-sub" key={l.id}>
+          <ListRows rows={[
+            ["Owner", owner(l.ownerKey)],
+            ["Why", l.defaulted ? "Past due" : "Past the liquidation line"],
+            ["To the pool", amount(l.liquidation.toPool, t)],
+            ["Lintel fee", amount(l.liquidation.fee, t)],
+            l.liquidation.shortfall > 0n && ["Shortfall", amount(l.liquidation.shortfall, t)],
+            ["The issuer takes", amount(l.liquidation.taken, m.collateral)],
+            ["The owner keeps", amount(l.liquidation.kept, m.collateral)],
+          ]} />
+        </div>
+      ))}
     </Sheet>
   );
 }
@@ -87,8 +87,7 @@ export function Settings({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {
     (next as Record<string, unknown>)[key] = BigInt(Math.round(Number(v) * (kind === "pct" ? 100 : 3_600_000)));
   }
   // The validator's usability rule (spec/lending.md, Settings); the builder would fail otherwise.
-  const usable = next.rateBpsYear >= 0n && next.rateBpsYear <= 100_000n && next.feeBps >= 0n && next.feeBps <= 10_000n && next.maxLtvBps > 0n
-    && next.maxLtvBps < next.liquidationThresholdBps && next.liquidationThresholdBps <= 10_000n && next.liquidationDiscountBps >= 0n && next.liquidationDiscountBps < 10_000n && next.oracleMaxAgeMs > 0n;
+  const usable = settingsUsable(next);
   const changed = SETTINGS.some(([, key]) => next[key] !== base[key]);
   const ready = pending ? s.asOf > pending.applyAfter + 65_000 : false;
   return (

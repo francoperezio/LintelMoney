@@ -3,7 +3,7 @@
 // with the protocol's own formulas (off-chain/src/quote.ts), not typed in.
 
 import {
-  accrue, cardAvailable, DAY_MS, liquidatable, plan, RAY, sale, splitLiquidation,
+  accrue, cardAvailable, DAY_MS, liquidatable, plan, RAY, seize,
   type Card, type MarketSettings,
 } from "../../../lib/quote";
 
@@ -11,8 +11,8 @@ const W = 640;
 const USD = 1_000_000n;
 /** The demo settings of the market: 8% a year, 10% of interest to the reserve, 70% / 80%, 5% discount. */
 const S: MarketSettings = {
-  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
-  oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
+  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, liquidationFeeBps: 100n,
+  oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n, graceMs: 604_800_000n,
 };
 const PRICE = 2_000n * USD; // 2,000 USDrf per lXAU
 const LINE = 1_000n * USD;
@@ -123,11 +123,12 @@ export function DropViz() {
   const y = (p: number) => T + ((top - p) / (top - bottom)) * (B - T);
   const stop = usd(ROSA.stopPrice), liq = usd(ROSA.liquidationPrice);
   const at = 1_240n * USD;
-  const { toPool, surplus } = splitLiquidation(sale(ROSA.qty, at, S), LINE);
+  const { toPool, fee, taken } = seize(ROSA.qty, at, LINE, S);
+  const kept = (Number(ROSA.qty - taken) / 1e6).toFixed(3);
   const sold = liquidatable(LINE, ROSA.qty, at, S);
   return (
     <figure className="viz">
-      <svg viewBox={`0 0 ${W} 226`} role="img" aria-label={`1,000 owed on 1 lXAU. Below ${n(stop)} (a ${pct(ROSA.stopPrice)} fall) spending stops. Below ${n(liq)} (a ${pct(ROSA.liquidationPrice)} fall) anyone may liquidate. At 1,240 the sale pays ${n(usd(toPool))} to the pool and ${n(usd(surplus))} to Rosa.`}>
+      <svg viewBox={`0 0 ${W} 226`} role="img" aria-label={`1,000 owed on 1 lXAU. Below ${n(stop)} (a ${pct(ROSA.stopPrice)} fall) spending stops. Below ${n(liq)} (a ${pct(ROSA.liquidationPrice)} fall) the issuer may buy it back. At 1,240 the issuer pays ${n(usd(toPool))} to the pool and a ${n(usd(fee))} fee, and Rosa keeps ${kept} lXAU.`}>
         <rect className="zone grace" x={L} y={y(stop)} width={R - L} height={y(liq) - y(stop)} />
         <rect className="zone bad" x={L} y={y(liq)} width={R - L} height={B - y(liq)} />
         <g className="threshold warn"><path pathLength={1} d={`M${L} ${y(stop)}H${R}`} /><text x={R} y={y(stop) - 6} textAnchor="end">{n(stop)} · −{pct(ROSA.stopPrice)} · spending stops, Rosa is told</text></g>
@@ -136,7 +137,7 @@ export function DropViz() {
         <path className="price" pathLength={1} d={`M${L} ${y(2_000)}H200L280 ${y(1_700)}L360 ${y(1_400)}`} />
         <path className="price alt" pathLength={1} d={`M360 ${y(1_400)}L430 ${y(1_240)}`} />
         <circle className="dot" cx={360} cy={y(1_400)} r={5} /><text x={370} y={y(1_400) + 16}>at 1,400: nothing sold</text>
-        {sold && <><circle className="dot bad" cx={430} cy={y(1_240)} r={5} /><text x={440} y={y(1_240) + 16} className="bad-text">at 1,240: pool {n(usd(toPool))}, Rosa {n(usd(surplus))}</text></>}
+        {sold && <><circle className="dot bad" cx={430} cy={y(1_240)} r={5} /><text x={440} y={y(1_240) + 16} className="bad-text">at 1,240: pool {n(usd(toPool))}, Rosa keeps {kept} lXAU</text></>}
       </svg>
       <figcaption>Between the two lines Rosa can repay or add collateral. Past the second, any enabled holder buys the vault at 5% under the feed price; the debt goes to the pool and the rest to Rosa.</figcaption>
     </figure>

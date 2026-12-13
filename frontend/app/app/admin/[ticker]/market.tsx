@@ -9,7 +9,7 @@ import { HealthStack } from "../../ui/drawings";
 import { Liquidate, PublishPrice, Reserve, Settings, SETTINGS, showSetting, time } from "../actions";
 import { Flow, health, lines, owner, priceText, TONE, usd, WithSnapshot } from "../shared";
 
-const ACTIONS = { price: "Publish price", risk: "Liquidate", settings: "Rules", reserve: "Reserve" } as const;
+const ACTIONS = { price: "Publish price", risk: "Buybacks", settings: "Rules", reserve: "Reserve" } as const;
 type ActionKey = keyof typeof ACTIONS;
 
 function Detail({ s, m }: { s: MarketSnapshot; m: MarketColumn }) {

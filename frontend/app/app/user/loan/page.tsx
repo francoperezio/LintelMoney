@@ -57,8 +57,9 @@ function LineBlock({ o }: { o: Owned }) {
             plan && plan.payment > 0 && ["Suggested payment", `${t.ticker} ${fmt(plan.payment)} · ${plan.left} left`],
             ["Collateral", `${money(line.collateralQty, c)} ${m.ticker} · USD ${money(line.value, t)}`],
             ["Loan to value", percent(line.ltvBps)],
+            line.debt > 0n && ["Due", new Date(Number(line.due)).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })],
           ]} />
-          <p className="l-p">{line.state === "healthy" ? "The price is well above the watch line. Nothing to do." : line.state === "watch" ? "The price fell under the watch line: spending is paused. Add collateral or pay part of the loan." : "The price is past the sell line: anyone can buy your collateral at a discount. Act now."}</p>
+          <p className="l-p">{line.state === "healthy" ? "The price is well above the watch line. Nothing to do." : line.state === "watch" ? "The price fell under the watch line: spending is paused. Add collateral or pay part of the loan." : line.defaulted ? "The loan is past its due date: your issuer can buy back part of your collateral to pay it. Repay now to keep it all." : "The price is past the sell line: your issuer can buy back part of your collateral to pay the debt, and you keep the rest. Act now."}</p>
           {line.state !== "healthy" && <Fix o={o} />}
           {line.debt === 0n && <Close o={o} />}
         </div>
@@ -75,7 +76,7 @@ function LineBlock({ o }: { o: Owned }) {
             <tbody>{plan.rows.slice(0, 6).map((r) => <tr key={r.n}><td>{r.n} of {plan.rows.length}</td><td>{date(r.due)}</td><td className="u-num">{fmt(r.payment)}</td></tr>)}</tbody>
           </table>
           {plan.rows.length > 6 && <p className="l-hint">And {plan.rows.length - 6} more. Total {t.ticker} {fmt(plan.total)}.</p>}
-          <p className="l-hint">Suggested only: pay any time, no fixed due date on-chain. Interest runs only on what you owe.</p>
+          <p className="l-hint">Suggested only: pay any time before the due date. Interest runs only on what you owe.</p>
         </details>
       )}
       <details className="l-tech">

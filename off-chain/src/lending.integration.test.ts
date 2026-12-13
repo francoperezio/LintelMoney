@@ -95,8 +95,8 @@ describe.skipIf(!canRun)("market on a Yaci devnet", () => {
     // ---- oracle at 2,000 USD, market with the demo settings, the pool seeded with 100 USDrf
     await parts(S(), "oracle-launch", setup.launchOracleParts(S(), setup.priceFrom(2000, 1_000_000n)), besides(settingsSeed!, poolSeed!));
     const settings = {
-      rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
-      oraclePolicy: S().w.oracle!.policy, oracleName: S().w.oracle!.unit.slice(56), oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
+      rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, liquidationFeeBps: 100n,
+      oraclePolicy: S().w.oracle!.policy, oracleName: S().w.oracle!.unit.slice(56), oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n, graceMs: 604_800_000n,
     };
     await parts(S(), "market-launch", setup.launchMarketParts(S(), settings), besides(poolSeed!));
     const ref = await parts(S(), "market-ref-script", setup.marketRefScriptParts(S()), keep);

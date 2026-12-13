@@ -1,6 +1,6 @@
 # Stocky lending protocol
 
-Isolated lending markets on Cardano, one per collateral token. The operator opens each market; providers deposit USDrf into the market's single shared pool and receive the market's share token. An owner locks the collateral (a CIP-113 token held only by holders its issuer enabled) in a **vault** and opens a **credit line** on it, with a list of cards: each card names a holder and a limit per period. A card holder draws USDrf from the pool with **Spend**; the line's debt grows only by what was spent and accrues interest on a borrow index at the market's rate. Lines have no due date: they stay open until the owner closes them at zero debt, or until anyone liquidates them past the liquidation threshold.
+Isolated lending markets on Cardano, one per collateral token. The operator opens each market; providers deposit USDrf into the market's single shared pool and receive the market's share token. An owner locks the collateral (a CIP-113 token held only by holders its issuer enabled) in a **vault** and opens a **credit line** on it, with a list of cards: each card names a holder and a limit per period. A card holder draws USDrf from the pool with **Spend**; the line's debt grows only by what was spent and accrues interest on a borrow index at the market's rate. Each line has a due date, set at opening: the debt must be zero by then. Past the liquidation threshold, or past the due date plus a grace period with debt left, the issuer buys the collateral back: it pays the debt and Lintel's fee and takes collateral worth the debt plus its buyback discount and the fee; the owner keeps the rest.
 
 The product calls each card an **allowance** (a monthly spending limit the owner gives a family member). This document names the datum fields as the code does (`cards`, `Card`). The product narrative, the demo story, the open decisions and the measured execution units are in [`card.md`](card.md).
 
@@ -16,7 +16,7 @@ This is the statement of intent the validators are reviewed against. Validators:
 | Line owner | A holder the issuer enabled, with the collateral | OpenLine, ManageLine, WithdrawCollateral, CloseLine |
 | Card holder | Any key or script the owner names on a card. Never touches the collateral, so needs no KYC | Spend |
 | Payer | Anyone (normally the owner) | Repay, AddCollateral |
-| Liquidator | Anyone with USDrf. The collateral can only land with a holder the issuer enabled | Liquidate |
+| Buyer | The issuer, named in the market's config: the only one who may liquidate. Needs USDrf and must be an enabled holder | Liquidate |
 | Keeper | Anyone | Sync the rate, collect the reserve to the treasury |
 | RealFi | Issues USDrf. Takes no part in any Stocky transaction | nothing |
 
@@ -76,6 +76,7 @@ pub type MarketConfig {
   collateral: (PolicyId, AssetName),
   stable: (PolicyId, AssetName),
   treasury: Address,
+  buyer: Credential,   // the issuer: the only one who may liquidate
 }
 ```
 
@@ -106,14 +107,16 @@ The market Settings instance, run by the operator, holds what can change (`Marke
 | `rate_bps_year` | Borrow rate, simple per year, compounded at every pool transaction | 800 (8%) |
 | `fee_bps` | Share of the accrued interest that goes to the reserve | 1000 (10%) |
 | `max_ltv_bps` | Most the debt may be against the collateral value on Spend and WithdrawCollateral | 7000 |
-| `liquidation_threshold_bps` | Above it anyone may liquidate | 8000 |
-| `liquidation_discount_bps` | Discount the liquidator gets on the collateral | 500 |
+| `liquidation_threshold_bps` | Above it the buyer may liquidate | 8000 |
+| `liquidation_bonus_bps` | The buyback discount: what the buyer earns, on the debt | 500 |
+| `liquidation_fee_bps` | Lintel's fee, on the debt, paid by the owner as part of the penalty, to the reserve | 100 |
 | `oracle_policy`, `oracle_name` | The feed NFT | the mock feed |
 | `oracle_scale` | Divisor of the feed's price | 1,000,000 |
 | `oracle_max_age_ms` | Oldest price accepted | 96 hours (a weekend without a price; the demo operator still republishes hourly) |
+| `grace_ms` | After a line's due date, how long before it may be liquidated for default | 7 days |
 
 
-**Usable** only if `0 <= rate_bps_year <= 100_000`, `0 <= fee_bps <= 10_000`, `0 < max_ltv_bps < liquidation_threshold_bps <= 10_000`, `0 <= liquidation_discount_bps < 10_000`, `oracle_scale > 0`, `oracle_max_age_ms > 0`. Checked every time the settings are read. Every change waits the instance's `apply_delay`.
+**Usable** only if `0 <= rate_bps_year <= 100_000`, `0 <= fee_bps <= 10_000`, `0 < max_ltv_bps < liquidation_threshold_bps <= 10_000`, `liquidation_bonus_bps >= 0`, `liquidation_fee_bps >= 0`, `liquidation_threshold_bps * (BPS + liquidation_bonus_bps + liquidation_fee_bps) < BPS * BPS` (at the threshold the collateral covers the debt, the discount and the fee), `grace_ms >= 0`, `oracle_scale > 0`, `oracle_max_age_ms > 0`. Checked every time the settings are read. Every change waits the instance's `apply_delay`.
 
 ## State
 
@@ -145,13 +148,14 @@ pub type Card {
 pub type LineDatum {
   id: ByteArray,
   owner: Credential,   // authorizes every change; owns the collateral again on close
-  borrower: Address,   // receives a liquidation's surplus and the lovelace
+  borrower: Address,   // receives the lovelace back from a liquidation, and the rest in USDrf if not as collateral
   debt_norm: Int,      // debt divided by the index
   collateral_qty: Int, // the collateral in the vault: the source of truth for every price check
   credit_limit: Int,   // the most the line may owe, set by the owner
   period_ms: Int,      // length of a card period (30 days by default off-chain)
   cards: List<Card>,   // at most max_cards = 8
   lovelace: Int,       // lovelace of the line and the vault at opening
+  due: Int,            // POSIX ms: the debt must be zero by then; set at opening, never changed
 }
 ```
 
@@ -174,8 +178,9 @@ All integer arithmetic; `quote.ts` uses the same formulas with `bigint`. `BPS = 
 | `withdrawal_for(shares)` | `floor(shares * assets_down / total_shares)` | down |
 | Borrowable | `debt * BPS * oracle_scale <= collateral_qty * price * max_ltv_bps` | |
 | Liquidatable | `debt * BPS * oracle_scale > collateral_qty * price * liquidation_threshold_bps` | |
-| `sale` | `floor(collateral_qty * price * (BPS - liquidation_discount_bps) / (oracle_scale * BPS))` | down |
-| Liquidation split | `to_pool = min(sale, debt)`, `surplus = sale - to_pool`, `shortfall = debt - to_pool`, `reserve' = max(0, reserve - shortfall)` | |
+| Defaulted | `debt > 0 && lower > due + grace_ms` | |
+| `seize` | `worth = qty * price * BPS`, `with_bonus = debt * (BPS + bonus)`, `full = with_bonus + debt * fee`. If `worth >= full * scale`: `taken = floor(full * scale / (BPS * price))`, `to_pool = debt`, `fee = floor(debt * fee_bps / BPS)`. Else if `worth >= with_bonus * scale`: `taken = qty`, `to_pool = debt`, `fee = floor(qty * price / scale) - debt - floor(debt * bonus / BPS)`. Else: `taken = qty`, `to_pool = floor(worth / (scale * (BPS + bonus)))`, `fee = 0`. `shortfall = debt - to_pool`, `reserve' = max(0, reserve - shortfall) + fee` | taken down |
+
 | `card_period(card, period_ms, lower)` | If `lower >= period_start + period_ms`, `(0, lower)`; else `(spent, period_start)` | |
 | Card available (off-chain) | `min(limit - spent_base, credit_limit - debt, max_debt - debt, cash)`, floored at 0; 0 if frozen | |
 | `max_debt` (off-chain) | `floor(collateral_qty * price * max_ltv_bps / (oracle_scale * BPS))` | down |
@@ -239,7 +244,7 @@ pub type Action {
 | AddCollateral | none | in, out | out (any in) | nothing | none | anyone |
 | WithdrawCollateral | reference | in, out | in, out | settings, price | none | `owner` |
 | CloseLine | none | in | in | nothing | line NFT -1 | `owner` |
-| Liquidate | spent | in | in | settings, price | line NFT -1 | anyone |
+| Liquidate | spent | in | in | settings, price | line NFT -1 | `cfg.buyer` (the issuer) |
 | Sync | spent | none | none | settings | none | anyone |
 | Collect | spent | none | none | nothing | none | anyone |
 
@@ -249,11 +254,11 @@ pub type Action {
 
 **Withdraw.** `shares > 0`, `paid = withdrawal_for(shares)`, `0 < paid <= cash`. The next pool has `cash - paid` and `total_shares - shares`.
 
-**OpenLine.** Exactly the line NFT named `id` is minted. The vault output holds collateral above zero. The line output has `debt_norm == 0`, `collateral_qty` equal to the vault output's collateral, every card with `spent == 0` and `period_start == lower`, and `lovelace` equal to the lovelace of both outputs. `owner` is authorized (`is_authorized`). The owner's consent to move the collateral is the CIP-113 spend of it; `rwa_transfer` checks the market may hold it.
+**OpenLine.** Exactly the line NFT named `id` is minted. The vault output holds collateral above zero. The line output has `debt_norm == 0`, `collateral_qty` equal to the vault output's collateral, every card with `spent == 0` and `period_start == lower`, and `lovelace` equal to the lovelace of both outputs. `owner` is authorized (`is_authorized`). The owner's consent to move the collateral is the CIP-113 spend of it; `rwa_transfer` checks the market may hold it. The line output has `due > lower`.
 
-**ManageLine.** The line output has the same value and the same datum except `credit_limit`, `period_ms` and `cards`, which the owner sets freely: add, remove, change a limit, freeze, unfreeze, replace a holder. Lowering `credit_limit` under the debt is allowed; it stops spending until the debt comes down.
+**ManageLine.** The line output has the same value and the same datum except `credit_limit`, `period_ms` and `cards`, which the owner sets freely: add, remove, change a limit, freeze, unfreeze, replace a holder. Lowering `credit_limit` under the debt is allowed; it stops spending until the debt comes down. `due` never changes.
 
-**Spend.**
+**Spend.** `upper <= due`.
 1. Settings usable, price fresh; the pool accrued to `lower` and synced.
 2. `card = cards[card_ix]`; `is_authorized(card.holder)`; not `card.frozen`.
 3. `(spent_base, period_start') = card_period(card, period_ms, lower)`.
@@ -272,7 +277,7 @@ Where the `amount` of USDrf goes is the holder's choice: the holder signed the t
 
 **CloseLine.** `owner` authorized, `debt_norm == 0`, the line NFT is burned, `vault_in >= collateral_qty`. The output at `owner_out_ix` is at `Address(Script(plb), Some(Inline(owner)))` with at least `vault_in` of collateral and the line id as inline datum.
 
-**Liquidate.** `vault_in >= collateral_qty`; liquidatable at `collateral_qty` and the price; the line NFT is burned. The output at `borrower_out_ix` (not the pool's) goes to `borrower`, carries the line id as inline datum, at least `lovelace` and at least `surplus` USDrf. The next pool has `cash + to_pool`, `borrowed_norm - debt_norm` and `reserve'` by the split. The collateral goes wherever the liquidator sends it, which the token limits to enabled holders.
+**Liquidate.** `cfg.buyer` authorized the transaction; `vault_in >= collateral_qty`; liquidatable at `collateral_qty` and the price, or defaulted at `lower`; the line NFT is burned. With `seize`, the output at `borrower_out_ix` (not the pool's) carries the line id as inline datum and at least `lovelace`, and either goes to `Address(plb, Inline(owner))` with at least `collateral_qty - taken` of the collateral, or, when the owner may no longer hold it, to `borrower` with at least `floor((collateral_qty - taken) * price / oracle_scale)` USDrf. The next pool has `cash + to_pool + fee`, `borrowed_norm - debt_norm` and `reserve'`. The taken collateral goes wherever the buyer sends it, which the token limits to enabled holders.
 
 **Sync.** The next pool has the same cash, rate and fee synced. The operator sends one right after applying a rate change.
 
@@ -298,7 +303,7 @@ Where the `amount` of USDrf goes is the holder's choice: the holder signed the t
 | Add collateral | Anyone with collateral | The line, the adder's collateral, any vaults | protocol params, registry nodes, issuer settings | `market`, CIP-113 core, `rwa_transfer` |
 | Withdraw collateral | Owner | The line, the vaults | the pool, market settings, oracle, protocol params, registry nodes, issuer settings | same |
 | Close the line | Owner | The line, the vaults | protocol params, registry nodes, issuer settings | same |
-| Liquidate | Anyone with USDrf | The pool, the line, the vaults | market settings, oracle, protocol params, registry nodes, issuer settings | same |
+| Liquidate | The issuer (buyer) | The pool, the line, the vaults | market settings, oracle, protocol params, registry nodes, issuer settings | same |
 | Sync, Collect | Anyone | The pool | market settings (Sync) | `market` |
 
 Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machinery: Spend, the transaction that runs most, is the lightest. Every builder adds transaction metadata label 674, `["stocky", "<action>"]`, a hint for people that no validator checks.
@@ -313,8 +318,8 @@ Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machine
 - I6. A line UTxO with a line NFT exists only if an OpenLine passed every rule, and the NFT is burned when the line closes or is liquidated.
 - I7. Debt grows only by Spend, signed by the holder of an unfrozen card on that line, inside that card's period limit and the line's `credit_limit`, and only while the line stays borrowable at a fresh price.
 - I8. Only the owner changes cards, limits and the period, and withdraws collateral. A card holder can only spend.
-- I9. Collateral leaves a vault only to the owner after the debt is zero, to wherever the owner sends it while the line stays borrowable, or in a liquidation that pays the pool and returns the surplus.
-- I10. A line is liquidated only when it is liquidatable at a fresh price, and the pool receives the whole sale up to the debt; the reserve absorbs a shortfall before the providers do.
+- I9. Collateral leaves a vault only to the owner after the debt is zero, to wherever the owner sends it while the line stays borrowable, or in a liquidation by the buyer, where the owner keeps what is left after the debt, the buyback discount and the fee.
+- I10. A line is liquidated only by the buyer, only when it is liquidatable at a fresh price or past its due date plus the grace, and the pool receives the debt whenever the collateral covers the debt plus the discount; the reserve absorbs a shortfall before the providers do.
 - I11. Repay, AddCollateral, ManageLine and CloseLine read no settings and no price.
 - I12. One action per transaction, at most one pool input and one line input; a line or vault UTxO holds only its own assets.
 - I13. The collateral never sits outside the PLB, nor with a holder the issuer has not enabled (CIP-113 core and `rwa_transfer`).
@@ -328,8 +333,9 @@ Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machine
 - **The owner pays for every card**, and may hold a card themselves: that is how an owner draws for their own use.
 - **Contention.** Every Spend, Repay, Deposit, Withdraw, Liquidate, Sync and Collect of a market spends its one pool UTxO, and two holders of one line also collide on it. A batcher or several pool UTxOs per market lift this; both change the script hash and ship as a new market.
 - **Bad debt is shared** by every provider of the market, after the reserve. Markets are isolated.
-- **The issuer can stop movements.** Removing the market from `holders` blocks OpenLine, AddCollateral and WithdrawCollateral; Spend, Repay, CloseLine and Liquidate still work, since none sends collateral to the market. Removing the owner blocks the return of the collateral on close; the line then ends in a liquidation.
-- **Liquidators must be enabled holders.** If no enabled holder has USDrf, nothing can be liquidated.
+- **The issuer can stop movements.** Removing the market from `holders` blocks OpenLine, AddCollateral and WithdrawCollateral; Spend, Repay, CloseLine and Liquidate still work, since none sends collateral to the market. Removing the owner blocks the return of the collateral on close; the line then ends in a liquidation, where the owner gets the rest of the collateral's value in USDrf.
+- **Only the issuer buys back.** If it does not act, or has no USDrf, an unhealthy line is not liquidated and bad debt can grow. It must be an enabled holder to receive the collateral.
+- **A line ends at its due date.** Spend stops after `due`; the owner repays and closes, or the issuer buys back after the grace. Lines are not renewed: a new one is opened.
 - **Nobody can seize.** `rwa_third_party` always fails. A token whose third-party logic can seize could take collateral out of a vault, so the operator launches markets only for acceptable tokens.
 - **If the operator closes the market settings,** Create, Spend, WithdrawCollateral, Liquidate and Sync stop.
 - **Market identity** is the `market` script hash. The frontend lists only the markets in `deployments/`.

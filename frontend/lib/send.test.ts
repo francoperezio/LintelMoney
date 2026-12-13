@@ -6,14 +6,14 @@ import { lineFor, selfCards, sendSources } from "./send";
 const USD = 1_000_000n;
 const ME = "aa".repeat(28), KIN = "cc".repeat(28), OTHER = "dd".repeat(28);
 const settings = (rateBpsYear: bigint) => ({
-  rateBpsYear, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
-  oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
+  rateBpsYear, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, liquidationFeeBps: 100n,
+  oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n, graceMs: 604_800_000n,
 });
 const card = (hash: string, limit: bigint, spentNow: bigint, frozen = false) => ({ holder: { kind: "key" as const, hash }, limit, spent: spentNow, periodStart: 0n, frozen, spentNow, available: frozen ? 0n : limit - spentNow });
 const line = (id: string, owner: string, cards: ReturnType<typeof card>[], debt = 0n, creditLimit = 1_000n * USD): Line => ({
   ref: `${id}#0`, out: { txHash: id, outputIndex: 0 }, id, borrower: "", ownerKey: owner, debt, collateralQty: 1n * USD, creditLimit, periodMs: 1n,
-  value: 0n, ltvBps: 0n, stopPrice: 0n, liquidationPrice: 0n, freeCollateral: 0n, state: "healthy", liquidation: { sale: 0n, toPool: 0n, surplus: 0n, shortfall: 0n },
-  cards, datum: { id, owner: { kind: "key", hash: owner }, borrower: "", debtNorm: 0n, collateralQty: 1n * USD, creditLimit, periodMs: 1n, cards, lovelace: 0n },
+  value: 0n, ltvBps: 0n, stopPrice: 0n, liquidationPrice: 0n, freeCollateral: 0n, state: "healthy", liquidation: { paid: 0n, toPool: 0n, fee: 0n, shortfall: 0n, taken: 0n, kept: 0n }, due: 0n, defaulted: false,
+  cards, datum: { id, owner: { kind: "key", hash: owner }, borrower: "", debtNorm: 0n, collateralQty: 1n * USD, creditLimit, periodMs: 1n, cards, lovelace: 0n, due: 0n },
 });
 const col = (ix: number, ticker: string, rate: bigint, lines: Line[], over: Partial<MarketColumn> = {}): MarketColumn => ({
   ix, ticker, name: ticker, collateral: { ticker, decimals: 6, unit: `c${ix}` }, share: { ticker: "s", decimals: 6, unit: `s${ix}` },

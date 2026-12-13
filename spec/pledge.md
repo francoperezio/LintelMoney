@@ -158,7 +158,7 @@ Amounts, health, fees, time and the liquidation split are those of `lending.md`.
 | Call | None | Anyone |
 | Release | Owner | Borrower |
 | Flag | None | Enforcer |
-| Liquidate | Third party (`Enforce`) | Liquidator |
+| Liquidate | Third party (`Enforce`) | Buyer (the issuer) |
 
 **Borrow.** As in `lending.md`, and: the output at `loan_out_ix` is a loan output with `owner` set and `insolvency == None`; the output at `pledge_out_ix` is a pledged output for it holding exactly `collateral_qty`. The borrower's signature is required by the core, as owner of the tokens being pledged.
 
@@ -181,7 +181,7 @@ Amounts, health, fees, time and the liquidation split are those of `lending.md`.
 2. If `insolvency` is `Some`, `lower > hold_until` and `notice_ref` is `Some`. Otherwise `notice_ref` is `None`.
 3. The output at `borrower_out_ix` carries a `LiquidationAccount` (below) instead of the bare loan id.
 
-By C3 the liquidator receives the collateral in a PLB UTxO of their own that already holds the token and is spent in the same transaction. A liquidator keeps one for this.
+By C3 the buyer receives the taken collateral in a PLB UTxO of its own that already holds the token and is spent in the same transaction. The issuer keeps one for this. The rest of the collateral stays in the owner's UTxO.
 
 ## Liquidation duties
 
@@ -198,15 +198,17 @@ pub type LiquidationAccount {
   price_num: Int,
   price_den: Int,
   valuation_ref: ByteArray,
-  sale: Int,
+  discount_bps: Int,
+  fee_bps: Int,
+  taken: Int,
   to_lender: Int,
   fee: Int,
-  surplus: Int,
+  returned: Int,
   notice_ref: Option<ByteArray>,
 }
 ```
 
-Every field equals what the validator read or computed. The account stays on-chain with the borrower and cannot differ from what was paid.
+`taken`, `to_lender` and `fee` are `seize`'s; `returned` is `collateral_qty - taken`, the token left to the owner. Every field equals what the validator read or computed. The account stays on-chain with the borrower and cannot differ from what was paid.
 
 **Notice to the insolvency court (Ley 24.522 arts. 23 and 24).** A creditor who sells out of court must tell the judge beforehand, or the sale is void, and file the accounts within 20 days; the judge may suspend the sale for up to 90 days. The chain cannot know a borrower is insolvent. The enforcer flags the loan with the hash of the filing and, if the judge suspended the sale, the time until which it is held. A flagged loan is liquidated only after `hold_until` and only stating the hash of the notice filed. The validator does not verify the notice reached the court; it makes the omission impossible to do silently.
 
@@ -218,7 +220,7 @@ Every field equals what the validator read or computed. The account stays on-cha
 - PL4. The token's transfer and third-party rules cannot be replaced.
 - PL5. Partial payments and calls move no collateral and need no issuer settings beyond what `lending.md` already asks.
 - PL6. Every liquidation leaves its account with the borrower, and one on a flagged loan names the notice given to the court.
-- PL7. I1, I2, I4 to I9 of `lending.md` hold. I3 becomes: collateral is freed to its owner when the debt is zero, or taken in a liquidation that pays the lender and returns the surplus. I10 holds, and the collateral never sits with the market.
+- PL7. I1, I2, I4 to I9 of `lending.md` hold. I3 becomes: collateral is freed to its owner when the debt is zero, or taken in a liquidation that pays the lender and Lintel's fee and leaves the owner the token not taken. I10 holds, and the collateral never sits with the market.
 
 ## Threat model
 
@@ -226,7 +228,7 @@ Every field equals what the validator read or computed. The account stays on-cha
 - **A frozen owner** cannot release or add collateral. Anyone can still pay the debt, and the loan can still be liquidated.
 - **The issuer** keeps price and KYC, as today, and loses the power to change the token's rules (I1).
 - **Pledges nobody asked for.** Anyone can write a `PledgeDatum` naming the market on tokens they send to a borrower's address. Those tokens are released only in a transaction on that loan (rule 4): the full Pay with release, the Release, or the Liquidate. Sent to a loan that is already closed, they stay there.
-- **A liquidator needs a receiving UTxO** that already holds the token (C3).
+- **The buyer needs a receiving UTxO** that already holds the token (C3).
 - **After a liquidation** the borrower's UTxO remains with its lovelace and no token; the borrower spends it as owner.
 - **The loan agreement stays off-chain.** The pledge is enforceable against third parties only with a dated instrument stating the amount and the securities (CCyC art. 2222). The chain gives the date; it does not replace the instrument.
 
@@ -237,8 +239,8 @@ Not legal advice. Articles read on 2026-12-11 from the consolidated texts on Inf
 | Law | On-chain |
 |---|---|
 | Liens, attachments and precautionary measures on non-certificated securities are made by entries in the register kept by the issuer or on its behalf, effective against third parties from then (CCyC art. 1850) | `PledgeDatum` on the token; `frozen` in the issuer settings |
-| A pledge of securities follows the rules of the pledge of things (art. 2231); a clause letting the creditor take the asset outside the legal ways of enforcement is void (art. 2198) | Liquidate sells and returns the surplus; nobody keeps the collateral for the debt |
-| Out-of-court sale by an agreed procedure, or at the valuation of an agreed expert (art. 2229) | Liquidate at the issuer's published valuation, to a buyer the issuer enabled |
+| A pledge of securities follows the rules of the pledge of things (art. 2231); a clause letting the creditor take the asset outside the legal ways of enforcement is void (art. 2198) | Liquidate takes only token worth the debt, the buyback discount and the fee, and leaves the rest with the owner; nobody keeps the whole collateral for the debt |
+| Out-of-court sale by an agreed procedure, or at the valuation of an agreed expert (art. 2229) | Liquidate at the published valuation, bought back by the issuer named in the market |
 | The creditor accounts for the sale (art. 2230) | `LiquidationAccount` |
 | A pledge has a special privilege on the asset (art. 2582 e); an attachment only ranks against unsecured creditors (art. 745) | Pledged tokens are frozen, never seized |
 | An attached asset held by a third party: the holder is notified and answers if it lets the asset go (CPCCN art. 533) | The enforcer freezes the owner |
@@ -260,7 +262,7 @@ The asset behind the token must itself be a security the regulator recognises (C
 
 - **Refinance**: a new loan from another pool repays the old one and the pledged UTxO is re-created under the new loan id, in one transaction signed by the borrower.
 - **Substitute collateral** and **partial release on payment**.
-- **Adjudication to the lender** at the published valuation (CCyC art. 2229 a), for when no liquidator has USDrf.
+- **Adjudication to the lender** at the published valuation (CCyC art. 2229 a), for when the issuer has no USDrf.
 - **Successive pledges** (CCyC art. 2223).
 - **Escrow and pledge in one market.**
 

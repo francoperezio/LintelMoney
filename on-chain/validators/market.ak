@@ -139,6 +139,7 @@ validator market(cfg: MarketConfig) {
           minted == [Pair(id, 1)],
           qty > 0,
           line.debt_norm == 0,
+          line.due > lower,
           line.collateral_qty == qty,
           line.lovelace == assets.lovelace_of(line_out.value) + assets.lovelace_of(
             vault_out.value,
@@ -193,6 +194,7 @@ validator market(cfg: MarketConfig) {
         and {
           is_authorized(card.holder, self.extra_signatories, self.withdrawals),
           !card.frozen,
+          upper <= line.due,
           minted == [],
           amount > 0,
           amount <= cash,
@@ -353,30 +355,46 @@ validator market(cfg: MarketConfig) {
         let (accrued_pool, _) = accrued(pool_in, own, cfg, lower)
         let p = math.sync(accrued_pool, s)
         let debt = math.debt_of(line.debt_norm, p.index)
-        let (to_pool, surplus, shortfall) = math.split_liquidation(
-          math.sale(line.collateral_qty, price, s),
+        let (taken, to_pool, fee, shortfall) = math.seize(
+          line.collateral_qty,
+          price,
           debt,
+          s,
         )
+        let rest = line.collateral_qty - taken
         expect Some(b) = list.at(self.outputs, borrower_out_ix)
         and {
+          is_authorized(cfg.buyer, self.extra_signatories, self.withdrawals),
           minted == [Pair(id, -1)],
           held >= line.collateral_qty,
-          math.liquidatable(debt, line.collateral_qty, price, s),
+          or {
+            math.liquidatable(debt, line.collateral_qty, price, s),
+            math.defaulted(debt, line.due, s, lower),
+          },
           borrower_out_ix != pool_out_ix,
-          b.address == line.borrower,
           b.datum == InlineDatum(id),
           assets.lovelace_of(b.value) >= line.lovelace,
-          stable_of(b.value, cfg) >= surplus,
+          or {
+            and {
+              b.address == Address(Script(cfg.plb), Some(Inline(line.owner))),
+              collateral_of(b.value, cfg) >= rest,
+            },
+            // The owner can no longer hold the collateral: its value instead.
+            and {
+              b.address == line.borrower,
+              stable_of(b.value, cfg) >= rest * price / s.oracle_scale,
+            },
+          },
           next_pool(
             self,
             cfg,
             pool_out_ix,
             pool_in,
-            to_pool,
+            to_pool + fee,
             PoolDatum {
               ..p,
               borrowed_norm: p.borrowed_norm - line.debt_norm,
-              reserve: math.absorb(p.reserve, shortfall),
+              reserve: math.absorb(p.reserve, shortfall) + fee,
             },
           ),
         }
@@ -1166,6 +1184,10 @@ test open_without_the_owner() fail {
   run(open, Transaction { ..open_ok(), extra_signatories: [h.stranger_key] })
 }
 
+test open_already_due() fail {
+  run(open, open_with(LineDatum { ..h.line_datum(), due: h.now }))
+}
+
 test open_with_debt() fail {
   run(open, open_with(LineDatum { ..h.line_datum(), debt_norm: 1 }))
 }
@@ -1342,6 +1364,13 @@ test manage_changing_the_debt() fail {
   )
 }
 
+test manage_extending_the_due_date() fail {
+  run(
+    manage,
+    manage_tx(LineDatum { ..managed(), due: h.due + 1 }, h.borrower_key),
+  )
+}
+
 test manage_changing_the_collateral() fail {
   run(
     manage,
@@ -1442,6 +1471,17 @@ fn owing_965() -> LineDatum {
 
 test spend_the_mother_pays_35_at_the_pharmacy() {
   run(spend(0, usd(35)), mother_spends_35())
+}
+
+/// The range ends at `later`, five minutes after `now`.
+test spend_up_to_the_due_date() {
+  let line = LineDatum { ..h.line_datum(), due: h.later }
+  run(spend(0, usd(35)), spend_tx(line, 0, usd(35), h.mother_key))
+}
+
+test spend_after_the_due_date() fail {
+  let line = LineDatum { ..h.line_datum(), due: h.later - 1 }
+  run(spend(0, usd(35)), spend_tx(line, 0, usd(35), h.mother_key))
 }
 
 test spend_the_whole_card_limit() {
@@ -2103,7 +2143,9 @@ test close_with_a_vault_of_another_line() fail {
 
 // --------------------------------------------------------------- Liquidate
 // Rosa owes 1,000 against 1 lXAU. At 1,240 the line is past the threshold
-// (1,000 > 1,240 x 80%): the sale is 1,178, the pool gets 1,000, Rosa 178.
+// (1,000 > 1,240 x 80%). The issuer pays 1,000 to the pool and the 1% fee
+// (10) to the reserve, and takes 1,060 of collateral: 0.854838 lXAU. Rosa
+// keeps 0.145162 lXAU and her 4 ADA.
 
 fn underwater() -> LineDatum {
   LineDatum { ..h.line_datum(), debt_norm: usd(1_000) }
@@ -2120,21 +2162,33 @@ fn liquidate_tx(
     inputs: [
       h.pool_input(usd(99_100), pool_with(usd(1_000))),
       h.line_input(underwater()),
-      wallet_input(h.liquidator_key, "liquidator"),
+      wallet_input(h.issuer_key, "issuer"),
       ..vaults
     ],
     reference_inputs: [h.market_ref(h.settings()), h.price_ref(price)],
     outputs: [pool_out, borrower_out],
     mint: h.mint_one(h.line_id(), -1),
+    extra_signatories: [h.issuer_key],
   }
 }
 
-fn liquidated(cash: Int) -> Output {
-  h.pool_output(cash, pool_with(0))
+fn liquidated(cash: Int, reserve: Int) -> Output {
+  h.pool_output(cash, PoolDatum { ..pool_with(0), reserve })
 }
 
-/// The surplus and the line's 4 ADA back to Rosa.
-fn surplus(qty: Int) -> Output {
+/// The rest of the collateral and the line's 4 ADA back to Rosa's PLB.
+fn kept(qty: Int) -> Output {
+  Output {
+    address: h.plb_of(VerificationKey(h.borrower_key)),
+    value: assets.from_lovelace(4_000_000)
+      |> assets.add(h.collateral_policy, h.collateral_name, qty),
+    datum: InlineDatum(h.line_id()),
+    reference_script: None,
+  }
+}
+
+/// The rest of the collateral's value in USDrf and the 4 ADA, to her wallet.
+fn kept_in_usdrf(qty: Int) -> Output {
   Output {
     ..h.payout(h.wallet(h.borrower_key), qty, h.line_id()),
     value: assets.from_lovelace(4_000_000)
@@ -2144,11 +2198,15 @@ fn surplus(qty: Int) -> Output {
 
 const liquidate = Liquidate { pool_out_ix: 0, borrower_out_ix: 1 }
 
+const paid = 100_110 * h.usd
+
+const fee = 10 * h.usd
+
 fn liquidate_ok() -> Transaction {
   liquidate_tx(
     1_240_000_000,
-    liquidated(usd(100_100)),
-    surplus(usd(178)),
+    liquidated(paid, fee),
+    kept(145_162),
     [rosa_vault()],
   )
 }
@@ -2157,14 +2215,36 @@ test liquidate_a_line_past_the_threshold() {
   run(liquidate, liquidate_ok())
 }
 
+/// 0.145162 lXAU at 1,240 is 180.000880 USDrf.
+test liquidate_paying_rosa_the_rest_in_usdrf() {
+  run(
+    liquidate,
+    Transaction {
+      ..liquidate_ok(),
+      outputs: [liquidated(paid, fee), kept_in_usdrf(180_000_880)],
+    },
+  )
+}
+
+test liquidate_paying_rosa_one_unit_less_in_usdrf() fail {
+  run(
+    liquidate,
+    Transaction {
+      ..liquidate_ok(),
+      outputs: [liquidated(paid, fee), kept_in_usdrf(180_000_879)],
+    },
+  )
+}
+
 test liquidate_with_a_shortfall() {
-  // At 1,000 the sale is 950: the pool takes it all, 50 is bad debt.
+  // At 1,000 the lXAU is worth less than 1,050: the issuer takes it all for
+  // 1,000 / 1.05 = 952.380952, no fee, and 47.619048 is bad debt.
   run(
     liquidate,
     liquidate_tx(
       1_000_000_000,
-      liquidated(usd(100_050)),
-      surplus(0),
+      liquidated(usd(99_100) + 952_380_952, 0),
+      kept_in_usdrf(0),
       [rosa_vault()],
     ),
   )
@@ -2175,8 +2255,8 @@ test liquidate_a_healthy_line() fail {
     liquidate,
     liquidate_tx(
       math.demo_price,
-      liquidated(usd(100_100)),
-      surplus(usd(900)),
+      liquidated(paid, fee),
+      kept(470_000),
       [rosa_vault()],
     ),
   )
@@ -2188,19 +2268,19 @@ test liquidate_at_the_price_that_only_stops_the_cards() fail {
     liquidate,
     liquidate_tx(
       1_400_000_000,
-      liquidated(usd(100_100)),
-      surplus(usd(330)),
+      liquidated(paid, fee),
+      kept(242_858),
       [rosa_vault()],
     ),
   )
 }
 
-test liquidate_short_of_the_surplus() fail {
+test liquidate_returning_one_unit_less() fail {
   run(
     liquidate,
     Transaction {
       ..liquidate_ok(),
-      outputs: [liquidated(usd(100_100)), surplus(usd(178) - 1)],
+      outputs: [liquidated(paid, fee), kept(145_161)],
     },
   )
 }
@@ -2210,7 +2290,27 @@ test liquidate_paying_the_pool_one_unit_less() fail {
     liquidate,
     Transaction {
       ..liquidate_ok(),
-      outputs: [liquidated(usd(100_100) - 1), surplus(usd(178))],
+      outputs: [liquidated(paid - 1, fee), kept(145_162)],
+    },
+  )
+}
+
+test liquidate_without_the_fee() fail {
+  run(
+    liquidate,
+    Transaction {
+      ..liquidate_ok(),
+      outputs: [liquidated(usd(100_100), 0), kept(145_162)],
+    },
+  )
+}
+
+test liquidate_the_fee_outside_the_reserve() fail {
+  run(
+    liquidate,
+    Transaction {
+      ..liquidate_ok(),
+      outputs: [liquidated(paid, 0), kept(145_162)],
     },
   )
 }
@@ -2221,23 +2321,57 @@ test liquidate_keeping_the_borrowers_lovelace() fail {
     Transaction {
       ..liquidate_ok(),
       outputs: [
-        liquidated(usd(100_100)),
-        h.payout(h.wallet(h.borrower_key), usd(178), h.line_id()),
+        liquidated(paid, fee),
+        Output {
+          ..kept(145_162),
+          value: assets.from_lovelace(2_000_000)
+            |> assets.add(h.collateral_policy, h.collateral_name, 145_162),
+        },
       ],
     },
   )
 }
 
-test liquidate_surplus_to_someone_else() fail {
+test liquidate_returning_to_someone_else() fail {
   run(
     liquidate,
     Transaction {
       ..liquidate_ok(),
       outputs: [
-        liquidated(usd(100_100)),
-        Output { ..surplus(usd(178)), address: h.wallet(h.stranger_key) },
+        liquidated(paid, fee),
+        Output {
+          ..kept(145_162),
+          address: h.plb_of(VerificationKey(h.stranger_key)),
+        },
       ],
     },
+  )
+}
+
+test liquidate_paying_the_rest_to_someone_else() fail {
+  run(
+    liquidate,
+    Transaction {
+      ..liquidate_ok(),
+      outputs: [
+        liquidated(paid, fee),
+        Output {
+          ..kept_in_usdrf(180_000_880),
+          address: h.wallet(h.stranger_key),
+        },
+      ],
+    },
+  )
+}
+
+test liquidate_without_the_issuer() fail {
+  run(liquidate, Transaction { ..liquidate_ok(), extra_signatories: [] })
+}
+
+test liquidate_signed_by_someone_else() fail {
+  run(
+    liquidate,
+    Transaction { ..liquidate_ok(), extra_signatories: [h.liquidator_key] },
   )
 }
 
@@ -2248,7 +2382,7 @@ test liquidate_without_burning_the_nft() fail {
 test liquidate_leaving_the_vault_behind() fail {
   run(
     liquidate,
-    liquidate_tx(1_240_000_000, liquidated(usd(100_100)), surplus(usd(178)), []),
+    liquidate_tx(1_240_000_000, liquidated(paid, fee), kept(145_162), []),
   )
 }
 
@@ -2257,8 +2391,8 @@ test liquidate_with_a_vault_of_another_line() fail {
     liquidate,
     liquidate_tx(
       1_240_000_000,
-      liquidated(usd(100_100)),
-      surplus(usd(178)),
+      liquidated(paid, fee),
+      kept(145_162),
       [rosa_vault(), h.vault_input(usd(1), other_line_id(), "other")],
     ),
   )
@@ -2267,7 +2401,53 @@ test liquidate_with_a_vault_of_another_line() fail {
 test liquidate_naming_the_pool_as_the_borrower_output() fail {
   run(
     Liquidate { pool_out_ix: 0, borrower_out_ix: 0 },
-    Transaction { ..liquidate_ok(), outputs: [liquidated(usd(100_100))] },
+    Transaction { ..liquidate_ok(), outputs: [liquidated(paid, fee)] },
+  )
+}
+
+/// Default: at 2,000 the line is healthy, but `now` is `late` past its due.
+/// The issuer takes 1,060 of collateral, 0.53 lXAU; Rosa keeps 0.47.
+fn defaulted_tx(late: Int) -> Transaction {
+  let tx = liquidate_tx(
+    math.demo_price,
+    liquidated(paid, fee),
+    kept(470_000),
+    [rosa_vault()],
+  )
+  Transaction {
+    ..tx,
+    inputs: [
+      h.pool_input(usd(99_100), pool_with(usd(1_000))),
+      h.line_input(LineDatum { ..underwater(), due: h.now - late }),
+      wallet_input(h.issuer_key, "issuer"),
+      rosa_vault(),
+    ],
+  }
+}
+
+test liquidate_a_healthy_line_in_default() {
+  run(liquidate, defaulted_tx(7 * math.day_ms + 1))
+}
+
+test liquidate_a_healthy_line_within_the_grace() fail {
+  run(liquidate, defaulted_tx(7 * math.day_ms))
+}
+
+test liquidate_a_paid_line_past_due() fail {
+  let tx = defaulted_tx(7 * math.day_ms + 1)
+  run(
+    liquidate,
+    Transaction {
+      ..tx,
+      inputs: [
+        h.pool_input(usd(99_100), pool_with(0)),
+        h.line_input(
+          LineDatum { ..h.line_datum(), due: h.now - 8 * math.day_ms },
+        ),
+        rosa_vault(),
+      ],
+      outputs: [h.pool_output(usd(99_100), pool_with(0)), kept(usd(1))],
+    },
   )
 }
 

@@ -13,7 +13,7 @@ export const NO_PROVIDER = "Set BLOCKFROST_PROJECT_ID or DEMETER_API_KEY in .env
 export type Token = { ticker: string; decimals: number; unit: string };
 export type Pending<T> = T & { applyAfter: number };
 
-/** Under the borrow limit (cards spend), between the limit and the liquidation line (cards stop), or past it. */
+/** Under the borrow limit (cards spend), between the limit and the liquidation line (cards stop), or past it or due plus the grace. */
 export type LineState = "healthy" | "watch" | "liquidatable";
 /** A card of a line, with what it spent this period and can spend now. */
 export type CardView = LineCard & { spentNow: bigint; available: bigint };
@@ -24,7 +24,10 @@ export type Line = {
   debt: bigint; collateralQty: bigint; creditLimit: bigint; periodMs: bigint;
   value: bigint; ltvBps: bigint; stopPrice: bigint; liquidationPrice: bigint; freeCollateral: bigint;
   state: LineState;
-  liquidation: { sale: bigint; toPool: bigint; surplus: bigint; shortfall: bigint };
+  /** POSIX ms by which the debt must be zero; `defaulted` once past it plus the market's grace with debt left. */
+  due: bigint; defaulted: boolean;
+  /** What a buyback would do now: the issuer pays `paid` (`toPool` + `fee`), takes `taken`, the owner keeps `kept`. */
+  liquidation: { paid: bigint; toPool: bigint; fee: bigint; shortfall: bigint; taken: bigint; kept: bigint };
   cards: CardView[];
 };
 
@@ -99,7 +102,7 @@ const linesOf = (v: Omit<MarketView, "settings"> | null, s: MarketSettings): Lin
   ref: l.ref, out: out(l.ref), id: l.datum.id, borrower: l.datum.borrower, ownerKey: l.datum.owner.hash, datum: l.datum,
   debt: l.debt, collateralQty: l.datum.collateralQty, creditLimit: l.datum.creditLimit, periodMs: l.datum.periodMs,
   value: l.value, ltvBps: l.ltvBps, stopPrice: l.stopPrice, liquidationPrice: l.liquidationPrice,
-  freeCollateral: l.freeCollateral, liquidation: l.liquidation, cards: l.cards,
+  freeCollateral: l.freeCollateral, liquidation: l.liquidation, cards: l.cards, due: l.datum.due, defaulted: l.defaulted,
   state: l.liquidatable ? "liquidatable" : l.ltvBps > s.maxLtvBps ? "watch" : "healthy",
 }));
 

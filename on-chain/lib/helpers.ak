@@ -63,6 +63,9 @@ pub const mother_key =
 pub const brother_key =
   #"70707070707070707070707070707070707070707070707070707070"
 
+pub const issuer_key =
+  #"80808080808080808080808080808080808080808080808080808080"
+
 pub const usd = 1_000_000
 
 pub const hour = 3_600_000
@@ -97,6 +100,7 @@ pub fn cfg() -> MarketConfig {
     collateral: (collateral_policy, collateral_name),
     stable: (stable_policy, stable_name),
     treasury: wallet(treasury_key),
+    buyer: VerificationKey(issuer_key),
   }
 }
 
@@ -258,8 +262,12 @@ pub fn line_datum() -> LineDatum {
     period_ms,
     cards: cards(),
     lovelace: 4_000_000,
+    due,
   }
 }
+
+/// Rosa's line is due 180 days after `now`.
+pub const due = now + 180 * 86_400_000
 
 pub fn line_value(id: ByteArray) -> Assets {
   assets.from_lovelace(2_000_000) |> assets.add(market_hash, id, 1)

@@ -7,8 +7,8 @@ const OP = DEPLOYMENT.market?.settings.key ?? "ed".repeat(28);
 const ME = "aa".repeat(28);
 const USD = 1_000_000n;
 const settings = {
-  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
-  oraclePolicy: "c4".repeat(28), oracleName: "4f7261636c6546656564", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
+  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, liquidationFeeBps: 100n,
+  oraclePolicy: "c4".repeat(28), oracleName: "4f7261636c6546656564", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n, graceMs: 604_800_000n,
 };
 const datum = { totalShares: 100_100n * USD, borrowedNorm: 60_000n * USD, index: RAY, lastAccrual: 0, reserve: 0n, rateBpsYear: 800n, feeBps: 1000n };
 const KIN = "cc".repeat(28);

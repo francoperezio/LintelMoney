@@ -65,7 +65,7 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
       <p className="l-hint">A suggested plan: pay any time, no fixed due date on-chain.</p>
       <Tech rows={[
         ["Rate", `${percent(rate)} a year, on what you owe`], ["Plan", "Equal monthly payments (suggested)"],
-        ["Loan to value", `${percent(targetBps(m))} when you borrow`], ["Watch at", percent(cfg.maxLtvBps)], ["Sell at", `${percent(cfg.liquidationThresholdBps)}, ${percent(cfg.liquidationDiscountBps)} discount`],
+        ["Loan to value", `${percent(targetBps(m))} when you borrow`], ["Watch at", percent(cfg.maxLtvBps)], ["Sell at", `${percent(cfg.liquidationThresholdBps)}, ${percent(cfg.liquidationBonusBps)} discount`],
         ["Price", `USD ${money(perUnit(m), t)} per ${m.ticker}`], ["Market", m.ticker], ["Paying early", "No cost"],
       ]} />
     </Sheet>
@@ -100,6 +100,7 @@ function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: 
         <Amount value={money(amt, t)} currency={t.ticker} size={40} />
         <ListRows rows={[
           ["Monthly payment (suggested)", `${t.ticker} ${fmt(sched.payment)}`], ["Payments", `${months}`],
+          ["Due", `${date(Date.now() + months * 30 * 86_400_000)}: repay in full by then`],
           ["First payment", sched.rows[0] ? date(sched.rows[0].due) : "—"], ["Total to repay", `${t.ticker} ${fmt(sched.total)}`],
           ["You lock", `${formatShort(qty, m.collateral.decimals, 4)} ${m.ticker}`],
         ]} />
@@ -111,7 +112,7 @@ function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: 
             <p className="l-label">Step 1 of 2</p>
             <Sign need="holder" market={m.ix} label="Confirm and sign"
               summary={<>Locks {formatShort(qty, m.collateral.decimals, 4)} {m.ticker} and opens a line of {t.ticker} {money(limit, t)}.</>}
-              build={(st) => st.openLine({ collateralQty: qty, creditLimit: limit, cards: [{ holder: { kind: "key", hash: me.keyHash }, limit }] })} />
+              build={(st) => st.openLine({ collateralQty: qty, creditLimit: limit, cards: [{ holder: { kind: "key", hash: me.keyHash }, limit }], termMs: BigInt(months) * 30n * 86_400_000n })} />
             <Tech rows={[["Action", "OpenLine"], ["Contract", `Market ${m.ticker} (Aiken)`], ["Vault", "CIP-113 address"], ["Signed with", "Lace"]]} />
           </DoneContext.Provider>
         ) : (

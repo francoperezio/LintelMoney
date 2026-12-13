@@ -46,17 +46,17 @@ const besides = (...rs: Ref[]) => (u: Ref) => !rs.some((r) => u.txHash === r.txH
  *  None of the three has a price on weekends, so a price stays usable 96 h: Friday's close carries a long
  *  weekend (lBRKB: Friday 16:00 to Tuesday 09:30 with a Monday holiday) and allowances keep paying. */
 const WEEKEND_MS = 96n * 3_600_000n;
-type Risk = Pick<MarketSettings, "rateBpsYear" | "maxLtvBps" | "liquidationThresholdBps" | "liquidationDiscountBps" | "oracleMaxAgeMs">;
+type Risk = Pick<MarketSettings, "rateBpsYear" | "maxLtvBps" | "liquidationThresholdBps" | "liquidationBonusBps" | "oracleMaxAgeMs">;
 const RISK: Record<string, Risk> = {
-  lXAU: { rateBpsYear: 600n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n, oracleMaxAgeMs: WEEKEND_MS },
-  lXAG: { rateBpsYear: 900n, maxLtvBps: 5500n, liquidationThresholdBps: 6500n, liquidationDiscountBps: 800n, oracleMaxAgeMs: WEEKEND_MS },
-  lBRKB: { rateBpsYear: 700n, maxLtvBps: 6000n, liquidationThresholdBps: 7000n, liquidationDiscountBps: 700n, oracleMaxAgeMs: WEEKEND_MS },
+  lXAU: { rateBpsYear: 600n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, oracleMaxAgeMs: WEEKEND_MS },
+  lXAG: { rateBpsYear: 900n, maxLtvBps: 5500n, liquidationThresholdBps: 6500n, liquidationBonusBps: 800n, oracleMaxAgeMs: WEEKEND_MS },
+  lBRKB: { rateBpsYear: 700n, maxLtvBps: 6000n, liquidationThresholdBps: 7000n, liquidationBonusBps: 700n, oracleMaxAgeMs: WEEKEND_MS },
 };
 
 /** The demo values of the spec, with the asset's risk when it has one. The feed is the market's mock. */
-const DEFAULT_RISK: Risk = { rateBpsYear: 800n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n, oracleMaxAgeMs: 3_600_000n };
+const DEFAULT_RISK: Risk = { rateBpsYear: 800n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, oracleMaxAgeMs: 3_600_000n };
 const DEMO_SETTINGS = (s: Stocky): MarketSettings => ({
-  feeBps: 1000n, ...(RISK[s.w.dep.collateral.ticker ?? s.w.dep.collateral.name] ?? DEFAULT_RISK),
+  feeBps: 1000n, liquidationFeeBps: 100n, graceMs: 7n * DAY_MS, ...(RISK[s.w.dep.collateral.ticker ?? s.w.dep.collateral.name] ?? DEFAULT_RISK),
   oraclePolicy: s.w.oracle!.policy, oracleName: s.w.oracle!.unit.slice(56), oracleScale: SCALE,
 });
 const SCALE = 1_000_000n;
@@ -207,7 +207,7 @@ async function main() {
         const v = await s.marketView().catch((e: Error) => { console.log(`${t}: ${e.message}`); return null; });
         if (!v) continue;
         const m = v.settings.current, p = v.pool.accrued;
-        console.log(`${t} market ${s.market.hash} price ${show(v.price)} ${v.fresh ? "fresh" : "stale"} cash ${show(v.pool.cash)} shares ${show(p.totalShares)} share ${show(v.shareValue)} rate ${pct(m.rateBpsYear)} fee ${pct(m.feeBps)} max LTV ${pct(m.maxLtvBps)} liquidation ${pct(m.liquidationThresholdBps)} discount ${pct(m.liquidationDiscountBps)} deposit APY ${pct(v.supplyRateBps)} lines ${v.lines.length}`);
+        console.log(`${t} market ${s.market.hash} price ${show(v.price)} ${v.fresh ? "fresh" : "stale"} cash ${show(v.pool.cash)} shares ${show(p.totalShares)} share ${show(v.shareValue)} rate ${pct(m.rateBpsYear)} fee ${pct(m.feeBps)} max LTV ${pct(m.maxLtvBps)} liquidation ${pct(m.liquidationThresholdBps)} buyback discount ${pct(m.liquidationBonusBps)} fee ${pct(m.liquidationFeeBps)} deposit APY ${pct(v.supplyRateBps)} lines ${v.lines.length}`);
       }
       return;
     }
@@ -388,7 +388,7 @@ async function main() {
     case "collateral-add": { const s = op(); await run(s, "collateral-add", s.addCollateral(await lineArg(s, arg(0, "line")), units(arg(1, "qty")))); return; }
     case "collateral-take": { const s = op(); await run(s, "collateral-take", s.withdrawCollateral(await lineArg(s, arg(0, "line")), units(arg(1, "qty")))); return; }
     case "line-close": { const s = op(); await run(s, "line-close", s.closeLine(await lineArg(s, arg(0, "line")))); return; }
-    case "liquidate": { const s = op(); await run(s, "liquidate", s.liquidate(await lineArg(s, arg(0, "line")))); return; }
+    case "liquidate": { const s = iss(); await run(s, "liquidate", s.liquidate(await lineArg(s, arg(0, "line")))); return; }
     case "sync": { const s = op(); await run(s, "sync", s.sync()); return; }
     case "collect": { const s = op(); await run(s, "collect", s.collect(args[0] ? units(args[0]) : undefined)); return; }
     default:

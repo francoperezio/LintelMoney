@@ -29,7 +29,7 @@ Rosa is from Rosario and works in Sydney. Her mother and her brother live in Ros
 3. She issues three cards: her mother (500 a month), her brother (200 a month) and herself (300 a month, for a trip to Bali). The family's cards live in the app on their phones; they do not install a wallet.
 4. Her mother pays 35 USDrf at the pharmacy with a local QR. Her phone signs; 35 USDrf leave the market's pool and reach the local payment partner, which pays the pharmacy in pesos. The debt is 35.
 5. At the end of the month Rosa sees one statement per card and repays from her AUD salary, through an on-ramp. The line stays open with the same collateral, and her gold stays hers.
-6. If gold falls far enough, the cards stop and Rosa is told to add collateral or repay. If it keeps falling past the threshold, the vault is sold at a discount, the pool is paid, and Rosa receives the rest.
+6. If gold falls far enough, the cards stop and Rosa is told to add collateral or repay. If it keeps falling past the threshold, or the line is still owed a grace period after its due date, the issuer buys the collateral back at its buyback discount: the pool is paid, Lintel takes its fee, and Rosa keeps the rest of the token.
 
 ### What the product depends on
 
@@ -48,9 +48,8 @@ Rosa is from Rosario and works in Sydney. Her mother and her brother live in Ros
 | Card holder | A family member, through a key the app keeps on their phone (any key or script works on-chain) | Spends up to the card's limit. Never touches the collateral, so needs no KYC from the token's issuer |
 | Payer | Anyone, normally the owner | Repays |
 | Provider | Anyone with USDrf | Deposits into the market's pool and earns the interest the lines pay |
-| Liquidator | Anyone with USDrf; the collateral can only land with a holder the issuer enabled | Liquidates a line past the threshold |
 | Operator | Us | Creates each market, runs its settings (rate, risk, oracle), publishes the mock price |
-| Token issuer | Whoever already issued the collateral token | Nothing new. Their token must let the market script hold it |
+| Token issuer (buyer) | Whoever already issued the collateral token, named as `buyer` in the market's config. Needs USDrf and must be an enabled holder | The only one who liquidates: a line past the threshold, or past its due date plus the grace with debt left. Their token must let the market script hold it |
 
 ### The plan: which assets to lock
 
@@ -70,7 +69,7 @@ The owner states the line they want. The app reads the wallet and, for every col
 - **User screen, owner part** (`/app/user`, shown when the wallet owns a line): the plan; the line (collateral, debt, available, stop and liquidation prices); the cards (holder, limit, spent this period, frozen); repay; add or take collateral; close.
 - **User screen, member part** (`/app/user`, shown when the wallet holds a card; the copy says "allowance", never "card"): what this card can spend now, pay by scanning a local QR (through the payment partner), and its own movements. Built for a phone and for someone who has never used a wallet.
 - **Provider screen**: unchanged from `synthetic-markets` (deposit, withdraw, share value, APY).
-- **Admin screen**: unchanged (settings, mock price, liquidations, reserve).
+- **Admin screen**: settings, mock price, reserve, and the lines the issuer may buy back, read only. Liquidations are the issuer's, on `/app/issuer/buyback`.
 
 The statement of a card is the list of `Spend` transactions that name it, read from the chain. Nothing is stored off-chain.
 
@@ -129,7 +128,7 @@ pub type LineDatum {
 | Field | Meaning |
 |---|---|
 | `owner` | Authorizes every change to the line (`is_authorized`) and owns the collateral again on close |
-| `borrower` | Receives a liquidation's surplus and the deposit in lovelace |
+| `borrower` | Receives the deposit in lovelace back from a liquidation, and the rest of the collateral's value in USDrf when the owner may no longer hold the token |
 | `debt_norm` | Debt divided by the pool's index; the debt now is `debt_of(debt_norm, index)` |
 | `collateral_qty` | The collateral in the vault. The source of truth for every price check |
 | `credit_limit` | The most the line may owe, set by the owner. Lower than the LTV allows, by the owner's choice |
@@ -180,7 +179,7 @@ pub type Action {
 | AddCollateral | none | in, out | in, out | nothing | none | anyone |
 | WithdrawCollateral | reference | in, out | in, out | settings, price | none | `owner` |
 | CloseLine | none | in | in | nothing | line NFT -1 | `owner` |
-| Liquidate | spent | in | in | settings, price | line NFT -1 | anyone |
+| Liquidate | spent | in | in | settings, price | line NFT -1 | `cfg.buyer` (the issuer) |
 
 **OpenLine.** No pool, line or vault input. `id = blake2b_256(cbor(first input's reference))`; exactly that line NFT is minted. The output at `vault_out_ix` is a vault output with collateral above zero. The output at `line_out_ix` is a line output with `debt_norm == 0`, `collateral_qty` equal to the vault output's collateral, every card with `spent == 0` and `period_start == lower`, and `lovelace` equal to the lovelace of both outputs. `owner` is authorized. The owner's consent to move the collateral is the CIP-113 spend of it; the token's transfer logic checks the market may hold it.
 
@@ -206,7 +205,7 @@ Where the `amount` of USDrf goes is the card holder's choice: the holder signed 
 
 **CloseLine.** `debt_norm == 0`. The line NFT is burned. `vault_in >= collateral_qty`, so no vault is left behind with no line to spend it. The output at `owner_out_ix` is at `Address(Script(plb), Some(Inline(owner)))` with at least `vault_in` of collateral and the line id as inline datum. Reads no time, no settings and no price.
 
-**Liquidate.** As Liquidate today, on the line: `vault_in >= collateral_qty`; liquidatable at `collateral_qty`, sale and split by the same formulas, the pool gets `to_pool`, the reserve absorbs the shortfall, the line NFT is burned, the output at `borrower_out_ix` goes to `borrower` with at least `lovelace` and at least `surplus` of USDrf. The collateral, including any extra in the vaults, goes wherever the liquidator sends it, inside the CIP-113 rules.
+**Liquidate.** As Liquidate in `lending.md`, on the line: `cfg.buyer` authorized the transaction; `vault_in >= collateral_qty`; liquidatable at `collateral_qty` and the price, or past `due + grace_ms` with debt left; split by `seize`: the pool gets `to_pool`, the reserve gets Lintel's fee and absorbs the shortfall, the line NFT is burned. The output at `borrower_out_ix` carries at least `lovelace` and goes to the owner's PLB address with at least `collateral_qty - taken` of the token, or, when the owner may no longer hold it, to `borrower` with that rest's value in USDrf. The taken collateral goes wherever the issuer sends it, inside the CIP-113 rules.
 
 ### Formulas
 
@@ -223,7 +222,7 @@ Every formula of `synthetic-markets` stands. New:
 
 Decided 2026-12-13, set by `market-add` (`RISK` in `off-chain/src/cli.ts`) at the redeploy. The fee is 10% everywhere. The preprod markets tXAU/tXAG/tUSTB still run the old settings until then.
 
-| Market | Rate a year | `max_ltv_bps` | Threshold | Discount | `oracle_max_age_ms` | Why |
+| Market | Rate a year | `max_ltv_bps` | Threshold | Buyback discount | `oracle_max_age_ms` | Why |
 |---|---|---|---|---|---|---|
 | lXAU | 6% | 7000 | 8000 | 500 | 96 h | Moves least, most liquid |
 | lXAG | 9% | 5500 | 6500 | 800 | 96 h | Moves about twice as much as gold, thin market |
@@ -237,7 +236,7 @@ Decided 2026-12-13. A wallet owns at most one line per collateral asset: one lin
 
 ### Demo values
 
-lXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_bps` 7000, threshold 8000, discount 500). To be checked in `math.ak` and `quote.test.ts`.
+lXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_bps` 7000, threshold 8000, buyback discount 500), Lintel's fee 100. To be checked in `math.ak` and `quote.test.ts`.
 
 | Step | Result |
 |---|---|
@@ -248,7 +247,7 @@ lXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_b
 | 30 days later, no other movement on the pool | debt about 226.48 (225 at 8% for 30 days) |
 | Rosa repays 226.48 | debt 0, line open, each card's period restarts on its next spend |
 | With 1,000 owed, lXAU falls to 1,400 | spending stops (1,000 > 1 × 1,400 × 70%); nothing is sold |
-| lXAU falls to 1,240 | liquidatable (1,000 > 1,240 × 80%): sale 1,178, the pool gets the debt, Rosa gets the rest |
+| lXAU falls to 1,240 | liquidatable (1,000 > 1,240 × 80%): the issuer pays 1,010 (the pool gets 1,000, the reserve 10) and takes 0.854838 lXAU (1,060 / 1,240); Rosa keeps 0.145162 lXAU |
 
 ### Transactions
 
@@ -261,7 +260,7 @@ lXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_b
 | Add collateral | Anyone | Line, vault, the adder's collateral | protocol params, registry nodes, issuer settings | `market`, CIP-113 core, the token's transfer logic |
 | Withdraw collateral | Owner | Line, vault | pool, market settings, oracle, protocol params, registry nodes, issuer settings | same |
 | Close the line | Owner | Line, vault | protocol params, registry nodes, issuer settings | same |
-| Liquidate | Anyone | Pool, line, vault | market settings, oracle, protocol params, registry nodes, issuer settings | same |
+| Liquidate | The issuer (buyer) | Pool, line, vault | market settings, oracle, protocol params, registry nodes, issuer settings | same |
 
 Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machinery. Spend is the transaction that runs most, and it is the lightest.
 
@@ -269,7 +268,7 @@ Spend, Repay and ManageLine move no collateral, so they carry no CIP-113 machine
 
 - C1. A line UTxO with a line NFT exists only if an `OpenLine` passed every rule, and the NFT is burned when the line closes or is liquidated.
 - C2. Debt grows only by `Spend`, signed by the holder of an unfrozen card on that line, inside that card's period limit and the line's `credit_limit`, and only while the line stays borrowable at a fresh price.
-- C3. Collateral leaves a vault only to the owner after the debt is zero, to wherever the owner sends it while the line stays borrowable, or in a liquidation that pays the pool and returns the surplus.
+- C3. Collateral leaves a vault only to the owner after the debt is zero, to wherever the owner sends it while the line stays borrowable, or in a liquidation by the issuer, where the owner keeps what is left after the debt, the buyback discount and the fee.
 - C4. Only the owner changes cards, limits and collateral withdrawals. A card holder can only spend.
 - C5. Repaying needs no settings, no price and no signature.
 - C6. A line or vault UTxO holds only its own assets; one action touches one line.
@@ -357,12 +356,12 @@ Added 2026-12-12. One market per collateral token (lXAU, lXAG, lBRKB); the deplo
 
 ### Manage market (`/app/admin`)
 
-Added 2026-12-12. Three screens, no task grid: every button sits on what it acts on and opens the existing panel below it, for that market. Reading needs no wallet. Operator actions (update price, change settings, open a market) stay visible and disabled with the reason unless the wallet's key is the market's settings key; Liquidate needs an enabled holder, Collect any wallet.
+Added 2026-12-12. Three screens, no task grid: every button sits on what it acts on and opens the existing panel below it, for that market. Reading needs no wallet. Operator actions (update price, change settings, open a market) stay visible and disabled with the reason unless the wallet's key is the market's settings key; Collect needs any wallet. Liquidations are the issuer's (`/app/issuer/buyback`); here they are only listed.
 
 | Route | Shows | Buttons |
 |---|---|---|
 | `/app/admin` | One column per market: ticker and asset name, price with a fresh or stale dot and its age, lent of the pool with a thin bar, lines · rate · max LTV / liquidation threshold, and one flag (lines past or near the threshold, stale price, else all healthy) | + Open a market: creates the pool of the first market that has none |
-| `/app/admin/<ticker>` | Price and its age; in the pool, lent (% of the pool), lines (past, near), deposit APY; every line of the market closest to the threshold first: owner key, collateral locked, owed, LTV bar with ticks at max LTV and the liquidation threshold; rate, fee, max LTV, threshold | Update price, Liquidate (only on a line past the threshold), Collect the fee, Change the settings |
+| `/app/admin/<ticker>` | Price and its age; in the pool, lent (% of the pool), lines (past, near), deposit APY; every line of the market closest to the threshold first: owner key, collateral locked, owed, LTV bar with ticks at max LTV and the liquidation threshold; rate, fee, max LTV, threshold | Update price, Buybacks (read only: lines past the threshold or past due), Collect the fee, Change the settings |
 | `/app/admin/borrowers` | Owed across markets, borrowers, at risk; one row per line owner with a chip per line (ticker, owed, LTV), riskiest owner first; each row opens the market of its riskiest line | |
 
 A line's health is the library's: `ltvBps` and `liquidatable` from `marketView`. Past the max LTV and under the threshold is "near" (spending stops); past the threshold is "past" (can be liquidated).

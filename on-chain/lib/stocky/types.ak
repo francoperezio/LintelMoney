@@ -21,6 +21,9 @@ pub type MarketConfig {
   collateral: (PolicyId, AssetName),
   stable: (PolicyId, AssetName),
   treasury: Address,
+  /// The issuer, who committed to buy back a liquidated line's collateral:
+  /// the only one who may liquidate.
+  buyer: Credential,
 }
 
 /// `current` of the operator's Settings instance for one market.
@@ -29,13 +32,20 @@ pub type MarketSettings {
   fee_bps: Int,
   max_ltv_bps: Int,
   liquidation_threshold_bps: Int,
-  liquidation_discount_bps: Int,
+  /// What the buyer earns in a liquidation, on the debt: it takes collateral
+  /// worth the debt plus this plus the fee, and pays the debt plus the fee.
+  liquidation_bonus_bps: Int,
+  /// Share of the debt the owner pays to the reserve in a liquidation, as
+  /// part of the penalty.
+  liquidation_fee_bps: Int,
   /// The feed NFT: the reference input that holds it carries the price.
   oracle_policy: PolicyId,
   oracle_name: AssetName,
   /// The feed's price divided by this is USDrf base units per collateral base unit.
   oracle_scale: Int,
   oracle_max_age_ms: Int,
+  /// After a line's `due`, how long before it may be liquidated for default.
+  grace_ms: Int,
 }
 
 /// The market's one pool. Cash is the USDrf in the UTxO, not a field.
@@ -71,7 +81,8 @@ pub type LineDatum {
   id: ByteArray,
   /// Authorizes every change to the line and owns the collateral on close.
   owner: Credential,
-  /// Receives a liquidation's surplus and `lovelace`.
+  /// Receives `lovelace` back from a liquidation, and the rest of the
+  /// collateral's value in USDrf if it is not returned as collateral.
   borrower: Address,
   /// Debt divided by the index.
   debt_norm: Int,
@@ -84,6 +95,10 @@ pub type LineDatum {
   cards: List<Card>,
   /// Lovelace of the line and the vault at opening.
   lovelace: Int,
+  /// When the debt must be zero, set at opening and never changed. Spending
+  /// stops after it; past it plus the market's `grace_ms` with debt left, the
+  /// line is in default and the buyer may liquidate it at any price.
+  due: Int,
 }
 
 /// Redeemer of the `market` withdraw handler: one action per transaction.

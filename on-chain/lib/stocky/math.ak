@@ -32,10 +32,15 @@ pub fn settings_usable(s: MarketSettings) -> Bool {
     s.max_ltv_bps > 0,
     s.max_ltv_bps < s.liquidation_threshold_bps,
     s.liquidation_threshold_bps <= bps,
-    s.liquidation_discount_bps >= 0,
-    s.liquidation_discount_bps < bps,
+    s.liquidation_bonus_bps >= 0,
+    s.liquidation_fee_bps >= 0,
+    // At the threshold the collateral covers the debt, the bonus and the fee.
+    s.liquidation_threshold_bps * (
+      bps + s.liquidation_bonus_bps + s.liquidation_fee_bps
+    ) < bps * bps,
     s.oracle_scale > 0,
     s.oracle_max_age_ms > 0,
+    s.grace_ms >= 0,
   }
 }
 
@@ -133,15 +138,45 @@ pub fn liquidatable(debt: Int, qty: Int, price: Int, s: MarketSettings) -> Bool 
   !within(debt, qty, price, s.oracle_scale, s.liquidation_threshold_bps)
 }
 
-/// What a liquidator pays for the whole collateral, rounded down.
-pub fn sale(qty: Int, price: Int, s: MarketSettings) -> Int {
-  qty * price * ( bps - s.liquidation_discount_bps ) / ( s.oracle_scale * bps )
+/// Past `due` plus the grace, with debt left.
+pub fn defaulted(debt: Int, due: Int, s: MarketSettings, lower: Int) -> Bool {
+  debt > 0 && lower > due + s.grace_ms
 }
 
-/// `(to_pool, surplus, shortfall)` of a liquidation.
-pub fn split_liquidation(sale: Int, debt: Int) -> (Int, Int, Int) {
-  let to_pool = math.min(sale, debt)
-  (to_pool, sale - to_pool, debt - to_pool)
+/// `(taken, to_pool, fee, shortfall)` of a liquidation of `qty` owing `debt`.
+/// The buyer pays `to_pool + fee` and takes `taken` of the collateral; the
+/// owner keeps `qty - taken`. The buyer earns `debt * bonus` and the owner
+/// pays the fee, when the collateral is worth enough:
+/// - worth `debt * (1 + bonus + fee)` or more: the buyer takes that much,
+///   rounded down, and pays the debt and the fee;
+/// - worth `debt * (1 + bonus)` or more: the buyer takes it all and pays its
+///   value less its bonus, the debt first and the rest as the fee;
+/// - less: the buyer takes it all and pays its value over `1 + bonus`, all to
+///   the pool, and the rest of the debt is the shortfall.
+pub fn seize(
+  qty: Int,
+  price: Int,
+  debt: Int,
+  s: MarketSettings,
+) -> (Int, Int, Int, Int) {
+  let worth = qty * price * bps
+  let scale = s.oracle_scale
+  let with_bonus = debt * ( bps + s.liquidation_bonus_bps )
+  let full = with_bonus + debt * s.liquidation_fee_bps
+  if worth >= full * scale {
+    (
+      full * scale / ( bps * price ),
+      debt,
+      debt * s.liquidation_fee_bps / bps,
+      0,
+    )
+  } else if worth >= with_bonus * scale {
+    let value = qty * price / scale
+    (qty, debt, value - debt - debt * s.liquidation_bonus_bps / bps, 0)
+  } else {
+    let paid = worth / ( scale * ( bps + s.liquidation_bonus_bps ) )
+    (qty, paid, 0, debt - paid)
+  }
 }
 
 /// The reserve absorbs bad debt first, down to zero.
@@ -177,11 +212,13 @@ pub fn demo_settings() -> MarketSettings {
     fee_bps: 1000,
     max_ltv_bps: 7000,
     liquidation_threshold_bps: 8000,
-    liquidation_discount_bps: 500,
+    liquidation_bonus_bps: 500,
+    liquidation_fee_bps: 100,
     oracle_policy: #"",
     oracle_name: "OracleFeed",
     oracle_scale: 1_000_000,
     oracle_max_age_ms: 3_600_000,
+    grace_ms: 7 * day_ms,
   }
 }
 
@@ -248,36 +285,42 @@ test demo_rate_change_keeps_the_interest_already_accrued() {
   b.index == 1_209_600_000_000_000_000
 }
 
+/// At 1,600 the 50 lXAU are worth 80,000: the issuer pays 64,800 and the 1%
+/// fee (648) and takes 68,688 of collateral (42.93 lXAU); 7.07 lXAU stay.
 test demo_liquidation_at_1600() {
   let s = demo_settings()
   let debt = 64_800 * usd
   let price = 1_600_000_000
-  let (to_pool, surplus, shortfall) = split_liquidation(
-    sale(50 * usd, price, s),
-    debt,
-  )
   and {
     !liquidatable(debt, 50 * usd, demo_price, s),
     liquidatable(debt, 50 * usd, price, s),
-    sale(50 * usd, price, s) == 76_000 * usd,
-    to_pool == 64_800 * usd,
-    surplus == 11_200 * usd,
-    shortfall == 0,
+    seize(50 * usd, price, debt, s) == (42_930_000, debt, 648 * usd, 0),
   }
 }
 
+/// At 1,200 they are worth 60,000, under 64,800 x 1.05: the issuer takes them
+/// all for 60,000 / 1.05, and the reserve, then the providers, lose the rest.
 test demo_liquidation_at_1200_hits_the_reserve_then_the_providers() {
-  let (to_pool, surplus, shortfall) = split_liquidation(
-    sale(50 * usd, 1_200_000_000, demo_settings()),
+  let (taken, to_pool, fee, shortfall) = seize(
+    50 * usd,
+    1_200_000_000,
     64_800 * usd,
+    demo_settings(),
   )
   and {
-    to_pool == 57_000 * usd,
-    surplus == 0,
-    shortfall == 7_800 * usd,
+    taken == 50 * usd,
+    to_pool == 57_142_857_142,
+    fee == 0,
+    shortfall == 7_657_142_858,
     absorb(480 * usd, shortfall) == 0,
     absorb(480 * usd, 100 * usd) == 380 * usd,
   }
+}
+
+/// Worth 1,055 against 1,000: past the bonus, short of the whole fee. The
+/// issuer takes it all, keeps its 50, and the fee is the 5 left.
+test the_fee_takes_only_what_the_bonus_leaves() {
+  seize(1_055, 1_000_000, 1_000, demo_settings()) == (1_055, 1_000, 5, 0)
 }
 
 test the_liquidation_threshold_is_exclusive() {
@@ -335,16 +378,11 @@ test a_one_unit_loan_owes_two_and_a_one_unit_payment_clears_nothing() {
   }
 }
 
-test sale_rounds_down_on_an_uneven_price() {
-  sale(
-    10,
-    1,
-    MarketSettings {
-      ..demo_settings(),
-      oracle_scale: 3,
-      liquidation_discount_bps: 0,
-    },
-  ) == 3
+/// The collateral taken rounds down, in the owner's favor.
+test seize_rounds_down_on_an_uneven_price() {
+  let (taken, _, _, _) = seize(10, 3, 1, demo_settings())
+  // 1 x 1.06 at 3 per 1,000,000 units: 353,333.33 units
+  taken == 10 && seize(1_000_000, 3, 1, demo_settings()) == (353_333, 1, 0, 0)
 }
 
 test settings_usable_bounds() {
@@ -352,7 +390,14 @@ test settings_usable_bounds() {
   and {
     settings_usable(s),
     settings_usable(MarketSettings { ..s, rate_bps_year: 0, fee_bps: 0 }),
-    settings_usable(MarketSettings { ..s, liquidation_threshold_bps: bps }),
+    settings_usable(
+      MarketSettings {
+        ..s,
+        liquidation_threshold_bps: bps - 1,
+        liquidation_bonus_bps: 0,
+        liquidation_fee_bps: 0,
+      },
+    ),
     !settings_usable(MarketSettings { ..s, rate_bps_year: -1 }),
     !settings_usable(MarketSettings { ..s, rate_bps_year: max_rate_bps + 1 }),
     !settings_usable(MarketSettings { ..s, fee_bps: -1 }),
@@ -360,8 +405,13 @@ test settings_usable_bounds() {
     !settings_usable(MarketSettings { ..s, max_ltv_bps: 0 }),
     !settings_usable(MarketSettings { ..s, max_ltv_bps: 8000 }),
     !settings_usable(MarketSettings { ..s, liquidation_threshold_bps: bps + 1 }),
-    !settings_usable(MarketSettings { ..s, liquidation_discount_bps: -1 }),
-    !settings_usable(MarketSettings { ..s, liquidation_discount_bps: bps }),
+    !settings_usable(MarketSettings { ..s, liquidation_bonus_bps: -1 }),
+    !settings_usable(MarketSettings { ..s, liquidation_fee_bps: -1 }),
+    // 80% x 1.25 is 100%: at the threshold nothing would be left
+    settings_usable(MarketSettings { ..s, liquidation_bonus_bps: 2_399 }),
+    !settings_usable(MarketSettings { ..s, liquidation_bonus_bps: 2_400 }),
+    !settings_usable(MarketSettings { ..s, liquidation_fee_bps: 2_000 }),
+    !settings_usable(MarketSettings { ..s, grace_ms: -1 }),
     !settings_usable(MarketSettings { ..s, oracle_scale: 0 }),
     !settings_usable(MarketSettings { ..s, oracle_max_age_ms: 0 }),
   }
@@ -458,15 +508,39 @@ test prop_deposit_then_withdraw_never_gains(
   }
 }
 
-/// The liquidation split adds up and never sends the pool more than the debt.
-test prop_liquidation_split_adds_up((s, d) via fuzz.both(amount(), amount())) {
-  let (to_pool, surplus, shortfall) = split_liquidation(s, d)
+/// A liquidation adds up: the pool gets at most the debt and the rest is the
+/// shortfall, the buyer takes at most the collateral, and the fee is at most
+/// its share of the debt and only when the debt is paid.
+test prop_seize_adds_up(
+  (q, price, d) via fuzz.tuple3(
+    positive(),
+    fuzz.int_between(1, 1_000_000_000_000),
+    amount(),
+  ),
+) {
+  let s = demo_settings()
+  let (taken, to_pool, fee, shortfall) = seize(q, price, d, s)
   and {
-    to_pool + surplus == s,
+    taken >= 0,
+    taken <= q,
+    to_pool >= 0,
     to_pool + shortfall == d,
-    surplus >= 0,
     shortfall >= 0,
-    surplus == 0 || shortfall == 0,
+    fee >= 0,
+    fee <= d * s.liquidation_fee_bps / bps + 1,
+    fee == 0 || shortfall == 0,
+    // the owner keeps collateral only when the debt and the fee are paid
+    taken == q || shortfall == 0,
+  }
+}
+
+test default_starts_after_the_grace() {
+  let s = demo_settings()
+  let due = 1_000
+  and {
+    !defaulted(1, due, s, due + s.grace_ms),
+    defaulted(1, due, s, due + s.grace_ms + 1),
+    !defaulted(0, due, s, due + s.grace_ms + 1),
   }
 }
 
@@ -478,10 +552,15 @@ test prop_borrowable_is_never_liquidatable(
   !borrowable(debt, q, price, s) || !liquidatable(debt, q, price, s)
 }
 
-/// The liquidator never pays more than the collateral is worth.
-test prop_sale_is_under_the_value(
-  (q, price) via fuzz.both(positive(), fuzz.int_between(1, 1_000_000_000_000)),
+/// The buyer never pays more than the collateral it takes is worth.
+test prop_the_buyer_pays_at_most_the_value(
+  (q, price, d) via fuzz.tuple3(
+    positive(),
+    fuzz.int_between(1, 1_000_000_000_000),
+    amount(),
+  ),
 ) {
   let s = demo_settings()
-  sale(q, price, s) * s.oracle_scale <= q * price
+  let (taken, to_pool, fee, _) = seize(q, price, d, s)
+  taken < q || ( to_pool + fee ) * s.oracle_scale <= q * price
 }

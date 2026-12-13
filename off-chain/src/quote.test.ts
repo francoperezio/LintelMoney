@@ -5,8 +5,8 @@ import * as q from "./quote.js";
 // The demo values of the spec, the same cases as on-chain/lib/stocky/math.ak.
 const USD = 1_000_000n;
 const S: q.MarketSettings = {
-  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n,
-  oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n,
+  rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, liquidationFeeBps: 100n,
+  oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n, graceMs: 7n * q.DAY_MS,
 };
 const PRICE = 2_000_000_000n; // 2,000 USDrf per lXAU
 const POOL: q.PoolDatum = { totalShares: 100_100n * USD, borrowedNorm: 60_000n * USD, index: q.RAY, lastAccrual: 0n, reserve: 0n, rateBpsYear: 800n, feeBps: 1000n };
@@ -41,10 +41,11 @@ describe("demo table", () => {
     const debt = 64_800n * USD;
     expect(q.liquidatable(debt, 50n * USD, PRICE, S)).toBe(false);
     expect(q.liquidatable(debt, 50n * USD, 1_600_000_000n, S)).toBe(true);
-    expect(q.sale(50n * USD, 1_600_000_000n, S)).toBe(76_000n * USD);
-    expect(q.splitLiquidation(76_000n * USD, debt)).toEqual({ toPool: 64_800n * USD, surplus: 11_200n * USD, shortfall: 0n });
-    const low = q.splitLiquidation(q.sale(50n * USD, 1_200_000_000n, S), debt);
-    expect(low).toEqual({ toPool: 57_000n * USD, surplus: 0n, shortfall: 7_800n * USD });
+    expect(q.seize(50n * USD, 1_600_000_000n, debt, S)).toEqual({ taken: 42_930_000n, toPool: debt, fee: 648n * USD, shortfall: 0n });
+    const low = q.seize(50n * USD, 1_200_000_000n, debt, S);
+    expect(low).toEqual({ taken: 50n * USD, toPool: 57_142_857_142n, fee: 0n, shortfall: 7_657_142_858n });
+    expect(q.seize(1_055n, 1_000_000n, 1_000n, S)).toEqual({ taken: 1_055n, toPool: 1_000n, fee: 5n, shortfall: 0n });
+    expect(q.seize(1_000_000n, 3n, 1n, S)).toEqual({ taken: 353_333n, toPool: 1n, fee: 0n, shortfall: 0n });
     expect(q.absorb(480n * USD, low.shortfall)).toBe(0n);
   });
   it("a partial repayment and a borrow after interest", () => {
@@ -74,8 +75,17 @@ describe("bounds and rounding", () => {
     expect(q.settingsUsable(S)).toBe(true);
     expect(q.settingsUsable({ ...S, maxLtvBps: 8000n })).toBe(false);
     expect(q.settingsUsable({ ...S, rateBpsYear: q.MAX_RATE_BPS + 1n })).toBe(false);
-    expect(q.settingsUsable({ ...S, liquidationDiscountBps: q.BPS })).toBe(false);
+    expect(q.settingsUsable({ ...S, liquidationBonusBps: 2_399n })).toBe(true);
+    expect(q.settingsUsable({ ...S, liquidationBonusBps: 2_400n })).toBe(false);
     expect(q.settingsUsable({ ...S, oracleScale: 0n })).toBe(false);
+    expect(q.settingsUsable({ ...S, liquidationFeeBps: -1n })).toBe(false);
+    expect(q.settingsUsable({ ...S, graceMs: -1n })).toBe(false);
+  });
+  it("default starts after the grace", () => {
+    const due = 1_000n;
+    expect(q.defaulted(1n, due, S, due + S.graceMs)).toBe(false);
+    expect(q.defaulted(1n, due, S, due + S.graceMs + 1n)).toBe(true);
+    expect(q.defaulted(0n, due, S, due + S.graceMs + 1n)).toBe(false);
   });
 });
 

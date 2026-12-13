@@ -1,5 +1,5 @@
 // A suggested repayment plan for a line: equal monthly payments (French schedule) at the market's yearly rate.
-// UI only: the line is open-ended on-chain, pays any time, and has no due date. Figures are dollars as numbers, for display.
+// UI only: the line repays any time; the chain checks only its due date (`due`, set at opening from the chosen term). Figures are dollars as numbers, for display.
 
 export type Installment = { n: number; due: Date; payment: number; interest: number; principal: number; balance: number };
 export type Schedule = { payment: number; total: number; interest: number; rows: Installment[] };

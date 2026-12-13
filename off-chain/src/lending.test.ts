@@ -20,6 +20,7 @@ const rosa: LineDatum = {
     { holder: { kind: "script", hash: "b2".repeat(28) }, limit: 200_000000n, spent: 0n, periodStart: T0, frozen: true },
   ],
   lovelace: 7_000_000n,
+  due: T0 + 365n * 86_400_000n,
 };
 const roundTrip = (d: Parameters<typeof serializeData>[0]) => deserializeDatum(serializeData(d));
 
@@ -45,7 +46,7 @@ describe("datums", () => {
     expect(poolDatumFromJson(roundTrip(poolDatumToData(p)))).toEqual(p);
   });
   it("round-trips the settings", () => {
-    const s = { rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n, oraclePolicy: "c4".repeat(28), oracleName: "4f7261636c6546656564", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n };
+    const s = { rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, liquidationFeeBps: 100n, oraclePolicy: "c4".repeat(28), oracleName: "4f7261636c6546656564", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n, graceMs: 604_800_000n };
     expect(marketSettingsFromJson(roundTrip(marketSettingsToData(s)))).toEqual(s);
     const k = { holders: [{ kind: "key" as const, hash: "ed".repeat(28) }, { kind: "script" as const, hash: "c2".repeat(28) }] };
     expect(kycFromJson(roundTrip(kycToData(k)))).toEqual(k);
@@ -65,7 +66,7 @@ describe("datums", () => {
 
 describe("spend", () => {
   // lXAU at 2,000 with the demo settings: 1 lXAU borrows up to 1,400.
-  const s = { rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationDiscountBps: 500n, oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n };
+  const s = { rateBpsYear: 800n, feeBps: 1000n, maxLtvBps: 7000n, liquidationThresholdBps: 8000n, liquidationBonusBps: 500n, liquidationFeeBps: 100n, oraclePolicy: "", oracleName: "", oracleScale: 1_000_000n, oracleMaxAgeMs: 3_600_000n, graceMs: 604_800_000n };
   const price = 2000_000000n, cash = 100_000_000000n;
   const open = { ...rosa, cards: rosa.cards.map((c) => ({ ...c, frozen: false })) };
   it("draws on the card and the line", () => {
@@ -92,6 +93,7 @@ describe("spend", () => {
     const brother = { ...open, cards: [open.cards[0]!, { ...open.cards[1]!, spent: 190_000000n }] };
     const later = T0 + 30n * DAY_MS;
     expect(spendProblem(brother, 1, 20_000000n, later, RAY, price, s, cash)).toBeNull();
+    expect(spendProblem({ ...rosa, due: T0 }, 0, 1n, T0 + 1n, RAY, price, s, cash)).toMatch(/due date/);
     const { datum } = afterSpend(brother, 1, 20_000000n, later, RAY);
     expect(datum.cards[1]).toMatchObject({ spent: 20_000000n, periodStart: later });
   });
