@@ -210,6 +210,7 @@ function Frame({ children }: { children: ReactNode }) {
           <div className="l-disp l-mode" role="group" aria-label="Wallet">
             <button type="button" aria-pressed={wallet.kind === "demo"} onClick={() => { if (wallet.kind !== "demo") window.location.assign("/app/demo"); }}>Demo</button>
             <button type="button" aria-pressed={wallet.status === "connected" && wallet.kind !== "demo"} onClick={() => {
+              if (!wallet.installed) { window.open("https://www.lace.io", "_blank", "noopener"); return; }
               if (wallet.kind !== "demo") { if (wallet.status !== "connected") void wallet.connect(); return; }
               // Leaving the demo forgets its words, so ask first.
               if (window.confirm("Leave the demo? This forgets the demo wallet in this browser.")) { wallet.disconnect(); void wallet.connect(); }
@@ -339,7 +340,7 @@ function Account({ role }: { role?: RoleNav }) {
       ? <button type="button" className={role ? "l-btn sm" : "l-wbtn"} onClick={() => void wallet.connect()} disabled={busy}>{busy ? "Connecting…" : "Connect Lace"}</button>
       : <a className={role ? "l-btn sm" : "l-wbtn"} href="https://www.lace.io" target="_blank" rel="noreferrer">Install Lace</a>;
     const demo = <Link className={role ? "l-btn sm alt" : "l-wbtn alt"} href="/app/demo">Try without a wallet</Link>;
-    if (!role) return <>{demo}{way}</>;
+    if (!role) return null; // the strip's Demo / Lace switch is the way in
     return (
       <div className={`${where} off`}>
         <span className="l-me-row"><span className="l-avatar" aria-hidden="true">{role.ident.letter}</span><span><b>{role.ident.name}</b><small>{role.ident.detail}</small></span></span>
