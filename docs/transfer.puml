@@ -3,7 +3,6 @@ title A complete transfer: Rosa locks tXAU, her mother pays 35 USDrf, Rosa repay
 skinparam shadowing false
 skinparam responseMessageBelowArrow true
 skinparam sequenceMessageAlign left
-skinparam ParticipantPadding 12
 
 actor "Lender" as L
 actor "Rosa\n(owner, abroad)" as O
