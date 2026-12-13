@@ -16,7 +16,7 @@
 .a-fields { display: grid; gap: var(--sp3); }
 .a-field { display: grid; gap: var(--sp1); }
 .a-ops { display: grid; gap: var(--sp3); }
-@media (min-width: 900px) {
+@container app (min-width: 900px) {
   .a-kpis { grid-template-columns: repeat(4, 1fr); }
   .a-phone { display: none; }
   .a-desk { display: block; }
@@ -26,4 +26,4 @@
 .a-chip { display: block; margin: 4px 0; }
 .a-chip .l-status { white-space: normal; }
 .a-phone .a-kpi, .a-kpis .a-kpi { font-size: 20px; }
-@media (min-width: 900px) { .a-kpis .a-kpi { font-size: 24px; } }
+@container app (min-width: 900px) { .a-kpis .a-kpi { font-size: 24px; } }

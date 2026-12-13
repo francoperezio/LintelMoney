@@ -13,7 +13,7 @@
 .lj-role a:hover { background: var(--tinte); color: var(--porton); }
 .lj-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--porton); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 .lj-go { margin-left: auto; color: var(--bronce); }
-@media (min-width: 600px) { .lj-roles { grid-template-columns: 1fr 1fr; } }
+@container app (min-width: 600px) { .lj-roles { grid-template-columns: 1fr 1fr; } }
 
 /* Rosa's steps and the tables. */
 .lj-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { short } from "../../../lib/assets";
@@ -19,7 +20,9 @@ export const TxLink = ({ hash, children }: { hash: string; children?: ReactNode 
 
 /** Bottom sheet shown while Lace asks for approval. */
 export function SigningSheet({ text = "Review and approve in your wallet" }: { text?: string }) {
-  return (
+  // Portaled into the frame's layer, outside the app container (container queries pin fixed layers to it).
+  const layer = typeof document === "undefined" ? null : document.getElementById("l-layer");
+  const sheet = (
     <div className="l-scrim" role="dialog" aria-modal="true" aria-labelledby="l-signing-t">
       <div className="l-signing" role="status">
         <span className="l-spin" aria-hidden="true" />
@@ -28,6 +31,7 @@ export function SigningSheet({ text = "Review and approve in your wallet" }: { t
       </div>
     </div>
   );
+  return layer ? createPortal(sheet, layer) : sheet;
 }
 
 const ToastContext = createContext<(text: string) => void>(() => {});

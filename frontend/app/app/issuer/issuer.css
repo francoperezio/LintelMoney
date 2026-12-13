@@ -1,7 +1,7 @@
 /* Issuer view (/app/issuer): i-* classes; tokens and l-* primitives come from globals.css. */
 
 .i-grid { display: grid; gap: 16px; }
-@media (min-width: 900px) { .i-grid { grid-template-columns: 1.4fr 1fr; align-items: start; } }
+@container app (min-width: 900px) { .i-grid { grid-template-columns: 1.4fr 1fr; align-items: start; } }
 .i-side { display: grid; gap: 12px; }
 .i-figure { font-size: 48px; line-height: 52px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 4px 0 16px; }
 .i-figure small { display: block; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--mut); }

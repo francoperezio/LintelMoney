@@ -26,7 +26,7 @@ export function Top({ eyebrow, title, avatar, back, right }: { eyebrow?: ReactNo
   );
 }
 
-/** Dark green hero card: label, children (usually an Amount) and an optional 4-up row of action tiles. */
+/** The protagonist card (white, radius 28): label, children (usually an Amount) and a row of round actions, the primary in the brand color. */
 export function Hero({ label, children, actions }: { label?: ReactNode; children?: ReactNode; actions?: { label: string; icon: string; href?: string; onClick?: () => void; primary?: boolean }[] }) {
   return (
     <section className="l-hero">
@@ -35,7 +35,7 @@ export function Hero({ label, children, actions }: { label?: ReactNode; children
       {actions && (
         <div className="l-hero-acts">
           {actions.map((a) => {
-            const body = <><Icon name={a.icon} />{a.label}</>;
+            const body = <><span className="c"><Icon name={a.icon} size={22} /></span>{a.label}</>;
             const cls = `l-tile${a.primary ? " primary" : ""}`;
             return a.href ? <Link key={a.label} className={cls} href={a.href}>{body}</Link> : <button key={a.label} type="button" className={cls} onClick={a.onClick}>{body}</button>;
           })}
@@ -168,9 +168,37 @@ export function AssetChip({ ticker }: { ticker: string }) {
   return <span className={`l-achip ${kind}`} aria-hidden="true">{text}</span>;
 }
 
-/** The big amount (40px, 800) with a small currency prefix. */
-export function Amount({ value, currency = "USDrf", size }: { value: ReactNode; currency?: string; size?: number }) {
-  return <span className="l-amount" style={size ? { fontSize: size, lineHeight: `${size + 4}px` } : undefined}><small>{currency}</small>{value}</span>;
+/** The big amount (44px) with a small currency prefix, or after it with `after`. */
+export function Amount({ value, currency = "USDrf", size, after }: { value: ReactNode; currency?: string; size?: number; after?: boolean }) {
+  return <span className="l-amount" style={size ? { fontSize: size, lineHeight: `${size + 6}px` } : undefined}>{!after && <small>{currency}</small>}{value}{after && <small style={{ color: "var(--mut)", fontSize: 16, marginLeft: 2 }}>{currency}</small>}</span>;
+}
+
+/** Small grey pill (`tone` warn or bad tints it). */
+export function Chip({ tone, children, href }: { tone?: "warn" | "bad"; children: ReactNode; href?: string }) {
+  const cls = `l-chip${tone ? ` ${tone}` : ""}`;
+  return href ? <Link className={cls} href={href}>{children}</Link> : <span className={cls}>{children}</span>;
+}
+
+/** The brand mark in a pattern, rotated −18°, tone on tone, fading in from the right: the texture of the featured card. */
+export function Pattern() {
+  const c = 46, t = 24, h = (c - t) / 2;
+  const at = [[h - c / 2, h - c / 2], [h + c / 2, h - c / 2], [h, h], [h - c / 2, h + c / 2], [h + c / 2, h + c / 2]];
+  return (
+    <svg className="l-pattern" aria-hidden="true">
+      <defs><pattern id="l-pt" width={c} height={c} patternUnits="userSpaceOnUse" patternTransform="rotate(-18)">
+        {at.map(([x, y], i) => <svg key={i} x={x} y={y} width={t} height={t} viewBox="-590 -500 872.843 720.284" overflow="visible"><g fill="currentColor">{ISO_PATHS.map((d) => <path key={d} d={d} />)}</g></svg>)}
+      </pattern></defs>
+      <rect width="100%" height="100%" fill="url(#l-pt)" />
+    </svg>
+  );
+}
+
+/** The approved isotype: three arcs. */
+export const ISO_PATHS = ["M-491.833 -90A500 500 0 0 1 0 -500L282.843 -500A300 300 0 0 1 0 -300A300 300 0 0 0 -286.182 -90Z", "M-590 210A500 500 0 0 1 -39 -62A500 500 0 0 1 -590 210Z", "M-25 210A450 450 0 0 1 125 -286A300 300 0 0 1 -25 210Z"];
+
+/** Asset logos stacked, overlapping. */
+export function AssetStack({ tickers }: { tickers: string[] }) {
+  return <span className="l-stack">{tickers.map((t) => <AssetChip key={t} ticker={t} />)}</span>;
 }
 
 /** Big decimal input with a currency prefix; `value` is the raw text. */

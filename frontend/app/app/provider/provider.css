@@ -13,7 +13,7 @@
 .p-use { display: grid; gap: 4px; min-width: 140px; }
 .p-acts { display: flex; gap: 8px; justify-content: flex-end; }
 .p-acts .l-btn { width: auto; padding: 0 16px; }
-@media (min-width: 900px) {
+@container app (min-width: 900px) {
   .p-phone { display: none; }
   .p-desk { display: grid; gap: 16px; }
 }

@@ -1,17 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+
+import { Icon } from "../icons";
 
 import type { MarketSnapshot } from "../../../lib/market";
-import { AssetChip, Avatar, Hero, Amount, Notice, Row, Sheet, StatusChip, Top } from "../ui";
+import { AssetChip, AssetStack, Avatar, Chip, Hero, Amount, Notice, Pattern, Row } from "../ui";
 import { capOf, date, Gate, heldOf, money, MovementRows, owing, owned, perUnit, useActivity, usePlan, type Owned } from "./shared";
 import "./user.css";
 
-/** Home: balance, what can be borrowed, what is owed, assets and the latest movements. */
+/** Home: greeting, the folder card (your loan or what you can borrow · your assets), the assets and featured cards, movements. */
 export default function Home() {
   return (
     <>
-      <Top eyebrow="Hello" title="Your wallet" avatar={<Avatar letter="U" />} />
+      <header className="l-top u-hello"><Avatar letter="U" /><span>Hello</span></header>
       <Gate>{(s) => <Body s={s} />}</Gate>
     </>
   );
@@ -25,42 +28,56 @@ function Body({ s }: { s: MarketSnapshot }) {
   const risky = owned(s).find((o) => o.line.state !== "healthy");
   const plan = usePlan(first);
   const activity = useActivity(s, 4);
+  const [tab, setTab] = useState<"home" | "assets">("home");
+  const [open, setOpen] = useState(false);
+  const worth = (m: MarketSnapshot["markets"][number]) => m.price ? (heldOf(s, m) * perUnit(m)) / 10n ** BigInt(m.collateral.decimals) : 0n;
+  const assets = s.markets.reduce((a, m) => a + worth(m), 0n);
+  const ltv = first ? Number(first.line.ltvBps) / 100 : 0;
+  const latest = Array.isArray(activity) ? activity[0] : undefined;
   return (
     <div className="l-wide u-stack">
       {risky && <Risk o={risky} />}
       <div className="u-home">
-        <Hero label={`Your ${t.ticker} balance`} actions={[
-          { label: "Send", icon: "send", href: "/app/user/send" },
-          { label: "Receive", icon: "receive", href: "/app/user/receive" },
-          { label: "Borrow", icon: "borrow", href: "/app/user/borrow", primary: true },
-          { label: "Pay", icon: "pay", href: debt.length ? "/app/user/pay" : "/app/user/loan" },
-        ]}>
-          <Amount value={money(me.stable, t)} currency={t.ticker} size={44} />
-          <p className="u-onhero">You can borrow up to {t.ticker} {money(cap, t)} with your assets, without selling them.</p>
-          {total > 0n && <Link className="u-onhero u-owe" href="/app/user/loan">You owe {t.ticker} {money(total, t)}{plan?.rows[0] && <> · next suggested payment {date(plan.rows[0].due)}</>}</Link>}
-        </Hero>
-        <Sheet title={total > 0n ? "Your loans" : "Borrow without selling"} className="u-summary">
-          {total > 0n ? <>
-            <p className="l-p">You owe <b>{t.ticker} {money(total, t)}</b>{plan && <>, about {t.ticker} {plan.payment.toFixed(2)} a month on the suggested plan</>}.</p>
-            <div className="u-chips">{debt.map((o) => <StatusChip key={o.line.id} tone={o.line.state === "healthy" ? "ok" : o.line.state === "watch" ? "warn" : "bad"}>{o.m.name} line</StatusChip>)}</div>
-            <div className="l-btns"><Link className="l-btn" href="/app/user/pay">Pay</Link><Link className="l-btn alt" href="/app/user/loan">See loan</Link></div>
-          </> : <>
-            <p className="l-p">Lock an asset you hold and get dollars now. Up to <b>{t.ticker} {money(cap, t)}</b> today.</p>
-            <Link className="l-btn" href="/app/user/borrow">Simulate a loan</Link>
-          </>}
-        </Sheet>
-      </div>
-      <div className="u-home">
-        <Sheet title={<span className="u-h">Your assets <Link className="u-more" href="/app/user/assets">See all</Link></span>}>
-          {s.markets.map((m) => {
-            const held = heldOf(s, m);
-            return <Row key={m.ticker} chip={<AssetChip ticker={m.ticker} />} name={m.name} sub={`${money(held, m.collateral)} ${m.ticker}`}
-              value={m.price ? `USD ${money((held * perUnit(m)) / 10n ** BigInt(m.collateral.decimals), t)}` : "No price"} />;
-          })}
-        </Sheet>
-        <Sheet title={<span className="u-h">Movements <Link className="u-more" href="/app/user/activity">See all</Link></span>}>
-          <MovementRows list={activity} t={t} />
-        </Sheet>
+        <div>
+          <div className="u-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === "home"} onClick={() => setTab("home")}>Home</button>
+            <button type="button" role="tab" aria-selected={tab === "assets"} onClick={() => setTab("assets")}>Assets<span className="u-dots" aria-hidden="true"><i className="au" /><i className="ag" /><i className="sp" /></span></button>
+          </div>
+          {tab === "home" ? (
+            <Hero label={<Link className="u-lnk" href={total > 0n ? "/app/user/loan" : "/app/user/borrow"}>{total > 0n ? "Your loan" : "You can borrow"} <Icon name="chevron" size={14} /></Link>} actions={[
+              { label: "Borrow", icon: "borrow", href: "/app/user/borrow", primary: true },
+              { label: "Pay", icon: "pay", href: debt.length ? "/app/user/pay" : "/app/user/loan" },
+              { label: "Send", icon: "send", href: "/app/user/send" },
+              { label: "Receive", icon: "receive", href: "/app/user/receive" },
+            ]}>
+              <Amount value={money(total > 0n ? total : cap, t)} currency={t.ticker} after />
+              <div className="u-chips">
+                {total > 0n
+                  ? <Chip tone={first?.line.state === "liquidatable" ? "bad" : first?.line.state === "watch" ? "warn" : undefined} href="/app/user/loan"><Icon name="loan" size={14} />Loan at {ltv.toFixed(0)} % of collateral</Chip>
+                  : <Chip><Icon name="loan" size={14} />No loans</Chip>}
+                <Chip>Balance {t.ticker} {money(me.stable, t)}</Chip>
+              </div>
+              {plan?.rows[0] && <p className="l-hint">Next suggested payment {date(plan.rows[0].due)}</p>}
+            </Hero>
+          ) : (
+            <Hero label="Your assets">
+              <Amount value={money(assets, t)} currency="USD" />
+              <div>{s.markets.map((m) => <Row key={m.ticker} chip={<AssetChip ticker={m.ticker} />} name={m.name} sub={`${money(heldOf(s, m), m.collateral)} ${m.ticker}`} value={m.price ? `USD ${money(worth(m), t)}` : "No price"} />)}</div>
+            </Hero>
+          )}
+        </div>
+        <div className="u-stack">
+          <div className="u-two">
+            <Link className="l-sheet u-tile" href="/app/user/assets"><AssetStack tickers={s.markets.map((m) => m.ticker)} /><span><small>Your assets</small><b>USD {money(assets, t)}</b></span></Link>
+            <Link className="l-feat" href="/app/user/borrow"><Pattern /><b>{cap >= 100n * 10n ** BigInt(t.decimals) ? <>Borrow {money(cap, t)}<br />{t.ticker} more</> : <>Simulate<br />a loan</>}</b><span>Simulate</span></Link>
+          </div>
+          <section className="l-sheet u-movs" data-open={open}>
+            <button type="button" className="u-movs-h" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <Icon name="activity" /><b>Movements</b><small>{!open && latest ? `${latest.title} · ${date(latest.time)}` : ""}</small><Icon name="chevron" size={18} />
+            </button>
+            <div className="u-movs-l"><MovementRows list={activity} t={t} /><Link className="u-more" href="/app/user/activity">See all</Link></div>
+          </section>
+        </div>
       </div>
     </div>
   );

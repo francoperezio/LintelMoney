@@ -10,6 +10,7 @@ import { useWallet, WalletProvider } from "../../lib/wallet";
 import { Icon } from "./icons";
 import { activeHref, roleOf, ROLES, type RoleNav } from "./nav";
 import { addressUrl, SigningSheet, ToastProvider, TxLink, txUrl } from "./ui/feedback";
+import { ISO_PATHS } from "./ui";
 
 export { TxLink, txUrl };
 
@@ -168,37 +169,112 @@ function Frame({ children }: { children: ReactNode }) {
   }, [market, connected, wallet.networkId, wallet.kind, preprod, reload]);
 
   const role = roleOf(pathname);
+  const [device, setDevice] = useDevice();
+  const phone = device === "phone";
 
-  return (
-    <div className={`l-frame${role ? " has-side" : ""}`}>
+  const body = (
+    <div className="l-app">
       <div className="l-body">
         {role && <Sidebar role={role} pathname={pathname} />}
         <main className="l-main">
-          <header className="l-strip">
-            <Link href="/" className="l-brand" aria-label="Lintel, back to the landing"><Symbol />Lintel</Link>
-            <nav className="l-roles" aria-label="See the app as">
-              {ROLES.map((r) => (
-                <Link key={r.key} href={`/app/${r.key}`} className="l-role" aria-current={role?.key === r.key ? "page" : undefined}>{r.title}</Link>
-              ))}
-            </nav>
-            <div className="l-strip-side">
-              <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
-              <div className="l-strip-acct"><Account /></div>
-            </div>
-          </header>
           {wallet.error && <p className="l-jnote" role="alert">{wallet.error}</p>}
           {connected && wallet.networkId !== 0 && <p className="l-jnote" role="alert">Switch Lace to Preprod: Lintel runs on the Cardano test network.</p>}
           {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <Loader />}
         </main>
       </div>
-      {role && <TabBar role={role} pathname={pathname} />}
+    </div>
+  );
+  // Fixed layers sit outside the container: container queries would pin them to it.
+  const layers = <>{role && <TabBar role={role} pathname={pathname} />}<div id="l-layer" /></>;
+
+  return (
+    <div className={`l-frame${role ? " has-side" : ""}${phone ? " is-phone" : ""}`}>
+      <header className="l-strip">
+        <Link href="/" className="l-brand" aria-label="Lintel, back to the landing"><Symbol /><Wordmark /></Link>
+        <nav className="l-roles" aria-label="See the app as">
+          {ROLES.map((r) => (
+            <Link key={r.key} href={`/app/${r.key}`} className="l-role" aria-current={role?.key === r.key ? "page" : undefined}>
+              <span className="ri"><Icon name={ROLE_ICON[r.key]} size={18} /></span><span><b>{r.title}</b><small>{r.sub}</small></span>
+            </Link>
+          ))}
+        </nav>
+        <div className="l-strip-side">
+          <div className="l-disp" role="group" aria-label="Device">
+            {(["phone", "desktop"] as const).map((d) => (
+              <button key={d} type="button" aria-pressed={device === d} onClick={() => setDevice(d)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{d === "phone" ? <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></> : <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>}</svg>
+                {d === "phone" ? "Phone" : "Desktop"}
+              </button>
+            ))}
+          </div>
+          <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
+          <div className="l-strip-acct"><Account /></div>
+        </div>
+      </header>
+      {phone ? <Phone role={role}>{body}{layers}</Phone> : <>{body}{layers}</>}
     </div>
   );
 }
 
-/** The brand mark: one bronze lintel over two posts. */
+const ROLE_ICON: Record<string, string> = { user: "people", provider: "markets", admin: "assets", issuer: "chat" };
+
+/** Phone or desktop, from the judge bar; kept in localStorage. Under 900px wide there is no choice: the page is the phone. */
+function useDevice(): ["phone" | "desktop", (d: "phone" | "desktop") => void] {
+  const [device, set] = useState<"phone" | "desktop">("desktop");
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 900px)");
+    const read = () => { let saved = null; try { saved = localStorage.getItem("lintel.device"); } catch { /* none */ } set(wide.matches && saved === "phone" ? "phone" : "desktop"); };
+    read();
+    wide.addEventListener("change", read);
+    return () => wide.removeEventListener("change", read);
+  }, []);
+  return [device, (d) => { try { localStorage.setItem("lintel.device", d); } catch { /* best effort */ } set(d); }];
+}
+
+/** The app inside a phone (island, status bar, home indicator), scaled to fit the window, with who you are beside it. */
+function Phone({ role, children }: { role: RoleNav | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fit = () => {
+      const el = ref.current; if (!el) return;
+      const top = el.parentElement?.getBoundingClientRect().top ?? 0;
+      const k = Math.max(0.62, Math.min(1, (window.innerHeight - top - 48) / 872));
+      el.style.transform = `scale(${k})`; el.style.marginBottom = `${-872 * (1 - k)}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  return (
+    <div className="l-stage">
+      {role && <section className="l-info" aria-live="polite"><p className="eb">You are seeing the app as</p><h2>{role.title}</h2><p>{ROLE_DESC[role.key]}</p></section>}
+      <div className="l-phone" ref={ref}>
+        <div className="l-screen">
+          <div className="l-island" aria-hidden="true" />
+          <div className="l-sbar" aria-hidden="true"><span>9:41</span><span /></div>
+          <div className="l-scroll">{children}</div>
+          <div className="l-homebar" aria-hidden="true" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const ROLE_DESC: Record<string, string> = {
+  user: "Holds tokenized gold, silver or Berkshire. Needs dollars and does not want to sell: borrows USDrf with the assets as collateral.",
+  provider: "Puts USDrf in the market of their choice. Loans come out of that pool, and the lender earns the interest borrowers pay.",
+  admin: "The operator. Opens one market per asset, sets the risk rules and watches that the loans stay healthy.",
+  issuer: "Issues the tokens. Sees how much is used as collateral, asks its data for any chart, and buys back lines past due.",
+};
+
+/** The brand mark: the approved isotype, three arcs. */
 export function Symbol() {
-  return <span className="l-symbol" aria-hidden="true"><i /><i /><i /></span>;
+  return <svg className="l-iso" viewBox="-607.457 -517.457 907.757 755.198" aria-hidden="true"><g fill="currentColor">{ISO_PATHS.map((d) => <path key={d} d={d} />)}</g></svg>;
+}
+
+/** The approved wordmark. */
+function Wordmark() {
+  return <svg className="l-logo" viewBox="550.822 -591.954 2694.657 856.161" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M602.642 -458.504L759.759 -458.504L759.759 5.062L1015.074 5.062L1015.074 162.179L602.642 162.179ZM1083.193 -295.725L1240.311 -295.725L1240.311 162.179L1083.193 162.179ZM1091.049 -397.851A70.703 70.703 0 1 1 1232.455 -397.851A70.703 70.703 0 1 1 1091.049 -397.851ZM1299.76 162.179L1299.76 -295.725L1564.895 -295.725A265.135 157.117 0 0 1 1830.03 -138.608L1830.03 162.179L1672.913 162.179L1672.913 -99.329A108.018 78.559 0 0 0 1564.895 -177.887A108.018 78.559 0 0 0 1456.877 -99.329L1456.877 162.179ZM1932.475 -419.579L2089.592 -419.579L2089.592 -295.725L2309.556 -295.725L2309.556 -177.887L2089.592 -177.887L2089.592 -42.073A47.135 86.414 0 0 0 2136.727 44.341L2305.628 44.341L2305.628 162.179L2136.727 162.179A204.252 204.252 0 0 1 1932.475 -42.073L1932.475 -177.887L1844.096 -177.887L1844.096 -295.725L1932.475 -295.725ZM2996.257 -43.205A337.802 244.664 0 1 0 2948.899 60.053L2660.026 60.053A180.685 126.826 0 0 1 2482.488 -43.205ZM2492.283 -113.908A180.685 126.826 0 0 1 2827.768 -113.908ZM3036.541 -408.297L3193.658 -540.134L3193.658 80.549L3036.541 212.386Z" /></svg>;
 }
 
 /** Desktop nav (≥900px): optional primary button, the role's tabs, an optional section, and who is acting. */
@@ -210,7 +286,7 @@ function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
   );
   return (
     <aside className="l-side" aria-label={`${role.title} navigation`}>
-      <Link href="/" className="l-brand l-side-brand" aria-label="Lintel, back to the landing"><Symbol />Lintel</Link>
+      <Link href="/" className="l-brand l-side-brand" aria-label="Lintel, back to the landing"><Symbol /><Wordmark /></Link>
       {role.cta && <Link href={role.cta.href} className="l-btn l-side-cta" aria-current={current === role.cta.href ? "page" : undefined}><Icon name={role.cta.icon} />{role.cta.label}</Link>}
       <nav aria-label={role.title}>{role.tabs.map(link)}</nav>
       {role.section && <nav aria-label={role.section.title}><p className="l-side-h">{role.section.title}</p>{role.section.items.map(link)}</nav>}
@@ -219,12 +295,13 @@ function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
   );
 }
 
-/** Phone nav (<900px): the role's tabs at the bottom; the highlighted tab is the longest matching prefix. */
+/** Phone nav (<900px): a pill with the role's tabs (icons) and, beside it, the round primary action; the highlighted tab is the longest matching prefix. */
 function TabBar({ role, pathname }: { role: RoleNav; pathname: string }) {
   const current = activeHref(pathname, role.tabs.map((t) => t.href));
   return (
     <nav className="l-tabbar" aria-label={role.title}>
-      {role.tabs.map((t) => <Link key={t.href} href={t.href} className="l-tab" aria-current={current === t.href ? "page" : undefined}><Icon name={t.icon} size={24} />{t.label}</Link>)}
+      <div className="pill">{role.tabs.map((t) => <Link key={t.href} href={t.href} className="l-tab" aria-label={t.label} aria-current={current === t.href ? "page" : undefined}><Icon name={t.icon} size={22} /></Link>)}</div>
+      {role.cta && <Link href={role.cta.href} className="more" aria-label={role.cta.label}><Icon name={role.cta.icon} size={26} /></Link>}
     </nav>
   );
 }

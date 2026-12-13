@@ -21,9 +21,34 @@
 .u-qr { width: min(280px, 100%); height: auto; border-radius: var(--r1); }
 .u-addr { word-break: break-all; margin: 0; }
 .u-line .l-draw, .u-result .l-draw, .u-cols .l-draw { max-width: 100%; height: auto; }
-@media (min-width: 900px) {
+@container app (min-width: 900px) {
   .u-home { grid-template-columns: 1.4fr 1fr; align-items: start; }
   .u-split { grid-template-columns: 1fr 1fr; align-items: start; }
   .u-cols { grid-template-columns: repeat(3, 1fr); }
   .u-line-grid { grid-template-columns: 1fr 420px; align-items: start; }
+}
+/* Home, like the prototype: folder tabs over the protagonist card, two tiles, movements folded. */
+.u-hello { gap: 10px; } .u-hello span:last-child { font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
+.u-hello .l-avatar { width: 34px; height: 34px; font-size: 14px; }
+.u-tabs { display: flex; align-items: flex-end; gap: 4px; }
+.u-tabs button { border: 0; background: var(--tinte); color: var(--mut); font-size: 14px; font-weight: 500; border-radius: 14px 14px 0 0; padding: 8px 20px 7px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.u-tabs button[aria-selected="true"] { background: #fff; color: var(--hierro); font-weight: 600; padding: 10px 22px 8px; border-radius: 18px 18px 0 0; }
+.u-tabs + .l-hero { border-top-left-radius: 0; }
+.u-dots { display: inline-flex; } .u-dots i { width: 9px; height: 9px; border-radius: 50%; margin-left: -3px; box-shadow: 0 0 0 1.5px var(--tinte); }
+.u-dots i:first-child { margin-left: 0; } .u-dots .au { background: #E2A520; } .u-dots .ag { background: #98A3B1; } .u-dots .sp { background: #1E3F7C; }
+.u-tabs button[aria-selected="true"] .u-dots i { box-shadow: 0 0 0 1.5px #fff; }
+.u-lnk { display: inline-flex; align-items: center; gap: 2px; color: inherit; text-decoration: none; }
+.u-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.u-tile { min-height: 132px; justify-content: space-between; padding: 16px; text-decoration: none; color: var(--hierro); }
+.u-tile small { display: block; font-size: 13px; color: var(--mut); } .u-tile b { display: block; font-size: 20px; line-height: 25px; font-weight: 700; letter-spacing: -.03em; }
+.u-movs { padding: 0 18px; gap: 0; }
+.u-movs-h { width: 100%; border: 0; background: none; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0; color: var(--hierro); text-align: left; cursor: pointer; }
+.u-movs-h b { font-size: 16px; font-weight: 600; } .u-movs-h small { flex: 1; text-align: right; font-size: 14px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u-movs-h > svg:last-child { color: var(--mut2); transform: rotate(90deg); transition: transform .25s; }
+.u-movs-h[aria-expanded="true"] > svg:last-child { transform: rotate(-90deg); }
+.u-movs-l { display: none; border-top: 1px solid var(--linea); padding-bottom: 8px; }
+.u-movs[data-open="true"] .u-movs-l { display: block; }
+.u-movs-l .u-more { display: inline-block; padding: 12px 0 4px; color: var(--mut); text-decoration: none; }
+@container app (min-width: 900px) {
+  .u-movs .u-movs-l { display: block; } .u-movs-h { pointer-events: none; } .u-movs-h small, .u-movs-h > svg:last-child { display: none; }
 }
