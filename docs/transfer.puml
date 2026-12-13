@@ -1,63 +1,18 @@
 @startuml transfer
-title A complete transfer: Rosa locks tXAU, her mother pays 35 USDrf, Rosa repays
 skinparam shadowing false
-skinparam responseMessageBelowArrow true
-skinparam sequenceMessageAlign left
+hide footbox
 
 actor "Lender" as L
-actor "Rosa\n(owner, abroad)" as O
-actor "Mother\n(allowance holder)" as H
-actor "Recipient\n(shop, any address)" as R
-actor "Liquidator" as Q
-participant "Lintel app\n+ Lace" as App
-participant "Operator\n/api/oracle" as Op
-participant "Issuer\nCIP-113 + KYC" as Iss
-database "Oracle feed\n(Charli3 datum)" as Feed
-database "Market settings\n(ContractsLibrary)" as Set
-database "market script\npool · line · vault" as M
+actor "Rosa" as O
+actor "Mother" as H
+participant "Lintel" as M
+actor "Shop" as R
 
-== Before: liquidity and a price ==
-L -> App : Deposit 400 USDrf
-App -> M : Deposit
-M --> L : shares_for(400) = floor(400 * total_shares / assets_up)
-Op -> Feed : publish price (CoinGecko PAX Gold)\ncreated, expiry = now + 96 h
-note right of Feed : fresh while\nupper - created <= oracle_max_age_ms (96 h)
-
-== Rosa opens a line ==
-O -> App : Borrow: a 1,000 USDrf line at a 50% target
-App -> App : qty = ceil(line * BPS * scale / (price * target)) = 0.539493 tXAU
-O -> App : allowances: mother 500 · brother 200 · Rosa 300 a month
-App -> O : sign in Lace
-O -> M : OpenLine: mint line NFT, collateral into the vault
-M -> Iss : rwa_transfer: the market may hold tXAU\n(KYC holder list in issuer settings)
-Iss --> M : ok
-M --> O : line open, debt 0
-
-== Her mother pays ==
-H -> App : Pay 35 USDrf to the recipient
-App -> H : sign in Lace (her own key)
-H -> M : Spend(card 0, 35)
-M -> Set : read rate and risk (reference input)
-M -> Feed : read price (reference input), check fresh
-M -> M : accrue(pool, lower): index grows at rate_bps_year
-M -> M : card_period: spent this period + 35 <= 500
-M -> M : norm = ceil(35 * RAY / index)\ndebt' = ceil((debt_norm + norm) * index / RAY) <= credit_limit
-M -> M : borrowable: debt' * BPS * scale <= qty * price * max_ltv_bps
-M -> R : 35 USDrf from the pool's cash
-M --> H : line debt 35, mother has 465 left this period
-note over O, H : No remittance: the gold stays in the vault, the debt is in dollars
-
-== 30 days later Rosa repays ==
-O -> App : Repay all
-App -> M : Repay (no price, no settings, anyone may pay)
-M -> M : debt = ceil(debt_norm * index / RAY) = 35.23 at 8% a year
-M --> O : debt 0, line stays open
-M --> L : interest stays in the pool:\nshare value = assets_down / total_shares goes up
-
-== If, with 1,000 owed, the price falls instead ==
-Op -> Feed : price under 1,000 * BPS * scale / (qty * 8000) = 2,316.99
-note right of M : spending already stopped under 2,647.99 (70%)
-Q -> M : Liquidate
-M -> M : sale = floor(qty * price * (BPS - discount) / (scale * BPS))
-M -> M : pool gets min(sale, debt), Rosa gets the surplus
+L -> M : Deposit USDrf
+O -> M : Lock gold, open a line
+O -> M : Give mother an allowance
+H -> M : Pay 35
+M -> R : 35 USDrf
+O -> M : Repay
+M -> L : Interest
 @enduml

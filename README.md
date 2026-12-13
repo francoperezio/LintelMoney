@@ -21,9 +21,9 @@ Every action is a transaction: rates, prices, deposits, lines, each payment and 
 
 ## A transfer, end to end
 
-![A complete transfer: deposit, price, open a line, pay, repay, liquidation](https://www.plantuml.com/plantuml/proxy?cache=no&src=https://raw.githubusercontent.com/francoperezio/LintelMoney/main/docs/transfer.puml)
+![A complete transfer](https://www.plantuml.com/plantuml/proxy?cache=no&src=https://raw.githubusercontent.com/francoperezio/LintelMoney/main/docs/transfer.puml)
 
-Source: [`docs/transfer.puml`](docs/transfer.puml). The payment (Spend) is the lightest transaction: it moves no collateral, so it carries no CIP-113 machinery, only the pool, the line, the settings and the price.
+Source: [`docs/transfer.puml`](docs/transfer.puml). Every arrow is one Cardano transaction; the gold never leaves the vault.
 
 ## The math, on the three pools
 
