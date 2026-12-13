@@ -20,4 +20,5 @@
 
 .i-field { display: grid; gap: 6px; margin: 12px 0; }
 .i-field input { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--linea); font: inherit; font-variant-numeric: tabular-nums; }
+.i-desk { display: grid; gap: 8px; margin: 12px 0; }
 .i-keys { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; font-size: 13px; color: var(--mut); }

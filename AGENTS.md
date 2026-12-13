@@ -81,7 +81,7 @@ The app is branded **Lintel**. The landing is `/`; every other screen sits in on
 - **User** (`/app/user`): Home, `borrow` (lock an asset, open a line, first payment), `loan` (health, add collateral, close), `send`, `pay`, `receive` (QR from `lib/qr.ts`), `assets`, `activity`, `receipt/<hash>`.
 - **Lender** (`/app/provider`): Deposits, `deposit`, `withdraw`.
 - **Lintel**, the operator (`/app/admin`): Markets, `borrowers`, `<ticker>` (publish the price, liquidate, reserve, settings).
-- **Issuer** (`/app/issuer`): Panel, `ask` (Ask your data), `tools` (mint, transfer, propose a KYC holder).
+- **Issuer** (`/app/issuer`): Panel, `ask` (Ask your data), `tools` (any wallet gets test tokens through `/api/issuer`, which signs with `ISSUER_MNEMONIC`; the issuer key mints, transfers and proposes KYC holders).
 - `/app/judges`: For judges.
 
 Shared presentational primitives (`Top`, `Hero`, `Sheet`, `Row`, `OptionCard`, `AssetPicker`, `Receipt`, `Success`, `SigningSheet`, the SVG drawings…) live in `app/app/ui/`, listed in its `README.md`; their classes are `l-*` in `app/globals.css`, and each view's own CSS uses its prefix (`u-`, `p-`, `a-`, `i-`, `lj-` for judges, `lp-` for the landing). `useApp()` and `Sign` in the shell give every screen the market snapshot and the one signing path through Lace. Chain reads live in `lib/market.ts`, through the keyed proxy `app/api/chain/[...path]`; transactions come from the off-chain library, and the frontend holds no protocol math (`lib/quote.ts` mirrors `math.ak`).

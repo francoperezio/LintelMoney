@@ -25,6 +25,10 @@ export default function Page() {
             <Amount value={usd(total, t)} currency={t.ticker} />
             <p className="l-hint p-on-hero">At each pool&apos;s share value today. It grows as borrowers pay interest.</p>
           </Hero>
+          <Sheet title={`Test ${t.ticker} to lend`}>
+            <p className="l-p">Demo only: test {t.ticker} stands in for RealFi&apos;s dollar on preprod. Anyone can mint it and it has no value.{s.wallet ? ` You hold ${t.ticker} ${usd(s.wallet.stable, t)}.` : ""}</p>
+            <Sign label={`Get ${amount(faucet, t)}`} build={(st) => st.mintUsdrf(faucet)} />
+          </Sheet>
 
           <Sheet title="Your dollars by market" className="p-phone">
             {rows.map(({ m, value, frozen }) => (
@@ -79,10 +83,6 @@ export default function Page() {
             ["Pools", "One per market, isolated"],
             ...s.markets.filter((m) => m.pool).map((m): [string, string] => [`${m.ticker} borrow rate`, `${percent(m.pool!.rateBpsYear)}, fee ${percent(m.pool!.feeBps)}`]),
           ]} />
-          <Tech label={`Get test ${t.ticker}`}>
-            <p className="l-hint">Test {t.ticker} stands in for RealFi&apos;s dollar on preprod. Anyone can mint it; it has no value.</p>
-            <Sign label={`Get ${amount(faucet, t)}`} build={(st) => st.mintUsdrf(faucet)} />
-          </Tech>
         </>
       );
     }}</WithSnapshot>

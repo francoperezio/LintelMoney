@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { formatUnits, parseUnits, short } from "../../../../lib/assets";
 import type { MarketSnapshot, Stocky } from "../../../../lib/market";
-import { amount, Sign } from "../../shell";
-import { AssetPicker, Notice, Segmented, Sheet, Tech, Top } from "../../ui";
+import { amount, Dots, Sign, useApp } from "../../shell";
+import { AssetPicker, Notice, Segmented, Sheet, Tech, Top, TxLink, useToast } from "../../ui";
 import { IssuerGate } from "../gate";
 import "../issuer.css";
 
@@ -26,9 +26,9 @@ export default function IssuerTools() {
       {(s) => (
         <>
           <Top back="/app/issuer" eyebrow="Issuer" title="Tools" />
-          {!s.wallet?.roles.issuer && <Notice title="Read only">Connect the issuer wallet in Lace to create, enable, mint or send.</Notice>}
+          {!s.wallet?.roles.issuer && <Notice title="Read only">Connect the issuer wallet in Lace to create, enable, mint or send. Any wallet can get test tokens below.</Notice>}
           <Segmented label="Tool" options={TOOLS} value={tool} onChange={setTool} />
-          {tool === "send" && <Move s={s} mint={false} />}
+          {tool === "send" && (s.wallet?.roles.issuer ? <Move s={s} mint={false} /> : <Desk s={s} />)}
           {tool === "mint" && <Move s={s} mint />}
           {tool === "holder" && <Holder s={s} />}
           {tool === "asset" && <Asset s={s} />}
@@ -45,6 +45,38 @@ function Field({ label, value, set, mode = "text", hint }: { label: string; valu
       <input inputMode={mode} autoComplete="off" spellCheck={false} value={value} onChange={(e) => set(e.target.value)} />
       {hint && <small className="l-hint">{hint}</small>}
     </label>
+  );
+}
+
+/** Test tokens for any wallet: the demo issuer (`/api/issuer`, signed on the server) enables the key once and mints 100 of the picked asset. */
+function Desk({ s }: { s: MarketSnapshot }) {
+  const app = useApp(), toast = useToast(), me = s.wallet;
+  const [on, setOn] = useState<boolean | null>(null);
+  const [state, setState] = useState<{ busy?: string; error?: string; txs?: Record<string, string> }>({});
+  useEffect(() => { void fetch("/api/issuer").then((r) => r.json()).then((b: { on?: boolean }) => setOn(Boolean(b.on)), () => setOn(false)); }, []);
+  async function get(ticker: string) {
+    setState({ busy: ticker });
+    const r = await fetch("/api/issuer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keyHash: me!.keyHash, ticker }) }).catch(() => null);
+    const body = ((await r?.json().catch(() => null)) ?? {}) as { reason?: string; txs?: Record<string, string> };
+    if (r?.ok) { setState({ txs: body.txs }); app.reload(); toast(`You got 100 ${ticker}`); }
+    else setState({ error: body.reason ?? "The issuer did not answer", txs: body.txs });
+  }
+  return (
+    <Sheet title="Send test tokens to your wallet">
+      <Notice>Demo only. In real life, a holder buys the tokens from the issuer.</Notice>
+      <p className="l-p">The demo issuer enables your key (KYC) and sends you 100 of the asset you pick, in transactions it signs itself. The first time takes a few minutes; after that, about one.</p>
+      {!me ? <p className="l-hint">Connect Lace on Preprod to get test tokens.</p>
+        : on === false ? <p className="l-hint">The demo issuer is off on this deployment.</p>
+        : <div className="i-desk">{s.assets.map(({ asset, held }) => (
+            <button key={asset.unit} type="button" className="l-btn sm" disabled={on !== true || Boolean(state.busy)} onClick={() => void get(asset.ticker)}>
+              Get 100 {asset.ticker}{held > 0n ? ` (you hold ${formatUnits(held, asset.decimals)})` : ""}
+            </button>))}
+          </div>}
+      {state.busy && <p className="l-hint" role="status">The issuer is signing {state.busy}<Dots /></p>}
+      {state.txs && Object.entries(state.txs).map(([label, hash]) => <p key={label} className="l-hint">{label}: <TxLink hash={hash} /></p>)}
+      {state.error && <p className="l-err" role="alert">{state.error}</p>}
+      <Tech rows={[["Transfer", "CIP-113 mint"], ["Requires", "Your key enabled by the issuer (KYC), done here"], ["Signed by", "The demo issuer, on the server"], ["Network", "Cardano Preprod"]]} />
+    </Sheet>
   );
 }
 

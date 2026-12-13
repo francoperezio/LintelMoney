@@ -39,14 +39,14 @@ Every screen sits in one frame (`app/app/shell.tsx`): a sidebar from 900px wide,
 | `/app/user/pay` | User | Repay all or part of a line, or the next payment of the suggested plan |
 | `/app/user/receive` | User | Your address as a QR code |
 | `/app/user/assets` · `/activity` · `/receipt/<hash>` | User | What you hold, what you did, one receipt |
-| `/app/provider` | Lender · Deposits | Your position and every pool side by side: deposit APY, borrow rate, how much is lent |
+| `/app/provider` | Lender · Deposits | Your position, a button for 100,000 test USDrf, and every pool side by side: deposit APY, borrow rate, how much is lent |
 | `/app/provider/deposit` · `/withdraw` | Lender | Put USDrf in a pool, take it out |
 | `/app/admin` | Lintel · Markets | Every market in one row: price and its age, pool use, lines, rate, what needs attention |
 | `/app/admin/<ticker>` | Lintel | One market: publish the price, liquidate, collect the reserve, change the settings |
 | `/app/admin/borrowers` | Lintel · Borrowers | Every line owner across markets, riskiest first |
 | `/app/issuer` | Issuer · Panel | How much of each token backs a loan, lines by state, holders with a loan |
 | `/app/issuer/ask` | Issuer · Ask your data | Questions about the current figures, answered by Claude through AI Gateway, with a chart when it helps |
-| `/app/issuer/tools` | Issuer · Tools | Mint, transfer, propose a KYC holder; runs only for the issuer's key |
+| `/app/issuer/tools` | Issuer · Tools | Any wallet gets 100 test tokens of an asset (the demo issuer enables its key and mints, signed on the server by `/api/issuer`); the issuer's key also mints, transfers and proposes KYC holders |
 | `/app/judges` | For judges | The story, the on-chain checks and the measured costs |
 
 ### Audit trail
