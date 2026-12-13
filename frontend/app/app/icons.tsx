@@ -29,12 +29,26 @@ const PATHS: Record<string, string> = {
   withdraw: "M12 21V9M7 14l5-5 5 5M5 3h14",
   create: "M12 5v14M5 12h14",
   reserve: "M21 12a9 9 0 1 1-3-6.7M21 4v5h-5",
+  home: "M3 11l9-7 9 7M5 10v10h14V10",
+  loan: "M4 4h16v16H4zM8 9h8M8 13h8M8 17h5",
+  activity: "M3 12h4l3-8 4 16 3-8h4",
+  markets: "M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6",
+  people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  tools: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
+  back: "M15 18l-6-6 6-6",
+  chevron: "M9 18l6-6-6-6",
+  check: "M5 12l5 5L20 7",
+  send: "M7 17L17 7M8 7h9v9",
+  receive: "M17 7L7 17M16 17H7V8",
+  borrow: "M12 5v14M5 12h14",
 };
 
-export function Icon({ name }: { name: string }) {
+/** A 24px stroke icon by name (see PATHS); unknown names draw a plus. */
+export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const d = PATHS[name.split(":")[0]] ?? PATHS.add;
   return (
-    <svg className="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="icon" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} />
     </svg>
   );

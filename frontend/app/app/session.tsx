@@ -861,7 +861,7 @@ export function Session({ view }: { view: View }) {
         </>}
         {gate.kind === "notice" && <>
           <p className="alert" role="alert"><strong>Switch Lace to Preprod.</strong></p>
-          <p className="hint">LintelMoney runs on Cardano preprod. In Lace, open Settings, Network, and choose Preprod.</p>
+          <p className="hint">Lintel runs on Cardano preprod. In Lace, open Settings, Network, and choose Preprod.</p>
         </>}
       </div>
     );

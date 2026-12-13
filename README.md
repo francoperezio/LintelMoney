@@ -2,7 +2,7 @@
 
 Latin Americans working in Australia lock part of their savings, held as tokenized gold, and give their family back home monthly dollar allowances. "Give your mother an allowance of 500 a month": she pays from her phone, nothing is sent as a remittance, and the gold stays theirs. What the family spends becomes a dollar debt on a credit line on Cardano, which accrues interest until the owner repays it; the gold is sold only if its price falls past the liquidation line.
 
-Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026. Generated with [cardano-init](https://github.com/input-output-hk/cardano-init) and built with [ContractsLibrary](https://github.com/input-output-hk/contracts-library). The app is branded LintelMoney.
+Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026. Generated with [cardano-init](https://github.com/input-output-hk/cardano-init) and built with [ContractsLibrary](https://github.com/input-output-hk/contracts-library). The app is branded Lintel.
 
 Team: _to be completed_
 
