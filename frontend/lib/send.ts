@@ -43,7 +43,9 @@ export function sendSources(s: MarketSnapshot, amount: bigint, limit = amount): 
     return { kind: "line" as const, key: `line:${line.id}`, market: m.ix, ticker: m.ticker, line, rateBps: m.pool!.rateBpsYear, available, self: self < 0 ? null : self, disabled };
   }));
   const held = (m: MarketColumn) => s.assets.find((a) => a.asset.unit === m.collateral.unit)?.held ?? 0n;
-  const { options } = planOptions(limit, markets.map((m) => ({ name: String(m.ix), held: held(m), price: m.price?.price ?? 0n, settings: m.settings.current })));
+  // One line per asset per wallet: where the wallet owns a line, sending goes through it, never a second one.
+  const owns = (m: MarketColumn) => m.lines.some((l) => l.ownerKey === me.keyHash);
+  const { options } = planOptions(limit, markets.filter((m) => !owns(m)).map((m) => ({ name: String(m.ix), held: held(m), price: m.price?.price ?? 0n, settings: m.settings.current })));
   const locks: Source[] = options.map((o) => {
     const m = markets.find((x) => String(x.ix) === o.name)!;
     const disabled = !me.roles.holder ? "The issuer has not enabled your wallet" : paused(s, m, amount) ?? (o.enough || amount <= 0n ? undefined : `You hold ${formatUnits(o.held, m.collateral.decimals)} ${m.ticker}`);

@@ -231,6 +231,10 @@ Decided 2026-12-13, set by `market-add` (`RISK` in `off-chain/src/cli.ts`) at th
 
 None of the three has a price on weekends (metals close Friday 17:00 to Sunday 18:00 New York, lBRKB Friday 16:00 to Monday 09:30). A price stays usable 96 h, so Friday's close carries a long weekend with a holiday and allowances keep paying; the lower LTVs absorb the gap at the reopen.
 
+### One line per asset per wallet
+
+Decided 2026-12-13. A wallet owns at most one line per collateral asset: one line already holds up to 8 allowances, takes more collateral and changes its limit, and two lines on one asset only split the debt, the health and the liquidation price. The app enforces it (Borrow and Send offer no new line on an asset where the wallet owns one and send it to that line instead). The validator does not: it would need a registry of lines per owner in every transaction, and a second key opens a second line anyway.
+
 ### Demo values
 
 lXAU at 2,000 USDrf; demo settings of `synthetic-markets` (8% a year, `max_ltv_bps` 7000, threshold 8000, discount 500). To be checked in `math.ak` and `quote.test.ts`.

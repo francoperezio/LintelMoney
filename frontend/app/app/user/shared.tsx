@@ -69,7 +69,8 @@ export function capOf(s: MarketSnapshot, m: MarketColumn): { cap: bigint; reason
   const held = heldOf(s, m);
   const cap = m.price && m.pool ? (() => { const c = maxDebt(held, m.price.price, { ...m.settings.current, maxLtvBps: targetBps(m) }); return c < m.pool.cash ? c : m.pool.cash; })() : 0n;
   const reason = !m.pool ? "No pool yet" : !m.price?.fresh ? "No fresh price"
-    : m.lines.some((l) => l.ownerKey === s.wallet?.keyHash && l.state !== "healthy") ? "Your line is in watch"
+    // One line per asset per wallet (enforced here, not on-chain): more on the same asset goes through that line.
+    : m.lines.some((l) => l.ownerKey === s.wallet?.keyHash) ? `You already have a ${m.ticker} line`
     : !s.wallet?.roles.holder ? "Not enabled by the issuer" : held === 0n ? "No free collateral"
     : cap <= 0n ? "The pool is empty" : undefined;
   return { cap: reason ? 0n : cap, reason };

@@ -39,7 +39,8 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
   const [frozen, setFrozen] = useState<{ mIx: number; amt: bigint; qty: bigint; months: number; sched: ReturnType<typeof schedule> } | null>(null);
   if (confirm && frozen) return <Confirm s={s} {...frozen} />;
   if (!sel || max < 1) {
-    return <Empty title="You cannot borrow today" action={<Link className="l-btn" href="/app/issuer/tools">Get test tokens</Link>}>{caps.map((c) => `${c.m.name}: ${c.reason ?? "too little free"}`).join(" · ")}. Get test tokens, or wait for a fresh price.</Empty>;
+    const lined = caps.some((c) => c.reason?.startsWith("You already have"));
+    return <Empty title="You cannot open a new line" action={lined ? <Link className="l-btn" href="/app/user/loan">Manage my line</Link> : <Link className="l-btn" href="/app/issuer/tools">Get test tokens</Link>}>{caps.map((c) => `${c.m.name}: ${c.reason ?? "too little free"}`).join(" · ")}. {lined ? "One line per asset: raise its limit, add collateral or an allowance there." : "Get test tokens, or wait for a fresh price."}</Empty>;
   }
   const m = sel.m;
   const amountWhole = Math.min(whole ?? Math.max(1, Math.floor(max / 2)), max);

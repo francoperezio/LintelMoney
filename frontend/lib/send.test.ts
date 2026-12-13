@@ -30,14 +30,14 @@ const snap = (markets: MarketColumn[], holder = true, held: bigint[] = [1n * USD
 const keys = (s: MarketSnapshot, amount: bigint) => sendSources(s, amount).map((x) => [x.key, x.disabled ?? "ok"]);
 
 describe("sendSources", () => {
-  it("allowances first, then the wallet's lines, then one lock option per market, cheapest rate first", () => {
+  it("allowances first, then the wallet's lines, then a lock option per market where the wallet has no line", () => {
     const theirs = line("t1", KIN, [card(OTHER, 100n * USD, 0n), card(ME, 300n * USD, 250n * USD)]);
     const mine = line("m1", ME, [card(KIN, 100n * USD, 0n)]);
-    const s = snap([col(0, "lXAU", 800n, [theirs, mine]), col(1, "lXAG", 500n, []), col(2, "lBRKB", 600n, [], { pool: null })]);
+    // One line per asset: the wallet owns m1 on lXAG, so lXAG offers that line and no second lock.
+    const s = snap([col(0, "lXAU", 800n, [theirs]), col(1, "lXAG", 500n, [mine]), col(2, "lBRKB", 600n, [], { pool: null })]);
     expect(keys(s, 100n * USD)).toEqual([
       ["allowance:t1:1", "50 USDrf left this month"],
       ["line:m1", "ok"],
-      ["lock:1", "You hold 0 lXAG"],
       ["lock:0", "ok"],
     ]);
     const lock = sendSources(s, 100n * USD).find((x) => x.key === "lock:0");
@@ -54,7 +54,8 @@ describe("sendSources", () => {
   });
   it("sources the wallet cannot use now stay listed with the reason", () => {
     const stale = col(0, "lXAU", 800n, [line("m1", ME, [], 950n * USD)], { price: { price: 2_000n * USD, created: 0, expiry: 1, fresh: false } });
-    expect(keys(snap([stale], false), 100n * USD)).toEqual([["line:m1", "Price is stale: spending paused"], ["lock:0", "The issuer has not enabled your wallet"]]);
+    expect(keys(snap([stale], false), 100n * USD)).toEqual([["line:m1", "Price is stale: spending paused"]]);
+    expect(keys(snap([col(0, "lXAU", 800n, [])], false), 100n * USD)).toEqual([["lock:0", "The issuer has not enabled your wallet"]]);
     const owes = col(0, "lXAU", 800n, [line("m1", ME, [], 950n * USD)]);
     expect(keys(snap([owes]), 100n * USD)[0]).toEqual(["line:m1", "50 USDrf can be drawn now"]);
     const frozen = col(0, "lXAU", 800n, [line("t1", KIN, [card(ME, 300n * USD, 0n, true)])]);
