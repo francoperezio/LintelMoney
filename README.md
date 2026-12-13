@@ -1,13 +1,152 @@
-# Lintel
+# Lintel Business Model
 
-Lock tokenized gold and open a dollar credit line on Cardano. Send dollars from the line to any address, and the gold stays yours. What is sent becomes a dollar debt on the line, due on the date chosen at opening; the issuer buys the gold back only if its price falls past the liquidation line or the debt is still open a grace period after the due date.
+**Liquidity without selling the token.**
+
+Lintel is a lending platform on Cardano for people who hold tokenized assets. Whoever holds a token (gold, silver, Berkshire Hathaway shares or rental cars) posts it as collateral and receives a loan in USDrf, RealFi's stablecoin. That way they get dollars without selling the token and keep earning whatever it yields. RealFi provides liquidity only when there is a loan, so the tokenizer can offer loans to all its clients without putting up its own money. If someone defaults, the tokenizer buys back its own token at a discount and the token is never auctioned on the open market, so the liquidation does not drag the price down. Lintel earns a share of the interest and 1% of the debt when a position has to be liquidated. Aave already uses this mechanism on Ethereum with Horizon. We bring it to Cardano and to smaller tokenizers, which today cannot lend to their clients when they want to grow.
+
+**Validated with real customers.** We interviewed two tokenizers:
+
+- **Mercado Cripto** (Argentina, rental cars, 200 clients): if 10% of its clients ask for a loan at the same time, it can no longer cover them with its own liquidity.
+- **DOB Protocol** (Chile, tokenizes revenue from real-world infrastructure): confirmed that the bottleneck is the exit, because few buyers understand illiquid assets, and that someone has to back the asset before lending. That is exactly what the tokenizer's buyback and RealFi as anchor lender solve.
+
+**Learn more**
+
+*Interviews with real customers*
+
+- [Mercado Cripto](https://github.com/francoperezio/LintelMoney/blob/main/docs/mercado_crypto_interview.pdf) (PDF)
+- [DOB Protocol](https://github.com/francoperezio/LintelMoney/blob/main/docs/DOB_protocol_interview.pdf) (PDF)
+
+*About the project*
+
+- [Business Model Canvas](https://github.com/francoperezio/LintelMoney/blob/main/docs/business_model_canvas.pdf) (PDF)
+- [Pitch deck](https://github.com/francoperezio/LintelMoney/blob/main/docs/pitch_deck.pdf) (PDF)
 
 Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library).
 
 - Live app, on preprod: [lintelmoney.vercel.app](https://lintelmoney.vercel.app) · no wallet needed: [`/app/demo`](https://lintelmoney.vercel.app/app/demo) · tour by actor: [`/app/judges`](https://lintelmoney.vercel.app/app/judges)
-- Pitch: [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) · Business Model Canvas: [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) · market validation: [`docs/mercado_crypto_interview.pdf`](docs/mercado_crypto_interview.pdf)
 
 ![Landing](docs/screens/landing.png)
+
+**The gap it fills.** Tokenizing an asset is easy now; reselling it is not. Nobody wants to buy a token they won't be able to sell later, and that is the bottleneck of tokenization today. Demand for loans against tokenized assets already exists: Aave's tokenized gold market hit its USD 25 million debt ceiling. What is missing is lending capacity.
+
+| Who | What they gain that they don't have today |
+|---|---|
+| **Tokenizer** | Loans for all its clients without using its balance sheet, and control over its token's price |
+| **Borrower** | Dollars without selling the token, while still earning what it yields |
+| **RealFi** | USDrf in circulation, no idle capital, and a guaranteed buyer for the collateral |
+| **Cardano** | New issuers and real-world assets as collateral: gold, silver, Berkshire Hathaway and cars |
+
+**We don't promise fixed yield: lenders earn only when their capital is working.**
+
+## How it works
+
+The **borrower** is the tokenizer's client who takes the loan and posts their token as collateral.
+
+1. **Collateral.** The token holder posts it as collateral and receives a loan in USDrf for part of its value.
+2. **The token keeps working for the borrower.** While it is held as collateral, the borrower keeps the token's benefits. If the token pays yield (for example, rental income), each month's yield is automatically deducted from the installment.
+3. **On-demand liquidity.** RealFi commits a credit line. Funds are drawn only when a loan is approved; until then, its money keeps earning where it is.
+4. **Repayment.** The borrower repays principal plus interest. The interest is split between RealFi and Lintel.
+5. **Default.** If the borrower doesn't pay, or the debt reaches the asset's liquidation threshold, a penalty is applied on the debt. The penalty has two parts: the tokenizer's **buyback discount** and **Lintel's fee** (1% of the debt). The tokenizer that issued the token pays the debt plus the fee in USDrf and, in exchange, receives the portion of the token worth the debt plus the full penalty. That way it keeps its whole discount: Lintel's fee is paid by the borrower and does not come out of the tokenizer's profit. The borrower keeps the rest of their token. Since the token is never auctioned on the open market, nobody dumps it at a lower price: the tokenizer keeps control over its token's price and avoids the volatility a liquidation would cause.
+
+**Example.** A gold token (lXAU) is worth 100 and 60 is lent against it. With interest, the borrower owes 70 and defaults. The penalty is 6% of the debt: a 5% buyback discount for the tokenizer and a 1% fee for Lintel.
+
+- The tokenizer pays 70.7: 70 goes back to the pool and settles the debt (principal plus interest, split as in a normal repayment) and 0.7 is Lintel's fee.
+- In exchange it receives the portion of the token worth 74.2. It earns 3.5, which is 5% of the debt.
+- The borrower keeps the rest of their token, worth 25.8.
+
+RealFi does not take part in the discount: it earns from interest, not from liquidations.
+
+## Rules per asset
+
+Lintel accepts two kinds of tokens as collateral: those with a public price and those that generate income. The tokenizer's buyback is what makes it possible to work with both. Each asset has its own maximum loan, liquidation threshold and buyback discount, as in Aave: the more volatile assets, and those without a market, lend less and leave a larger discount to the tokenizer.
+
+| Asset | Type | Maximum loan | Liquidated when debt reaches | Buyback discount | Total penalty (with Lintel's 1%) |
+|---|---|---|---|---|---|
+| Gold (lXAU) | Public price | 70% | 80% | 5% | 6% |
+| Silver (lXAG) | Public price | 55% | 65% | 8% | 9% |
+| Berkshire Hathaway shares (lBRKB) | Public price | 60% | 70% | 7% | 8% |
+| Rental cars | Generates income | 50% | 65% | 12% (to be validated with Mercado Cripto) | 13% |
+
+Loan and threshold percentages: of the token's value. Discount and penalty percentages: of the debt.
+
+**The gap between maximum loan and threshold** is 10 points for public-price assets and 15 for cars, because they have no market price: their valuation is less precise and they are harder to sell, so they need a wider buffer.
+
+**Differences between the two types:**
+
+- **Valuation.** Public-price assets are valued at market price, through an oracle. Income-generating assets are valued by the tokenizer, backed by verifiable income; there, the buyback commitment works as a price floor.
+- **Benefit for the borrower.** With public-price assets, they keep exposure to the asset's upside. With income-generating assets, each month's income reduces their installment.
+
+**Contract safety rule.** For each asset, threshold × (1 + buyback discount + fee) must be below 100%: that way, at the threshold, the token is enough to cover the debt and the full penalty. All four pass today:
+
+| Asset | Calculation | Result |
+|---|---|---|
+| lXAU | 80% × 1.06 | 84.8% |
+| lXAG | 65% × 1.09 | 70.9% |
+| lBRKB | 70% × 1.08 | 75.6% |
+| Cars | 65% × 1.13 | 73.5% |
+
+In the code, the buyback discount is called `liquidation_bonus`, the standard name in DeFi.
+
+## Validation: the mechanism already works on Ethereum
+
+Aave, the largest lending protocol, launched Horizon in 2025, its market for tokenized real-world assets. Horizon uses permissioned liquidations: for some assets, only wallets approved by the issuer can receive the collateral in a liquidation, and the issuer redeems it. It is the same mechanism Lintel proposes. Lintel brings it to Cardano and to tokenizers that don't yet have the scale of the funds using Horizon today.
+
+Liquidating to the issuer also solves a compliance issue DOB Protocol raised: many tokens restrict who can buy them, so not every buyer can be used in a liquidation. The issuer, on the other hand, can always hold its own token.
+
+Gold's parameters are in line with the market: 70/80 sits between Aave (70/75) and Arch Lending (75/90), and the 6% total penalty matches the bonus Aave uses for tokenized gold.
+
+**Market references**
+
+- Aave, tokenized gold market (XAUt): hit its USD 25 million debt ceiling, according to a Chaos Labs assessment. [Source](https://crypto.news/tokenized-gold-productive-collateral-in-crypto-lending/)
+- Aave, tokenized gold (XAUt): loans up to 70%, liquidation at 75%, 6% liquidation bonus. [Source](https://governance.aave.com/t/arfc-add-xaut-to-aave-v3-core-instance/22385/5)
+- Aave V4, tokenized gold (PAXG): maximum liquidation bonus of 6.5%. [Source](https://governance.aave.com/t/arfc-onboard-paxg-to-the-global-dollar-hub-in-aave-v4-ethereum/25340/4)
+- Aave Horizon, HINC fund: 8% penalty; only wallets approved by the fund receive the collateral. [Source](https://cryptoslate.com/?p=587222)
+- Sky (formerly MakerDAO): 13% penalty; any surplus goes back to the owner. [Source](https://community-development.makerdao.com/en/learn/governance/param-liquidation-penalty)
+- Arch Lending, tokenized gold: loans up to 75%, margin call at 85%, liquidation at 90%. [Source](https://archlending.com/blog/arch-lending-adds-pax-gold-and-tether-gold-as-loan-collateral/)
+
+## Why it's irresistible
+
+### For Cardano
+
+- **Brings new issuers to the network.** For issuers not yet on Cardano, we handle issuance with CIP-113.
+- **Adds real-world assets as collateral.** Gold, silver, Berkshire Hathaway shares and income-generating assets such as rental cars bring locked value to the network and volume to a native stablecoin.
+- **Reaches non-technical users.** The wallet-style mobile front end lets anyone use a loan backed by a real asset, without knowing anything about DeFi.
+
+### For tokenizers
+
+- **They can grow without running out of liquidity.** The problem doesn't depend on size: it shows up when they want to scale. A tokenizer can cover the first loans on its own, but not hundreds of clients at once. With Lintel they offer liquidity without using their balance sheet and only need funds to buy back the few positions that default.
+- **They protect their token's price.** The buyback keeps the collateral from being dumped on the open market and pushing the price down.
+- **They buy back their own asset at a discount** (5% to 12% of the debt, depending on the asset) and resell it to their network of buyers at a margin. The discount is theirs in full: Lintel's fee is paid by the borrower.
+- **They unlock their bottleneck.** Their clients get liquidity without selling and without losing the token's yield, and the token becomes more attractive to buy because you can borrow against it.
+- **They launch with everything explained.** Lintel provides the same launch kit to every tokenizer: an in-app simulator (how much you can borrow, how much you pay, what happens if you don't pay) and ready-made materials so each tokenizer can present it to its clients under its own brand.
+
+### For RealFi
+
+- **USDrf adoption.** Every Lintel loan puts USDrf into circulation.
+- **No idle capital.** With on-demand liquidity, funds only go out when there is a loan to use them.
+- **Limited risk and fast recovery.** Loans are overcollateralized and the collateral already has a guaranteed buyer, so it is recovered without auctions.
+- **No operational burden.** Lintel originates, manages and liquidates the loans.
+- **Sound yield.** No fixed rate is promised: lenders earn when their capital is working. It is the Aave, Compound and Liqwid model, and it avoids what brought down Anchor on Terra.
+
+### For Lintel
+
+- **A fee on the interest** of every loan.
+- **A 1% liquidation fee** on the debt in every default, paid by the borrower as part of the penalty.
+- **CIP-113 issuance service** for issuers not yet on Cardano (potential revenue line).
+- **Light balance sheet.** We don't put up our own capital or keep tokens that are hard to sell.
+
+## Real case: Mercado Cripto
+
+We interviewed Mercado Cripto, a rental car tokenizer with 200 clients. Today it receives few loan requests because it is still small, and it can cover them with its own liquidity. But if 10% of its clients asked for a loan, that would be 20 loans at the same time, and it could no longer fund them. That is the ceiling a tokenizer hits when it wants to scale, and that is where Lintel comes in: RealFi provides the liquidity, the tokenizer only buys back on default, and its clients keep earning their token's yield.
+
+[Read the full interview](https://github.com/francoperezio/LintelMoney/blob/main/docs/mercado_crypto_interview.pdf) (PDF).
+
+## Principles
+
+- We don't promise fixed yield.
+- We accept assets with a public price or with verifiable income.
+- Lintel's fee does not come out of the tokenizer's discount: the incentive to buy back stays intact.
+- If there is a liquidation, the borrower keeps the part of their token that doesn't cover the debt or the penalty.
 
 ## Deploy it from your fork
 
@@ -132,7 +271,7 @@ The user screens (borrow, loan, send, pay, receive) need a wallet: Lace on prepr
 | **Completeness** | Three live markets on preprod (lXAU, lXAG, lBRKB), a web app per role (borrower, lender, operator, issuer), and a demo wallet so anyone can try it without an extension. Every deployment transaction is below. | [lintelmoney.vercel.app](https://lintelmoney.vercel.app), [`/app/demo`](https://lintelmoney.vercel.app/app/demo), [Deployed on preprod](#deployed-on-preprod) |
 | **Protocol security** | 192 Aiken tests, 129 of them attacks that must fail. Ten attacks are also submitted as real transactions to a devnet and rejected by the node, each next to an honest control that passes. | [`spec/lending.md`](spec/lending.md#threat-model-and-assumptions), [Attacks rejected by the node](#attacks-rejected-by-the-node), [`off-chain/src/attacks.integration.test.ts`](off-chain/src/attacks.integration.test.ts) |
 | **cardano-init and ContractsLibrary** | Generated with cardano-init (first commit). Two ContractsLibrary Settings instances per market (the issuer's KYC list, the market's risk), the CIP-113 core and transfer rules, and `registerWithdrawalScript` from `@contracts-library/meshjs`. | [`off-chain/src/setup.ts`](off-chain/src/setup.ts), [`on-chain/validators/rwa.ak`](on-chain/validators/rwa.ak) |
-| **Business** | Lintel keeps 10% of the interest of every loan and 1% of the debt of every liquidation, both read from each market's Settings on chain, with CIP-113 issuance for new issuers as a possible third source. | [Business model](#business-model) |
+| **Business** | Lintel keeps 10% of the interest of every loan and 1% of the debt of every liquidation, both read from each market's Settings on chain, with CIP-113 issuance for new issuers as a possible third source. | [Business model](#lintel-business-model) |
 
 ### Evidence on preprod
 
@@ -219,10 +358,6 @@ The same 1,000 USDrf line at a 50% target in each pool:
 At the liquidation price the issuer pays the 1,000 owed to the pool plus Lintel's 1% fee to the reserve, and takes token worth the debt plus its buyback discount and the fee; the rest of the token stays with the owner. Only the issuer liquidates, as in Aave Horizon, where liquidation is permissioned and the issuer of the real-world asset buys it back.
 
 Borrowed at the full max LTV, a line is liquidated after a fall of `1 - max_ltv / threshold`: 12.5% on lXAU, 15.4% on lXAG, 14.3% on lBRKB. 1,000 USDrf owed for 30 days at 6% (lXAU) becomes 1,004.93.
-
-## Business model
-
-Tokenizers offer their clients loans against their tokens without putting up liquidity: RealFi lends USDrf from the pool, and on default the tokenizer buys its own token back at a discount, so it is never dumped on an open market. Lintel keeps 10% of the interest and 1% of the debt of each liquidation; each 1,000,000 USDrf outstanding brings about 7,000 a year. CIP-113 issuance for new issuers is a possible third source. The full model, the unit economics and the Mercado Cripto case are in [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf).
 
 ## Deployed on preprod
 
