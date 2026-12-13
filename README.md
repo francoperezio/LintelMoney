@@ -2,9 +2,126 @@
 
 Lock tokenized gold and open a dollar credit line on Cardano. Send dollars from the line to any address, and the gold stays yours. What is sent becomes a dollar debt on the line, due on the date chosen at opening; the issuer buys the gold back only if its price falls past the liquidation line or the debt is still open a grace period after the due date.
 
-Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library). Live on preprod: three markets (lXAU, lXAG, lBRKB) against test USDrf.
+Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library).
+
+- Live app, on preprod: [lintelmoney.vercel.app](https://lintelmoney.vercel.app) · no wallet needed: [`/app/demo`](https://lintelmoney.vercel.app/app/demo) · tour by actor: [`/app/judges`](https://lintelmoney.vercel.app/app/judges)
+- Pitch: [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) · Business Model Canvas: [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf)
 
 ![Landing](docs/screens/landing.png)
+
+## Deploy it from your fork
+
+Everything runs through [`just`](https://just.systems). The commands below were run end to end on 2026-12-13: `just build` on a fresh clone, and the whole deployment (core, issuer, three markets) on a local Yaci devnet. The preprod deployment in this repo was made with the same recipes.
+
+### What you need
+
+| Tool | Version used | For |
+|---|---|---|
+| [`just`](https://just.systems) | 1.39 | every command |
+| [Aiken](https://aiken-lang.org/installation-instructions) | v1.1.24 (pinned in `on-chain/aiken.toml`) | the validators and the blueprint |
+| Node.js | 23 | off-chain, frontend, devnet test |
+| [Yaci DevKit](https://devkit.yaci.xyz) (`npm install -g @bloxbean/yaci-devkit`) | optional | the devnet tests; without it they skip and `just test` still passes |
+
+### 1. Build, test, run
+
+```bash
+cp .env.example .env.local   # a provider key for preprod is already in it
+just build                   # on-chain first (writes blueprint/plutus.json), then off-chain, then the frontend
+just test                    # Aiken tests, off-chain tests, frontend build, and the attacks on a devnet
+just frontend                # http://localhost:3000
+```
+
+`just build` comes first on a fresh clone: the CLI and the app read the blueprint it bundles.
+
+With only this, the app reads the live preprod deployment recorded in [`deployments/preprod.json`](deployments/preprod.json): markets, prices and lines show, and Lace on preprod signs. The demo wallet and the test tokens are paid by the operator and issuer keys, so locally they need your own deployment (step 2); on the live app they work as they are.
+
+### 2. Your own deployment on preprod
+
+Two wallets sign: the **operator** (`MNEMONIC`) deploys the core and the markets, the **issuer** (`ISSUER_MNEMONIC`) issues the tokens and keeps the KYC list. Put both seed phrases (24 words, space-separated) in `.env.local`. Only the operator needs faucet funds; it pays the issuer's.
+
+Every recipe below is `just -f off-chain/Justfile <recipe>`; the block sets `j` as a shortcut. A step already on chain prints `· done`, so any command can be run again after a failure.
+
+```bash
+j() { just -f off-chain/Justfile "$@"; }
+
+rm deployments/preprod.json          # ours; the CLI writes yours
+j status                             # prints the operator and issuer addresses
+```
+
+Send test ADA to the operator address from the [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet), then:
+
+```bash
+j send-ada <operator address> 3000 12   # the deployment needs several ADA-only UTxOs
+j send-ada <issuer address> 300 4
+
+j core-deploy                        # CIP-113 core: 5 transactions
+j issuer-launch                      # the issuer's KYC Settings
+j token-register                     # lXAU, the first collateral token
+j faucet-usdrf                       # test USDrf for the operator
+j oracle-launch                      # lXAU price feed, follows PAX Gold on CoinGecko
+j market-deploy                      # prints: issuer-allow script:<hash>
+j issuer-allow script:<hash>         # the issuer enables the market script
+j issuer-apply                       # waits about 2 minutes for the delay, then applies
+j market-create                      # the pool, seeded with 100 USDrf
+```
+
+The other two markets, same steps with `MARKET=<ticker>` on the market recipes:
+
+```bash
+j asset-create lXAG && j market-add lXAG
+MARKET=lXAG j oracle-launch "" kinesis-silver    # follows a CoinGecko id
+MARKET=lXAG j market-deploy                      # prints its script hash
+j issuer-allow script:<hash> && j issuer-apply
+MARKET=lXAG j market-create
+
+j asset-create lBRKB && j market-add lBRKB
+MARKET=lBRKB j oracle-launch 500                 # a fixed USD price
+MARKET=lBRKB j market-deploy
+j issuer-allow script:<hash> && j issuer-apply
+MARKET=lBRKB j market-create
+
+j markets                            # the three pools, read from chain
+```
+
+Then `just build && just frontend`: the app now runs on your deployment, the demo wallet at `/app/demo` is funded by your operator, and Issuer → Test tokens hands out your tokens.
+
+| Day to day | Recipe |
+|---|---|
+| What is deployed, lines and balances | `j status` · `j markets` · `j assets` |
+| Republish a price (the app also does it when a feed is over an hour old) | `MARKET=<ticker> j oracle-publish [usd]` |
+| Give a wallet tokens from the CLI | `j issuer-allow <key hash>` · `j issuer-apply` · `j asset-mint <ticker> <key hash> <qty>` |
+| Change a market's rate or risk | `j market-propose <field> <value>` · `j market-apply` · `j sync` |
+| Every recipe | `just -f off-chain/Justfile --list` |
+
+### 3. On a local devnet instead
+
+```bash
+just -f devnet/Justfile dev          # a persistent Yaci devnet; writes its URLs into .env. Leave it running
+```
+
+In another terminal, run step 2 without the `rm` and without the faucet: the deployment goes to `deployments/devnet.json` and `core-deploy` funds the operator itself, so run `j core-deploy` first and `j send-ada <issuer address> 300 4` right after it. `just -f devnet/Justfile clean` stops the devnet and clears `.env`. The app itself reads `deployments/preprod.json`, so the devnet is for the contracts and the CLI.
+
+### 4. Host the app
+
+The app is a Next.js project in `frontend/` that also reads `off-chain/`, `blueprint/` and `deployments/` from the repo root. On Vercel: import the fork, set the root directory to `frontend`, and add the variables of `.env.local` (`DEMETER_API_KEY`, `MNEMONIC`, `ISSUER_MNEMONIC`; `ANTHROPIC_API_KEY` or `XAI_API_KEY` for Ask your data). The off-chain library is built before the app, so the build command is:
+
+```bash
+npm --prefix ../off-chain install && npm --prefix ../off-chain run build && next build
+```
+
+Commit your `deployments/preprod.json` first: the build reads it.
+
+## Screens
+
+| Lintel · markets | Lintel · one market |
+|---|---|
+| ![Markets](docs/screens/admin.png) | ![Market](docs/screens/admin-market.png) |
+| **Lender · deposits** | **Issuer · panel** |
+| ![Lender](docs/screens/provider.png) | ![Issuer](docs/screens/issuer.png) |
+
+The user screens (borrow, loan, send, pay, receive) need a wallet: Lace on preprod, or the demo wallet at [`/app/demo`](https://lintelmoney.vercel.app/app/demo). `/app/judges` walks through every actor:
+
+![For judges](docs/screens/judges.png)
 
 ## At a glance: criteria and evidence
 
@@ -15,7 +132,7 @@ Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 
 | **Completeness** | Three live markets on preprod (lXAU, lXAG, lBRKB), a web app per role (borrower, lender, operator, issuer), and a demo wallet so anyone can try it without an extension. Every deployment transaction is below. | [lintelmoney.vercel.app](https://lintelmoney.vercel.app), [`/app/demo`](https://lintelmoney.vercel.app/app/demo), [Deployed on preprod](#deployed-on-preprod) |
 | **Protocol security** | 192 Aiken tests, 129 of them attacks that must fail. Ten attacks are also submitted as real transactions to a devnet and rejected by the node, each next to an honest control that passes. | [`spec/lending.md`](spec/lending.md#threat-model-and-assumptions), [Attacks rejected by the node](#attacks-rejected-by-the-node), [`off-chain/src/attacks.integration.test.ts`](off-chain/src/attacks.integration.test.ts) |
 | **cardano-init and ContractsLibrary** | Generated with cardano-init (first commit). Two ContractsLibrary Settings instances per market (the issuer's KYC list, the market's risk), the CIP-113 core and transfer rules, and `registerWithdrawalScript` from `@contracts-library/meshjs`. | [`off-chain/src/setup.ts`](off-chain/src/setup.ts), [`on-chain/validators/rwa.ak`](on-chain/validators/rwa.ak) |
-| **Business** | Lintel keeps 10% of the interest of every loan and 1% of the debt of every liquidation, both read from each market's Settings on chain, plus issuance and white-label fees per tokenizer. | [Business model](#business-model) |
+| **Business** | Lintel keeps 10% of the interest of every loan and 1% of the debt of every liquidation, both read from each market's Settings on chain, with CIP-113 issuance for new issuers as a possible third source. | [Business model](#business-model) |
 
 ### Evidence on preprod
 
@@ -137,35 +254,15 @@ Redeployed 2026-12-13. Everything below is derived from [`deployments/preprod.js
 | lBRKB mock oracle policy | `b931db674a16d11bc3f8253bef3112dc36bcba5334afbba4c309eef8` |
 | lBRKB market Settings policy | `50a322b6b168896d8e537dbc0c717289ea4d6724510c6541058f2449` |
 
-## Screens
-
-| Lintel · markets | Lintel · one market |
-|---|---|
-| ![Markets](docs/screens/admin.png) | ![Market](docs/screens/admin-market.png) |
-| **Lender · deposits** | **Issuer · panel** |
-| ![Lender](docs/screens/provider.png) | ![Issuer](docs/screens/issuer.png) |
-
-The user screens (borrow, loan, send, pay, receive) need Lace connected on preprod. `/app/judges` walks through every actor:
-
-![For judges](docs/screens/judges.png)
-
-## Run it
-
-```bash
-cp .env.example .env.local   # fill in the provider key
-just build                   # on-chain first, so the blueprint exists
-just test
-just frontend                # http://localhost:3000
-```
-
 ## Docs
 
 Everything in [`docs/`](docs/). A new document gets a row here.
 
 | Document | What it holds |
 |---|---|
+| [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) | The pitch deck, 12 pages |
+| [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) | The Business Model Canvas on one page. It wins where it differs from `business-model.md` |
 | [`docs/business-model.md`](docs/business-model.md) | The business model, the unit economics and the Mercado Cripto case |
-| [`docs/EN_business_model_canvas.pdf`](docs/EN_business_model_canvas.pdf) · [`ES`](docs/ES_business_model_canvas.pdf) | The Business Model Canvas on one page, in English and Spanish. It wins where it differs from `business-model.md` |
 | [`docs/transfer.puml`](docs/transfer.puml) | Source of the "A transfer, end to end" diagram |
 | [`docs/screens/`](docs/screens/) | Screenshots used in this README |
 

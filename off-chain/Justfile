@@ -59,6 +59,7 @@ markets: _install
     npx tsx src/cli.ts markets
 faucet-usdrf amount="1000000": _install
     npx tsx src/cli.ts faucet-usdrf {{amount}}
+# The operator pays ada to an address, split in n outputs. Works before core-deploy.
 send-ada address ada n="5": _install
     npx tsx src/cli.ts send-ada {{address}} {{ada}} {{n}}
 issuer-allow credential: _install
@@ -66,8 +67,9 @@ issuer-allow credential: _install
 issuer-apply: _install
     npx tsx src/cli.ts issuer-apply
 # The mock feed: launch it, then republish from CoinGecko (or a fixed USD price).
-oracle-launch usd="": _install
-    npx tsx src/cli.ts oracle-launch {{usd}}
+# source is a CoinGecko id the feed follows (lXAU defaults to pax-gold); with a source, usd may stay "".
+oracle-launch usd="" source="": _install
+    npx tsx src/cli.ts oracle-launch "{{usd}}" {{source}}
 oracle-publish usd="": _install
     npx tsx src/cli.ts oracle-publish {{usd}}
 market-deploy delay="60000": _install

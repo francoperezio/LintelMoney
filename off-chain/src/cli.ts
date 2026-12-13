@@ -238,8 +238,11 @@ async function main() {
       return;
     }
     case "send-ada": {
-      // Operator pays `ada` to `address`, split in `n` outputs (seeds for a new wallet).
-      const s = op(), n = Number(args[2] ?? 5), each = units(arg(1, "ada")) / BigInt(n);
+      // Operator pays `ada` to `address`, split in `n` outputs (seeds for a new wallet, or its own before core-deploy).
+      // It needs no deployment: without one the transaction is built on a placeholder core that nothing reads.
+      const none: Ref = { txHash: "00".repeat(32), outputIndex: 0 };
+      const s = dep ? op() : stockyFor(a, { network, networkId: loaded.env.networkId, core: setup.coreConfig([none, none, none, none]), operator: opKey.keyHash, usdrf: { tag: "usdrf", name: "USDrf", decimals: DEC }, collateral: COLLATERAL, txs: {} }, a.operator);
+      const n = Number(args[2] ?? 5), each = units(arg(1, "ada")) / BigInt(n);
       const { output } = await import("@meshsdk/core");
       await runParts(s, "send-ada", Array.from({ length: n }, () => output({ address: arg(0, "address"), value: { lovelace: each } })) as never);
       return;

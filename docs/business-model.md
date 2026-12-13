@@ -1,6 +1,6 @@
 # Business model
 
-The one-page canvas is [`EN_business_model_canvas.pdf`](EN_business_model_canvas.pdf) (in Spanish: [`ES_business_model_canvas.pdf`](ES_business_model_canvas.pdf)). Where this page and the canvas differ, the canvas is right.
+The one-page canvas is [`business_model_canvas.pdf`](business_model_canvas.pdf) and the pitch is [`pitch_deck.pdf`](pitch_deck.pdf). Where this page and the canvas differ, the canvas is right.
 
 ## In one sentence
 
