@@ -153,14 +153,15 @@ export function writeDeployment(dep: Deployment) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Wait until the provider shows `hash` and, if given, an output of it at `address`. */
+/** Wait until the provider shows `hash` and, if given, lists an output of it among `address`'s UTxOs
+ *  (Blockfrost's address index can lag its tx index, so read-after-write on a script address needs this). */
 export async function waitTx(provider: ChainProvider, hash: string, address?: string, timeoutMs = 600_000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     await sleep(provider instanceof YaciProvider ? 1000 : 5000);
     try {
-      const outs = await provider.fetchUTxOs(hash);
-      if (outs.length && (!address || outs.some((u) => u.output.address === address))) return;
+      const outs = address ? (await provider.fetchAddressUTxOs(address)).filter((u) => u.input.txHash === hash) : await provider.fetchUTxOs(hash);
+      if (outs.length) return;
     } catch { /* not indexed yet */ }
   }
   throw new Error(`tx ${hash} not seen after ${timeoutMs / 1000} s`);

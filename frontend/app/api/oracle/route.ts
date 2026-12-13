@@ -45,7 +45,8 @@ export async function POST() {
       const usd = d.oracle.source ? await setup.fetchUsd(d.oracle.source.id, process.env.COINGECKO_API_KEY) : FIXED[ticker];
       if (!usd) { skipped[ticker] = "no source and no fixed price"; continue; }
       done[ticker] = await s.send(await s.build("oracle-publish", await setup.publishPriceParts(s, setup.priceFrom(usd, SCALE))));
-      await waitTx(provider, done[ticker]);
+      // The next feed is paid from this tx's change: wait until the wallet's address shows it.
+      await waitTx(provider, done[ticker], await wallet.getChangeAddress());
     }
     return Response.json({ done, skipped });
   } catch (cause) {

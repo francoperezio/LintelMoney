@@ -30,9 +30,12 @@ export async function POST(request: Request) {
   const s = new Stocky({ deployment: DEPLOYMENT, provider, network: "preprod", wallet });
   const owner = { kind: "key" as const, hash: keyHash };
   const txs: Record<string, string> = {};
-  const step = async (label: string, parts: Parameters<Stocky["build"]>[1]) => {
+  // The next step spends the wallet's change and reads the settings back, so wait until both addresses show the tx.
+  const me = await wallet.getChangeAddress();
+  const step = async (label: string, parts: Parameters<Stocky["build"]>[1], address?: string) => {
     txs[label] = await s.send(await s.build(label, parts));
-    await waitTx(provider, txs[label]);
+    await waitTx(provider, txs[label], me);
+    if (address) await waitTx(provider, txs[label], address);
   };
   try {
     const asset = (await s.assets()).find((a) => a.ticker === (ticker ?? s.issuer.collateral.ticker));
@@ -43,11 +46,11 @@ export async function POST(request: Request) {
     if (!holder(issuer.current)) {
       // A change already pending is folded in, as the CLI does: the new holder is added to it.
       const base = issuer.next ?? issuer.current;
-      if (!holder(base)) await step("issuer-allow", await setup.proposeKycParts(s, { holders: [...base.holders, owner] }));
+      if (!holder(base)) await step("issuer-allow", await setup.proposeKycParts(s, { holders: [...base.holders, owner] }), s.issuer.settings.address);
       issuer = await s.readIssuer();
       // The CLI's margin: the node must be past nextApply before the apply's validity starts.
       if (issuer.nextApply !== null) await sleep(Math.max(0, issuer.nextApply - Date.now() + 65_000));
-      await step("issuer-apply", await setup.applyKycParts(s));
+      await step("issuer-apply", await setup.applyKycParts(s), s.issuer.settings.address);
     }
     await step("token-mint", await setup.mintCollateralParts(s, owner, MINT * 10n ** BigInt(asset.decimals), asset));
     return Response.json({ txs });
