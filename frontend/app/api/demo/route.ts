@@ -10,7 +10,10 @@ import { serverProvider } from "../../../lib/server";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const ADA = 30_000_000n;
+// Two outputs: one pays, the other (5 ada alone) is the collateral of every transaction with a script. The library
+// keeps it out of the inputs, so a demo wallet always has one.
+const ADA = 25_000_000n;
+const COLLATERAL = 5_000_000n;
 const words = () => (process.env.MNEMONIC ?? "").trim().split(/\s+/).filter(Boolean);
 
 export function GET() {
@@ -30,7 +33,7 @@ export async function POST(request: Request) {
     const fund = async () => {
       const wallet = await makeWallet(provider, 0, words());
       const s = new Stocky({ deployment: DEPLOYMENT, provider, network: "preprod", wallet });
-      return s.send(await s.build("demo-fund", [output({ address, value: { lovelace: ADA } })] as never));
+      return s.send(await s.build("demo-fund", [output({ address, value: { lovelace: ADA } }), output({ address, value: { lovelace: COLLATERAL } })] as never));
     };
     // The operator also publishes prices (/api/oracle), so its UTxOs can be spent under us: wait for the
     // indexer to catch up and rebuild once.

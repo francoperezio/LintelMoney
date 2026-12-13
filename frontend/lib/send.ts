@@ -1,6 +1,7 @@
 // Send money: where the dollars can come from, in the order the screen lists them.
 // Pure: reads the snapshot, computes nothing the library or quote.ts does not.
 import { formatUnits } from "./assets";
+import { t } from "./i18n";
 import { debtLimit, lineAvailable, scoped, type Line, type LineCard, type MarketColumn, type MarketSnapshot } from "./market";
 import { planOptions } from "./quote";
 
@@ -21,10 +22,10 @@ const usd = (s: MarketSnapshot, q: bigint) => `${formatUnits(q, s.tokens.stable.
 
 /** Why the market cannot lend `amount` now, or undefined. */
 function paused(s: MarketSnapshot, m: MarketColumn, amount: bigint): string | undefined {
-  if (!m.pool) return "No pool yet";
-  if (!m.price) return "No price yet";
-  if (!m.price.fresh) return "Price is stale: spending paused";
-  if (amount > m.pool.cash) return `The pool holds ${usd(s, m.pool.cash)}`;
+  if (!m.pool) return t("No pool yet");
+  if (!m.price) return t("No price yet");
+  if (!m.price.fresh) return t("Price is stale: spending paused");
+  if (amount > m.pool.cash) return t("The pool holds {amount}", { amount: usd(s, m.pool.cash) });
 }
 
 /** Every source for `amount`: the wallet's lines, then one lock option per market (cheapest rate first). `limit`: the line a lock opens, at least `amount`. */
@@ -39,7 +40,7 @@ export function sendSources(s: MarketSnapshot, amount: bigint, limit = amount): 
     const raise = m.price?.fresh && amount > available && amount <= room ? lineFor(line.debt + amount, line.debt + amount, s.tokens.stable.decimals) : null;
     const self = raise ? -1 : line.cards.findIndex((c) => c.holder.hash === me.keyHash && !c.frozen && c.available >= amount);
     const full = self < 0 && !line.cards.some((c) => c.holder.hash === me.keyHash) && line.cards.length >= MAX_CARDS;
-    const disabled = paused(s, m, amount) ?? (amount > available && !raise ? `${usd(s, room > 0n ? room : 0n)} can be drawn now: add collateral in Manage my line` : full ? `This line is full` : undefined);
+    const disabled = paused(s, m, amount) ?? (amount > available && !raise ? t("{amount} can be drawn now: add collateral in Manage my line", { amount: usd(s, room > 0n ? room : 0n) }) : full ? t("This line is full") : undefined);
     return { kind: "line" as const, key: `line:${line.id}`, market: m.ix, ticker: m.ticker, line, rateBps: m.pool!.rateBpsYear, available, self: self < 0 ? null : self, raise, disabled };
   }));
   const held = (m: MarketColumn) => s.assets.find((a) => a.asset.unit === m.collateral.unit)?.held ?? 0n;
@@ -48,7 +49,7 @@ export function sendSources(s: MarketSnapshot, amount: bigint, limit = amount): 
   const { options } = planOptions(limit, markets.filter((m) => !owns(m)).map((m) => ({ name: String(m.ix), held: held(m), price: m.price?.price ?? 0n, settings: m.settings.current })));
   const locks: Source[] = options.map((o) => {
     const m = markets.find((x) => String(x.ix) === o.name)!;
-    const disabled = !me.roles.holder ? "The issuer has not enabled your wallet" : paused(s, m, amount) ?? (o.enough || amount <= 0n ? undefined : `You hold ${formatUnits(o.held, m.collateral.decimals)} ${m.ticker}`);
+    const disabled = !me.roles.holder ? t("The issuer has not enabled your wallet") : paused(s, m, amount) ?? (o.enough || amount <= 0n ? undefined : t("You hold {qty} {ticker}", { qty: formatUnits(o.held, m.collateral.decimals), ticker: m.ticker }));
     return { kind: "lock" as const, key: `lock:${m.ix}`, market: m.ix, ticker: m.ticker, rateBps: m.settings.current.rateBpsYear, qty: o.qty, held: o.held, stopPrice: o.stopPrice, liquidationPrice: o.liquidationPrice, disabled };
   });
   // ponytail: one person per line in the UI for now; spending another owner's allowance stays on-chain only.

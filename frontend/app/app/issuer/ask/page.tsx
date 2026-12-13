@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
+import { dateLocale, getLang, t } from "../../../../lib/i18n";
 import { summarize, type Chart } from "../../../../lib/issuer";
 import type { MarketSnapshot } from "../../../../lib/market";
 import { Dots } from "../../shell";
@@ -21,18 +22,18 @@ export default function Ask() {
 function Chat({ s }: { s: MarketSnapshot }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const first = useSearchParams().get("q"), asked = useRef(false);
-  const busy = turns.some((t) => t.status === "busy");
+  const busy = turns.some((x) => x.status === "busy");
 
   async function ask(question: string) {
     const q = question.trim();
     if (!q || busy) return;
     const id = Date.now();
     setTurns((ts) => [...ts, { id, question: q, status: "busy" }]);
-    const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q, data: summarize(s) }) }).catch(() => null);
+    const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q, data: summarize(s), lang: getLang() }) }).catch(() => null);
     const body = (await r?.json().catch(() => null)) as { answer?: string; chart?: Chart | null; reason?: string } | null;
     const next: Turn = r?.ok && body?.answer ? { id, question: q, status: "ok", answer: body.answer, chart: body.chart ?? null }
       : { id, question: q, status: "error", reason: body?.reason ?? "The assistant did not answer" };
-    setTurns((ts) => ts.map((t) => (t.id === id ? next : t)));
+    setTurns((ts) => ts.map((x) => (x.id === id ? next : x)));
   }
   // A question handed over by the Panel (?q=) is asked once.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -40,30 +41,30 @@ function Chat({ s }: { s: MarketSnapshot }) {
 
   return (
     <>
-      <Top back="/app/issuer" title="Your data" />
+      <Top back="/app/issuer" title={t("Your data")} />
       {turns.length === 0 && (
         <div className="i-bubble ai">
-          <p>Ask about your tokens in Lintel today: supply, what is locked in loans, what is borrowed against it, and the state of the lines.</p>
+          <p>{t("Ask about your tokens in Lintel today: supply, what is locked in loans, what is borrowed against it, and the state of the lines.")}</p>
           <Suggestions onAsk={(q) => void ask(q)} disabled={busy} />
         </div>
       )}
       <ol className="i-chat" aria-live="polite">
-        {turns.map((t) => (
-          <li key={t.id}>
-            <p className="i-bubble me">{t.question}</p>
-            {t.status === "busy" && <p className="i-bubble ai" role="status">Reading the figures<Dots /></p>}
-            {t.status === "error" && <p className="i-bubble ai err" role="alert">{t.reason}</p>}
-            {t.status === "ok" && <Answer answer={t.answer} chart={t.chart} />}
+        {turns.map((x) => (
+          <li key={x.id}>
+            <p className="i-bubble me">{x.question}</p>
+            {x.status === "busy" && <p className="i-bubble ai" role="status">{t("Reading the figures")}<Dots /></p>}
+            {x.status === "error" && <p className="i-bubble ai err" role="alert">{t(x.reason)}</p>}
+            {x.status === "ok" && <Answer answer={x.answer} chart={x.chart} />}
           </li>
         ))}
       </ol>
-      <Tech label="Where does it come from?" rows={[
-        ["Source", "Chain reads on Cardano Preprod"],
-        ["As of", new Date(s.asOf).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC"],
-        ["Covers", "Current figures only; no history is stored"],
-        ["Sent to the model", "Supply, locked, borrowed, lines by state and price per asset"],
+      <Tech label={t("Where does it come from?")} rows={[
+        [t("Source"), t("Chain reads on Cardano Preprod")],
+        [t("As of"), new Date(s.asOf).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC"],
+        [t("Covers"), t("Current figures only; no history is stored")],
+        [t("Sent to the model"), t("Supply, locked, borrowed, lines by state and price per asset")],
       ]} />
-      <div className="l-foot i-askfoot"><AskForm base onAsk={(q) => void ask(q)} disabled={busy} placeholder={turns.length ? "Ask something else" : "Ask a question"} /></div>
+      <div className="l-foot i-askfoot"><AskForm base onAsk={(q) => void ask(q)} disabled={busy} placeholder={turns.length ? t("Ask something else") : t("Ask a question")} /></div>
     </>
   );
 }

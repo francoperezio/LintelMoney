@@ -1,10 +1,10 @@
 /* Lintel design system. Every class is prefixed `l-`; each view's CSS uses its own prefix. Tokens follow pitch/prototype.md §10. */
 :root {
-  /* Base gris clara, tarjetas blancas y un solo color de marca (the prototype's "Formas" palette). */
-  --porton: #18432F; --porton-osc: #0E2A1D; --bronce: #18432F; --cal: #F2F2F7; --hierro: #1C1C1E; --ink2: #3A3A3C; --mut: #6C6C70; --mut2: #AEAEB2;
-  --tinte: #E5E5EA; --linea: #E5E5EA; --alerta: #A35400; --alerta-f: #FFF0DD; --peligro: #B42318; --peligro-f: #FDE6E2; --pos: #1E8E4E;
-  --fondo: #E7E7EC; --off: #E5E5EA; --m: 16px; --ac-t: #F3EFDF;
-  --grad: linear-gradient(135deg, #18432F 0%, #3F7A4C 55%, #A9C46A 100%);
+    /* Brand kit palette (public/brand): bright orange on whites and neutral greys. --porton fills, --porton-t is the orange for text. */
+  --porton: #F96400; --porton-osc: #E25D02; --porton-t: #AA450D; --bronce: #F96400; --cal: #F2F2F2; --hierro: #1A1A1A; --ink2: #3D3D3D; --mut: #6B6B6B; --mut2: #A6A6A6;
+  --tinte: #E6E6E6; --linea: #E6E6E6; --alerta: #8A5A00; --alerta-f: #FFF0DD; --peligro: #B42318; --peligro-f: #F9E7E7; --pos: #2A7147;
+  --fondo: #E6E6E6; --off: #E6E6E6; --m: 16px; --ac-t: #FFFFFF;
+  --grad: linear-gradient(135deg, #F96400 0%, #E25D02 55%, #C24E05 100%);
   --shadow: 0 1px 2px rgba(28,28,30,.04); --shadow-nav: 0 10px 30px -8px rgba(28,28,30,.18);
   --sp1: 4px; --sp2: 8px; --sp3: 12px; --sp4: 16px; --sp5: 24px; --sp6: 32px;
   --r1: 14px; --r2: 20px; --r3: 24px;
@@ -19,7 +19,7 @@ body { font-family: var(--font); font-variant-numeric: tabular-nums; color: var(
 :focus-visible { outline: 2px solid var(--bronce); outline-offset: 2px; }
 .l-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .l-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em; overflow-wrap: anywhere; }
-a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction links in the accent, not the browser blue */
+a.l-mono { color: var(--porton-t); text-underline-offset: 2px; } /* transaction links in the accent, not the browser blue */
 
 /* Frame: judge bar on top (viewport media queries), then the app (container `app`: its width decides sidebar or bottom nav,
    so the same screens fit the phone frame). Fixed layers (tabbar, toast, signing sheet) live outside the container. */
@@ -29,25 +29,25 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-iso { width: 26px; height: 22px; } .l-logo { height: 17px; width: auto; }
 .l-symbol { display: inline-flex; }
 /* Judge bar: dark, role pills with an icon, device switch, For judges and the wallet. */
-.l-strip { background: #17181A; color: #F2F2F7; padding: 10px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.l-strip > .l-brand { color: #F3EFDF; }
-.l-roles { display: flex; gap: 4px; background: #26272A; padding: 4px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.l-strip { background: #121212; color: #F2F2F2; padding: 10px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.l-strip > .l-brand { color: #FFFFFF; } .l-strip > .l-brand .l-iso { color: var(--porton); }
+.l-roles { display: flex; gap: 4px; background: #1E1E1E; padding: 4px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .l-roles::-webkit-scrollbar { display: none; }
-.l-role { border: 0; background: transparent; color: #D1D1D6; border-radius: 999px; padding: 6px 16px 6px 8px; display: flex; align-items: center; gap: 10px; text-align: left; min-height: 44px; white-space: nowrap; text-decoration: none; }
-.l-role:hover { background: #323336; }
-.l-role .ri { width: 32px; height: 32px; border-radius: 50%; background: #323336; display: grid; place-items: center; }
-.l-role b { display: block; font-weight: 600; font-size: 15px; line-height: 18px; } .l-role small { display: block; font-size: 12px; color: #8E8E93; line-height: 15px; }
-.l-role[aria-current="page"] { background: #F2F2F7; color: #1C1C1E; } .l-role[aria-current="page"] .ri { background: #E5E5EA; } .l-role[aria-current="page"] small { color: #6C6C70; }
+.l-role { border: 0; background: transparent; color: #C7C7C7; border-radius: 999px; padding: 6px 16px 6px 8px; display: flex; align-items: center; gap: 10px; text-align: left; min-height: 44px; white-space: nowrap; text-decoration: none; }
+.l-role:hover { background: #2A2A2A; }
+.l-role .ri { width: 32px; height: 32px; border-radius: 50%; background: #2A2A2A; display: grid; place-items: center; }
+.l-role b { display: block; font-weight: 600; font-size: 15px; line-height: 18px; } .l-role small { display: block; font-size: 12px; color: #9A9A9A; line-height: 15px; }
+.l-role[aria-current="page"] { background: #F2F2F2; color: #1A1A1A; } .l-role[aria-current="page"] .ri { background: #E6E6E6; } .l-role[aria-current="page"] small { color: #6B6B6B; }
 .l-strip-side { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
-.l-disp { display: none; gap: 2px; background: #26272A; padding: 3px; border-radius: 999px; }
-.l-disp button { border: 0; background: none; color: #D1D1D6; border-radius: 999px; height: 34px; padding: 0 12px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
-.l-disp button[aria-pressed="true"] { background: #F2F2F7; color: #1C1C1E; }
+.l-disp { display: none; gap: 2px; background: #1E1E1E; padding: 3px; border-radius: 999px; }
+.l-disp button { border: 0; background: none; color: #C7C7C7; border-radius: 999px; height: 34px; padding: 0 12px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.l-disp button[aria-pressed="true"] { background: #F2F2F2; color: #1A1A1A; }
 .l-mode { display: flex; } .l-mode button[aria-pressed="true"] { background: var(--porton); color: #fff; }
 .l-jlink, .l-wbtn { min-height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; border: 0; }
-.l-jlink { color: #A1A1A6; background: none; }
-.l-jlink:hover, .l-jlink[aria-current="page"] { color: #F2F2F7; background: #26272A; }
-.l-wbtn { background: #F2F2F7; color: #1C1C1E; }
-.l-wbtn.alt { background: #26272A; color: #F2F2F7; }
+.l-jlink { color: #9A9A9A; background: none; }
+.l-jlink:hover, .l-jlink[aria-current="page"] { color: #F2F2F2; background: #1E1E1E; }
+.l-wbtn { background: #F2F2F2; color: #1A1A1A; }
+.l-wbtn.alt { background: #1E1E1E; color: #F2F2F2; }
 .l-wbtn:disabled { opacity: .6; cursor: default; }
 .l-jnote { padding: var(--sp2) var(--sp3); border-radius: var(--r1); background: var(--peligro-f); color: var(--peligro); font-size: 14px; }
 @media (max-width: 899px) { .l-roles { order: 3; flex-basis: 100%; } .l-role { flex: 1 0 auto; } .l-role small { display: none; } .l-logo { display: none; } }
@@ -141,12 +141,12 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-info .eb { font-size: 13px; font-weight: 500; color: var(--mut); }
 .l-info h2 { font-size: 38px; line-height: 42px; letter-spacing: -.03em; font-weight: 700; }
 .l-info p:last-child { font-size: 15px; line-height: 22px; color: var(--mut); }
-.l-phone { width: 418px; height: 872px; border-radius: 64px; background: #1D1D1F; padding: 14px; position: relative; flex: none; transform-origin: top center; box-shadow: 0 0 0 2px #2C2C2E, 0 40px 80px -32px rgba(0,0,0,.45), 0 16px 32px -16px rgba(0,0,0,.3); }
-.l-phone::before, .l-phone::after { content: ""; position: absolute; width: 4px; background: #2C2C2E; border-radius: 2px; }
-.l-phone::before { left: -4px; top: 168px; height: 64px; box-shadow: 0 88px 0 #2C2C2E; }
+.l-phone { width: 418px; height: 872px; border-radius: 64px; background: #1A1A1A; padding: 14px; position: relative; flex: none; transform-origin: top center; box-shadow: 0 0 0 2px #2A2A2A, 0 40px 80px -32px rgba(0,0,0,.45), 0 16px 32px -16px rgba(0,0,0,.3); }
+.l-phone::before, .l-phone::after { content: ""; position: absolute; width: 4px; background: #2A2A2A; border-radius: 2px; }
+.l-phone::before { left: -4px; top: 168px; height: 64px; box-shadow: 0 88px 0 #2A2A2A; }
 .l-phone::after { right: -4px; top: 208px; height: 96px; }
 .l-screen { width: 390px; height: 844px; border-radius: 50px; overflow: hidden; background: var(--cal); position: relative; display: flex; flex-direction: column; transform: translateZ(0); }
-.l-island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #0B0B0C; z-index: 32; }
+.l-island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #121212; z-index: 32; }
 .l-sbar { height: 54px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 30px 0 44px; font-size: 16px; font-weight: 600; }
 .l-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
 .l-scroll::-webkit-scrollbar { display: none; }
@@ -340,7 +340,7 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 /* Featured card: the brand gradient with the isotype pattern (Pattern) on its right half. */
 .l-feat { position: relative; isolation: isolate; overflow: hidden; background: var(--grad); color: #fff; border-radius: var(--r3); padding: 16px; min-height: 132px; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; }
 .l-feat b { font-size: 18px; line-height: 22px; font-weight: 700; letter-spacing: -.02em; }
-.l-feat span { align-self: flex-start; background: #fff; color: #1C1C1E; font-size: 14px; font-weight: 600; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; }
+.l-feat span { align-self: flex-start; background: #fff; color: #1A1A1A; font-size: 14px; font-weight: 600; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; }
 .l-pattern { position: absolute; inset: 0; width: 100%; height: 100%; color: #fff; opacity: .2; z-index: -1; -webkit-mask-image: linear-gradient(115deg, transparent 30%, #000 72%); mask-image: linear-gradient(115deg, transparent 30%, #000 72%); }
 
 /* ---------- Kit (ui/kit.tsx): the prototype's secondary screens ---------- */

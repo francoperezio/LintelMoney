@@ -3,6 +3,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
+import { t as tr } from "../../../../lib/i18n";
 import type { MarketSnapshot } from "../../../../lib/market";
 import { withdrawalFor } from "../../../../lib/quote";
 import { amount, Sign } from "../../shell";
@@ -28,32 +29,32 @@ function Withdraw({ s }: { s: MarketSnapshot }) {
   const pick = options.find((o) => o.pct === part) ?? options.at(-1);
   return (
     <Flow success={() => ({
-      title: `You withdrew ${amount(sent.current, t)}`,
-      subtitle: `From the ${m.ticker} pool.`,
-      actions: [{ label: "Back to my deposits", href: "/app/provider" }],
+      title: tr("You withdrew {amount}", { amount: amount(sent.current, t) }),
+      subtitle: tr("From the {ticker} pool.", { ticker: m.ticker }),
+      actions: [{ label: tr("Back to my deposits"), href: "/app/provider" }],
     })}>
-      <Top back="/app/provider" title="Withdraw" />
-      <h2 className="l-q">From where and how much?</h2>
-      <Segmented label="Market" value={ix} onChange={(v) => { setIx(v); setPart(null); }} options={s.markets.map((x) => ({ value: x.ix, label: shortName(x) }))} />
-      {!p ? <Notice title="No pool yet">The operator has not created this market&apos;s pool.</Notice> : <>
-        {options.length > 0 && <Chips label="How much" value={pick?.pct} onPick={setPart}
-          options={options.map((o) => ({ value: o.pct, label: o.pct === 100 ? "All" : usd(o.paid, t) }))} />}
+      <Top back="/app/provider" title={tr("Withdraw")} />
+      <h2 className="l-q">{tr("From where and how much?")}</h2>
+      <Segmented label={tr("Market")} value={ix} onChange={(v) => { setIx(v); setPart(null); }} options={s.markets.map((x) => ({ value: x.ix, label: shortName(x) }))} />
+      {!p ? <Notice title={tr("No pool yet")}>{tr("The operator has not created this market's pool.")}</Notice> : <>
+        {options.length > 0 && <Chips label={tr("How much")} value={pick?.pct} onPick={setPart}
+          options={options.map((o) => ({ value: o.pct, label: o.pct === 100 ? tr("All") : usd(o.paid, t) }))} />}
         <div className="l-two">
-          <Mini icon={<AssetChip ticker={m.ticker} />} label="You have" value={`${t.ticker} ${usd(value, t)}`} />
-          <Mini icon={<AssetChip ticker={t.ticker} />} label="Free today" value={`${t.ticker} ${usd(p.cash, t)}`} />
+          <Mini icon={<AssetChip ticker={m.ticker} />} label={tr("You have")} value={`${t.ticker} ${usd(value, t)}`} />
+          <Mini icon={<AssetChip ticker={t.ticker} />} label={tr("Free today")} value={`${t.ticker} ${usd(p.cash, t)}`} />
         </div>
-        {value > p.cash && <p className="l-hint">Dollars lent to borrowers come back to the pool as they repay.</p>}
+        {value > p.cash && <p className="l-hint">{tr("Dollars lent to borrowers come back to the pool as they repay.")}</p>}
         <Tech rows={[
-          ["You can withdraw up to", `${t.ticker} ${usd(max, t)}`],
-          ["Lent out", "Comes back as borrowers repay"],
-          ["Shares to burn", pick ? `${usd(pick.shares, m.share)} ${m.share.ticker}` : "—"],
-          ["Share value", amount(p.shareValue, t)],
-          ["Pool", `${m.ticker} market`],
-          ["Action", "Withdraw"],
+          [tr("You can withdraw up to"), `${t.ticker} ${usd(max, t)}`],
+          [tr("Lent out"), tr("Comes back as borrowers repay")],
+          [tr("Shares to burn"), pick ? `${usd(pick.shares, m.share)} ${m.share.ticker}` : "—"],
+          [tr("Share value"), amount(p.shareValue, t)],
+          [tr("Pool"), tr("{ticker} market", { ticker: m.ticker })],
+          [tr("Action"), "Withdraw"],
         ]} />
         <div className="l-pie">
-          <Sign label={pick ? `Withdraw ${t.ticker} ${usd(pick.paid, t)}` : "Withdraw"} market={m.ix}
-            problem={m.shares <= 0n ? `You hold no ${m.ticker} deposit` : !pick ? "The pool has no free cash for that yet" : null}
+          <Sign label={pick ? tr("Withdraw {amount}", { amount: `${t.ticker} ${usd(pick.paid, t)}` }) : tr("Withdraw")} market={m.ix}
+            problem={m.shares <= 0n ? tr("You hold no {ticker} deposit", { ticker: m.ticker }) : !pick ? tr("The pool has no free cash for that yet") : null}
             build={(st) => { sent.current = pick!.paid; return st.withdraw(pick!.shares); }} />
         </div>
       </>}

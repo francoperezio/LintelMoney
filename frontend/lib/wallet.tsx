@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { toHoldings, type Holding } from "./assets";
+import { t } from "./i18n";
 import type { Wallet } from "./market";
 
 // A user is a wallet: signing in is connecting Lace (CIP-30). There are no accounts.
@@ -77,9 +78,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       // Mesh wraps the wallet's error as a JSON dump with the stack; show one line.
       const message = cause instanceof Error ? cause.message : "";
       setError(
-        /context invalidated/i.test(message) ? "Lace was reloaded or updated. Reload this page and connect again."
-        : /refus|declin|cancel|reject/i.test(message) ? "The connection was declined in Lace."
-        : "Lace did not connect. Reload the page and try again.",
+        /context invalidated/i.test(message) ? t("Lace was reloaded or updated. Reload this page and connect again.")
+        : /refus|declin|cancel|reject/i.test(message) ? t("The connection was declined in Lace.")
+        : t("Lace did not connect. Reload the page and try again."),
       );
       console.error(cause);
       setStatus("error");
@@ -103,7 +104,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } catch (cause) {
       console.error(cause);
       api.current = null;
-      setError("The demo wallet did not open. Reload the page and try again.");
+      setError(t("The demo wallet did not open. Reload the page and try again."));
       setStatus("error");
     }
   }, [refresh]);

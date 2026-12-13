@@ -2,6 +2,7 @@
 // What the Lintel (operator) screens share: price per token, line tones and owner labels.
 
 import { short } from "../../../lib/assets";
+import { t as tr } from "../../../lib/i18n";
 import { scoped, type LineState, type MarketColumn, type MarketSnapshot } from "../../../lib/market";
 import { usd } from "../provider/shared";
 import "./admin.css";
@@ -11,7 +12,7 @@ export { Flow, usd, WithSnapshot } from "../provider/shared";
 export const TONE: Record<LineState, "ok" | "warn" | "bad"> = { healthy: "ok", watch: "warn", liquidatable: "bad" };
 export const WORDS: Record<LineState, string> = { healthy: "Healthy", watch: "Spending stopped", liquidatable: "Can be liquidated" };
 export const owner = (key: string) => <span className="l-mono" title={key}>{short(key, 6, 4)}</span>;
-export const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
+export const lines = (n: number) => tr(n === 1 ? "{n} line" : "{n} lines", { n });
 
 /** The market's price in USDrf per whole collateral token, or a dash. */
 export function priceText(s: MarketSnapshot, m: MarketColumn) {

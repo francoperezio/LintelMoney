@@ -14,6 +14,7 @@ import { Icon } from "../icons";
 import { DoneContext, useApp } from "../shell";
 import { Empty, Notice, Row, Success, useToast, type Action } from "../ui";
 import { loadActivity, type Movement } from "../../../lib/activity";
+import { dateLocale, t as tr } from "../../../lib/i18n";
 
 export const RECEIPT = (hash: string) => `/app/user/receipt/${hash}`;
 
@@ -24,7 +25,7 @@ export const money = (q: bigint, t: Token) => formatShort(q, t.decimals, 2);
 export const num = (q: bigint, t: Token) => Number(q) / 10 ** t.decimals;
 export const fmt = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const units = (text: string, t: Token) => parseUnits(text.replace(",", "."), t.decimals) ?? 0n;
-export const date = (d: Date | number) => new Date(d).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export const date = (d: Date | number) => new Date(d).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** The snapshot with a wallet on Preprod, or the screen that says what is missing. */
 export function Gate({ children }: { children: (s: MarketSnapshot) => ReactNode }) {
@@ -32,7 +33,7 @@ export function Gate({ children }: { children: (s: MarketSnapshot) => ReactNode 
   const wallet = useWallet();
   // A Flow's success lives here, above the panels: the reload after a transaction can unmount the panel that signed it.
   const [done, setDone] = useState<Done | null>(null);
-  if (done) return <Success title={done.title} subtitle={done.subtitle} hash={done.hash} actions={[{ label: "View receipt", href: RECEIPT(done.hash), alt: true }, ...done.next]} />;
+  if (done) return <Success title={done.title} subtitle={done.subtitle} hash={done.hash} actions={[{ label: tr("View receipt"), href: RECEIPT(done.hash), alt: true }, ...done.next]} />;
   return <ShowDone.Provider value={setDone}><Gated market={market} connected={connected} networkId={networkId} wallet={wallet}>{children}</Gated></ShowDone.Provider>;
 }
 
@@ -40,14 +41,14 @@ type Done = { title: string; subtitle?: ReactNode; next: Action[]; hash: string 
 const ShowDone = createContext<((d: Done) => void) | null>(null);
 
 function Gated({ market, connected, networkId, wallet, children }: Pick<ReturnType<typeof useApp>, "market" | "connected" | "networkId"> & { wallet: ReturnType<typeof useWallet>; children: (s: MarketSnapshot) => ReactNode }) {
-  if (market.status === "error") return <Notice tone="bad" title="The chain did not answer">{market.reason}</Notice>;
-  if (market.status === "none") return <Empty title="No market deployed">This network has no Lintel market yet.</Empty>;
+  if (market.status === "error") return <Notice tone="bad" title={tr("The chain did not answer")}>{market.reason}</Notice>;
+  if (market.status === "none") return <Empty title={tr("No market deployed")}>{tr("This network has no Lintel market yet.")}</Empty>;
   const s = market.snapshot;
   if (s.wallet) return <>{children(s)}</>;
   const gate = connected && networkId !== 0
-    ? <Notice title="Switch Lace to Preprod">Lintel runs on the Cardano test network. Change the network in Lace and come back.</Notice>
-    : <Empty title="Connect Lace" action={<button type="button" className="l-btn" onClick={() => void wallet.connect()} disabled={wallet.status === "connecting"}>{wallet.status === "connecting" ? "Connecting…" : "Connect Lace"}</button>}>
-        {wallet.error ?? "Your balance, loans and assets live in your wallet."}
+    ? <Notice title={tr("Switch Lace to Preprod")}>{tr("Lintel runs on the Cardano test network. Change the network in Lace and come back.")}</Notice>
+    : <Empty title={tr("Connect Lace")} action={<button type="button" className="l-btn" onClick={() => void wallet.connect()} disabled={wallet.status === "connecting"}>{wallet.status === "connecting" ? tr("Connecting…") : tr("Connect Lace")}</button>}>
+        {wallet.error ?? tr("Your balance, loans and assets live in your wallet.")}
       </Empty>;
   return gate;
 }
@@ -66,15 +67,16 @@ export const perUnit = (m: MarketColumn) => (m.price ? valueOf(10n ** BigInt(m.c
 export const targetBps = (m: MarketColumn) => (m.settings.current.maxLtvBps < 5000n ? m.settings.current.maxLtvBps : 5000n);
 
 /** Most the wallet could borrow on `m` with what it holds, at the plan target, within the pool's cash; or why not. */
-export function capOf(s: MarketSnapshot, m: MarketColumn): { cap: bigint; reason?: string } {
+export function capOf(s: MarketSnapshot, m: MarketColumn): { cap: bigint; reason?: string; /** The reason is the wallet's own line on this asset. */ lined: boolean } {
   const held = heldOf(s, m);
   const cap = m.price && m.pool ? (() => { const c = maxDebt(held, m.price.price, { ...m.settings.current, maxLtvBps: targetBps(m) }); return c < m.pool.cash ? c : m.pool.cash; })() : 0n;
-  const reason = !m.pool ? "No pool yet" : !m.price?.fresh ? "No fresh price"
+  const lined = Boolean(m.pool && m.price?.fresh && m.lines.some((l) => l.ownerKey === s.wallet?.keyHash));
+  const reason = !m.pool ? tr("No pool yet") : !m.price?.fresh ? tr("No fresh price")
     // One line per asset per wallet (enforced here, not on-chain): more on the same asset goes through that line.
-    : m.lines.some((l) => l.ownerKey === s.wallet?.keyHash) ? `You already have a ${m.ticker} line`
-    : !s.wallet?.roles.holder ? "Not enabled by the issuer" : held === 0n ? "No free collateral"
-    : cap <= 0n ? "The pool is empty" : undefined;
-  return { cap: reason ? 0n : cap, reason };
+    : lined ? tr("You already have a {ticker} line", { ticker: m.ticker })
+    : !s.wallet?.roles.holder ? tr("Not enabled by the issuer") : held === 0n ? tr("No free collateral")
+    : cap <= 0n ? tr("The pool is empty") : undefined;
+  return { cap: reason ? 0n : cap, reason, lined };
 }
 
 // The suggested plan of a line: the term the owner picked (12 months by default) from when they picked it.
@@ -107,8 +109,8 @@ export function Flow({ title, subtitle, next = [], children }: { title: string; 
   const show = useContext(ShowDone);
   const [hash, setHash] = useState<string | null>(null);
   const toast = useToast();
-  if (hash) return <Success title={title} subtitle={subtitle} hash={hash} actions={[{ label: "View receipt", href: RECEIPT(hash), alt: true }, ...next]} />;
-  return <DoneContext.Provider value={(label, h) => { if (show) show({ title, subtitle, next, hash: h }); else setHash(h); toast(`${label}: on-chain`); }}>{children}</DoneContext.Provider>;
+  if (hash) return <Success title={title} subtitle={subtitle} hash={hash} actions={[{ label: tr("View receipt"), href: RECEIPT(hash), alt: true }, ...next]} />;
+  return <DoneContext.Provider value={(label, h) => { if (show) show({ title, subtitle, next, hash: h }); else setHash(h); toast(tr("{label}: on-chain", { label })); }}>{children}</DoneContext.Provider>;
 }
 
 const ADDRESS = /^addr_test1[0-9a-z]+$/;
@@ -133,13 +135,13 @@ export const movIcon = (x: Movement) => (x.label?.includes("repay") ? "pay" : x.
 export const movAmount = (x: Movement, t: Token) => (x.net === 0n ? "" : `${x.net > 0n ? "+" : "−"}${money(x.net > 0n ? x.net : -x.net, t)}`);
 
 /** Movement rows that open their receipt. `time` shows the hour instead of the date (for lists already grouped by day). */
-export function MovementRows({ list, t, empty = "No movements yet.", time }: { list: Movement[] | null | "error"; t: Token; empty?: string; time?: boolean }) {
-  if (list === null) return <p className="l-hint" role="status">Reading the chain…</p>;
-  if (list === "error") return <p className="l-hint">The chain provider did not answer. Try again in a moment.</p>;
+export function MovementRows({ list, t, empty = tr("No movements yet."), time }: { list: Movement[] | null | "error"; t: Token; empty?: string; time?: boolean }) {
+  if (list === null) return <p className="l-hint" role="status">{tr("Reading the chain…")}</p>;
+  if (list === "error") return <p className="l-hint">{tr("The chain provider did not answer. Try again in a moment.")}</p>;
   if (!list.length) return <p className="l-hint">{empty}</p>;
   return <>{list.map((x) => (
     <Row key={x.hash} chip={<span className="l-ficha"><Icon name={movIcon(x)} size={18} /></span>} name={x.title} href={RECEIPT(x.hash)}
-      sub={time ? new Date(x.time).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC" : date(x.time)}
+      sub={time ? new Date(x.time).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC" : date(x.time)}
       value={movAmount(x, t)} />
   ))}</>;
 }

@@ -6,8 +6,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 
 import { formatUnits, short } from "../../lib/assets";
+import { dateLocale, t } from "../../lib/i18n";
 import { actionBlock, errorText, loadMarket, stockyFor, type Block, type LineState, type MarketState, type Need, type Stocky, type Token } from "../../lib/market";
 import { useWallet, WalletProvider } from "../../lib/wallet";
+import { LangToggle } from "../lang";
 import { Icon } from "./icons";
 import { activeHref, roleOf, ROLES, type RoleNav } from "./nav";
 import { addressUrl, SigningSheet, ToastProvider, TxLink, txUrl } from "./ui/feedback";
@@ -46,14 +48,14 @@ export function useApp(): App {
 
 export const amount = (quantity: bigint, token: Token) => `${formatUnits(quantity, token.decimals)} ${token.ticker}`;
 export const percent = (bps: number | bigint) => `${formatUnits(BigInt(bps), 2)}%`;
-export const day = (ms: number) => new Date(ms).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" });
+export const day = (ms: number) => new Date(ms).toLocaleDateString(dateLocale(), { dateStyle: "medium", timeZone: "UTC" });
 
 const LINE_STATE: Record<LineState, [string, string]> = {
   healthy: ["Healthy", "ok"], watch: ["Spending stopped", "warn"], liquidatable: ["Can be liquidated", "bad"],
 };
 export function Health({ state }: { state: LineState }) {
   const [label, tone] = LINE_STATE[state];
-  return <span className={`l-status${tone === "ok" ? "" : ` ${tone}`}`}>{label}</span>;
+  return <span className={`l-status${tone === "ok" ? "" : ` ${tone}`}`}>{t(label)}</span>;
 }
 
 type Phase = { phase: "idle" } | { phase: "busy"; text: string } | { phase: "sent" | "done"; hash: string } | { phase: "error"; text: string };
@@ -89,10 +91,11 @@ export function Sign({ need = "wallet", label, summary, problem, build, market }
     <div className="l-signrow">
       {summary && <p className="l-p">{summary}</p>}
       <button type="button" className="l-btn" onClick={() => void go()} disabled={Boolean(blocked || problem) || state.phase === "busy" || state.phase === "sent"}>{label}</button>
-      {blocked ? <p className="l-hint">{blocked.reason}</p> : problem ? <p className={/^(Type|Choose|Pick) /.test(problem) ? "l-hint" : "l-err"}>{problem}</p> : null}
-      {state.phase === "busy" && <p className="l-hint" role="status">{state.text.replace(/…$/, "")}<Dots /></p>}
+      {blocked ? <p className="l-hint">{blocked.reason}</p> : problem ? <p className={/^(Type|Choose|Pick|Escribe|Elige|Digite|Escolha) /.test(problem) ? "l-hint" : "l-err"}>{problem}</p> : null}
+      {state.phase === "busy" && <p className="l-hint" role="status">{t(state.text).replace(/…$/, "")}<Dots /></p>}
       {state.phase === "busy" && state.text === SIGN_STEP && <SigningSheet />}
-      {(state.phase === "sent" || state.phase === "done") && <p className="l-hint" role="status">{state.phase === "sent" ? "Submitted, waiting for the chain:" : "On-chain:"} <TxLink hash={state.hash} />{state.phase === "sent" && <Dots />}</p>}
+      {state.phase === "busy" && state.text === DEMO_SIGN_STEP && <SigningSheet title={t("Signing with the demo wallet")} text={t("Signed in this page, no approval needed")} />}
+      {(state.phase === "sent" || state.phase === "done") && <p className="l-hint" role="status">{state.phase === "sent" ? t("Submitted, waiting for the chain:") : t("On-chain:")} <TxLink hash={state.hash} />{state.phase === "sent" && <Dots />}</p>}
       {state.phase === "error" && <p className="l-err" role="alert">{state.text}</p>}
     </div>
   );
@@ -100,6 +103,7 @@ export function Sign({ need = "wallet", label, summary, problem, build, market }
 
 /** The step text `sign` reports while Lace asks; `Sign` shows the signing sheet during it. */
 export const SIGN_STEP = "Sign in Lace…";
+const DEMO_SIGN_STEP = "Signing with the demo wallet…";
 
 /** Three dots that hop in turn while something is on its way. */
 export function Dots() {
@@ -119,7 +123,7 @@ export async function waitFor(hash: string, address?: string | null) {
       if ((await s.provider.fetchAddressUTxOs(address).catch(() => [])).some((u) => u.input.txHash === hash)) return;
     } else if ((await s.provider.fetchUTxOs(hash).catch(() => [])).length) return;
   }
-  throw new Error(`Not on-chain after five minutes: look up ${hash.slice(0, 10)}… in the explorer before trying again`);
+  throw new Error(t("Not on-chain after five minutes: look up {hash}… in the explorer before trying again", { hash: hash.slice(0, 10) }));
 }
 
 function Frame({ children }: { children: ReactNode }) {
@@ -178,7 +182,7 @@ function Frame({ children }: { children: ReactNode }) {
       const s = await stockyFor(preprod, ix);
       const built = await build(s, (await import("stocky-off-chain")).setup);
       // The demo wallet signs in the page: no Lace sheet to wait for.
-      step(wallet.kind === "demo" ? "Signing with the demo wallet…" : SIGN_STEP);
+      step(wallet.kind === "demo" ? DEMO_SIGN_STEP : SIGN_STEP);
       const hash = await s.send(built);
       return hash;
     },
@@ -194,7 +198,7 @@ function Frame({ children }: { children: ReactNode }) {
         {role && <Sidebar role={role} pathname={pathname} />}
         <main className="l-main">
           {wallet.error && <p className="l-jnote" role="alert">{wallet.error}</p>}
-          {connected && wallet.networkId !== 0 && <p className="l-jnote" role="alert">Switch Lace to Preprod: Lintel runs on the Cardano test network.</p>}
+          {connected && wallet.networkId !== 0 && <p className="l-jnote" role="alert">{t("Switch Lace to Preprod: Lintel runs on the Cardano test network.")}</p>}
           {app ? <AppContext.Provider value={app}>{children}</AppContext.Provider> : <Loader />}
         </main>
       </div>
@@ -206,33 +210,34 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <div className={`l-frame${role ? " has-side" : ""}${phone ? " is-phone" : ""}${role?.subs && !(Array.isArray(role.subs) ? role.subs : role.tabs.map((t) => t.href)).includes(pathname) ? " is-sub" : ""}`}>
       <header className="l-strip">
-        <Link href="/" className="l-brand" aria-label="Lintel, back to the landing"><Symbol /><Wordmark /></Link>
-        <nav className="l-roles" aria-label="See the app as">
+        <Link href="/" className="l-brand" aria-label={t("Lintel, back to the landing")}><Symbol /><Wordmark /></Link>
+        <nav className="l-roles" aria-label={t("See the app as")}>
           {ROLES.map((r) => (
             <Link key={r.key} href={`/app/${r.key}`} className="l-role" aria-current={role?.key === r.key ? "page" : undefined}>
-              <span className="ri"><Icon name={ROLE_ICON[r.key]} size={18} /></span><span><b>{r.title}</b><small>{r.sub}</small></span>
+              <span className="ri"><Icon name={ROLE_ICON[r.key]} size={18} /></span><span><b>{t(r.title)}</b><small>{t(r.sub)}</small></span>
             </Link>
           ))}
         </nav>
         <div className="l-strip-side">
-          <div className="l-disp" role="group" aria-label="Device">
+          <div className="l-disp" role="group" aria-label={t("Device")}>
             {(["phone", "desktop"] as const).map((d) => (
               <button key={d} type="button" aria-pressed={device === d} onClick={() => setDevice(d)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{d === "phone" ? <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></> : <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>}</svg>
-                {d === "phone" ? "Phone" : "Desktop"}
+                {d === "phone" ? t("Phone") : t("Desktop")}
               </button>
             ))}
           </div>
-          <div className="l-disp l-mode" role="group" aria-label="Wallet">
+          <div className="l-disp l-mode" role="group" aria-label={t("Wallet")}>
             <button type="button" aria-pressed={wallet.kind === "demo"} onClick={() => { if (wallet.kind !== "demo") window.location.assign("/app/demo"); }}>Demo</button>
             <button type="button" aria-pressed={wallet.status === "connected" && wallet.kind !== "demo"} onClick={() => {
               if (!wallet.installed) { window.open("https://www.lace.io", "_blank", "noopener"); return; }
               if (wallet.kind !== "demo") { if (wallet.status !== "connected") void wallet.connect(); return; }
               // Leaving the demo forgets its words, so ask first.
-              if (window.confirm("Leave the demo? This forgets the demo wallet in this browser.")) { wallet.disconnect(); void wallet.connect(); }
+              if (window.confirm(t("Leave the demo? This forgets the demo wallet in this browser."))) { wallet.disconnect(); void wallet.connect(); }
             }}>Lace</button>
           </div>
-          <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>For judges</Link>
+          <LangToggle className="l-disp l-mode" />
+          <Link href="/app/judges" className="l-jlink" aria-current={pathname === "/app/judges" ? "page" : undefined}>{t("For judges")}</Link>
           <div className="l-strip-acct"><Account /></div>
         </div>
       </header>
@@ -272,7 +277,7 @@ function Phone({ role, children }: { role: RoleNav | null; children: ReactNode }
   }, []);
   return (
     <div className="l-stage">
-      {role && <section className="l-info" aria-live="polite"><p className="eb">You are seeing the app as</p><h2>{role.title}</h2><p>{ROLE_DESC[role.key]}</p></section>}
+      {role && <section className="l-info" aria-live="polite"><p className="eb">{t("You are seeing the app as")}</p><h2>{t(role.title)}</h2><p>{t(ROLE_DESC[role.key]!)}</p></section>}
       <div className="l-phone" ref={ref}>
         <div className="l-screen">
           <div className="l-island" aria-hidden="true" />
@@ -308,14 +313,14 @@ function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
   const items = [...role.tabs, ...(role.section?.items ?? []), ...(role.cta && !role.subs ? [role.cta] : [])];
   const current = activeHref(pathname, items.map((i) => i.href));
   const link = (i: { href: string; label: string; icon: string }) => (
-    <Link key={i.href} href={i.href} className="l-navi" aria-current={current === i.href ? "page" : undefined}>{i.icon.startsWith("asset:") ? <AssetChip ticker={i.icon.slice(6)} /> : <Icon name={i.icon} />}{i.label}</Link>
+    <Link key={i.href} href={i.href} className="l-navi" aria-current={current === i.href ? "page" : undefined}>{i.icon.startsWith("asset:") ? <AssetChip ticker={i.icon.slice(6)} /> : <Icon name={i.icon} />}{t(i.label)}</Link>
   );
   return (
-    <aside className="l-side" aria-label={`${role.title} navigation`}>
-      <Link href="/" className="l-brand l-side-brand" aria-label="Lintel, back to the landing"><Symbol /><Wordmark /></Link>
-      {role.cta && <Link href={role.cta.href} className="l-btn l-side-cta" aria-current={current === role.cta.href ? "page" : undefined}><Icon name={role.cta.icon} />{role.cta.label}</Link>}
-      <nav aria-label={role.title}>{role.tabs.map(link)}</nav>
-      {role.section && <nav aria-label={role.section.title}><p className="l-side-h">{role.section.title}</p>{role.section.items.map(link)}</nav>}
+    <aside className="l-side" aria-label={t("{role} navigation", { role: t(role.title) })}>
+      <Link href="/" className="l-brand l-side-brand" aria-label={t("Lintel, back to the landing")}><Symbol /><Wordmark /></Link>
+      {role.cta && <Link href={role.cta.href} className="l-btn l-side-cta" aria-current={current === role.cta.href ? "page" : undefined}><Icon name={role.cta.icon} />{t(role.cta.label)}</Link>}
+      <nav aria-label={t(role.title)}>{role.tabs.map(link)}</nav>
+      {role.section && <nav aria-label={t(role.section.title)}><p className="l-side-h">{t(role.section.title)}</p>{role.section.items.map(link)}</nav>}
       <Account role={role} />
     </aside>
   );
@@ -334,20 +339,20 @@ function TabBar({ role, pathname }: { role: RoleNav; pathname: string }) {
   }, [open]);
   const layer = open && typeof document !== "undefined" ? document.getElementById("l-layer") : null;
   return (
-    <nav className="l-tabbar" aria-label={role.title}>
-      <div className="pill">{role.tabs.map((t) => <Link key={t.href} href={t.href} className="l-tab" aria-label={t.label} aria-current={current === t.href ? "page" : undefined}><Icon name={t.icon} size={22} /></Link>)}</div>
+    <nav className="l-tabbar" aria-label={t(role.title)}>
+      <div className="pill">{role.tabs.map((tab) => <Link key={tab.href} href={tab.href} className="l-tab" aria-label={t(tab.label)} aria-current={current === tab.href ? "page" : undefined}><Icon name={tab.icon} size={22} /></Link>)}</div>
       {role.more
-        ? <button type="button" className="more" aria-label={role.more.slice(0, 3).map((m) => m.label).join(", ")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="borrow" size={26} /></button>
-        : role.cta && <Link href={role.cta.href} className="more" aria-label={role.cta.label}><Icon name={role.cta.icon} size={26} /></Link>}
+        ? <button type="button" className="more" aria-label={role.more.slice(0, 3).map((m) => t(m.label)).join(", ")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="borrow" size={26} /></button>
+        : role.cta && <Link href={role.cta.href} className="more" aria-label={t(role.cta.label)}><Icon name={role.cta.icon} size={26} /></Link>}
       {/* The "+" sheet, in the frame's layer like the signing sheet. */}
       {layer && role.more && createPortal(
         <div className="l-scrim" onClick={() => setOpen(false)}>
           <div className="l-more" role="dialog" aria-modal="true" aria-labelledby="l-more-t" onClick={(e) => e.stopPropagation()}>
             <span className="asa" aria-hidden="true" />
-            <h2 id="l-more-t">What do you want to do?</h2>
+            <h2 id="l-more-t">{t("What do you want to do?")}</h2>
             {role.more.map((m, i) => (
               <Link key={m.href} href={m.href} className={`l-oph${i === 0 ? " pri" : ""}`} onClick={() => setOpen(false)} autoFocus={i === 0}>
-                <span className="c"><Icon name={m.icon} size={22} /></span><span><b>{m.label}</b><small>{m.sub}</small></span><Icon name="chevron" />
+                <span className="c"><Icon name={m.icon} size={22} /></span><span><b>{t(m.label)}</b><small>{t(m.sub)}</small></span><Icon name="chevron" />
               </Link>
             ))}
           </div>
@@ -378,13 +383,13 @@ function Account({ role }: { role?: RoleNav }) {
   if (!address) {
     const busy = wallet.status === "connecting";
     const way = wallet.installed
-      ? <button type="button" className={role ? "l-btn sm" : "l-wbtn"} onClick={() => void wallet.connect()} disabled={busy}>{busy ? "Connecting…" : "Connect Lace"}</button>
-      : <a className={role ? "l-btn sm" : "l-wbtn"} href="https://www.lace.io" target="_blank" rel="noreferrer">Install Lace</a>;
-    const demo = <Link className={role ? "l-btn sm alt" : "l-wbtn alt"} href="/app/demo">Try without a wallet</Link>;
+      ? <button type="button" className={role ? "l-btn sm" : "l-wbtn"} onClick={() => void wallet.connect()} disabled={busy}>{busy ? t("Connecting…") : t("Connect Lace")}</button>
+      : <a className={role ? "l-btn sm" : "l-wbtn"} href="https://www.lace.io" target="_blank" rel="noreferrer">{t("Install Lace")}</a>;
+    const demo = <Link className={role ? "l-btn sm alt" : "l-wbtn alt"} href="/app/demo">{t("Try without a wallet")}</Link>;
     if (!role) return null; // the strip's Demo / Lace switch is the way in
     return (
       <div className={`${where} off`}>
-        <span className="l-me-row"><span className="l-avatar" aria-hidden="true">{role.ident.letter}</span><span><b>{role.ident.name}</b><small>{role.ident.detail}</small></span></span>
+        <span className="l-me-row"><span className="l-avatar" aria-hidden="true">{role.ident.letter}</span><span><b>{t(role.ident.name)}</b><small>{t(role.ident.detail)}</small></span></span>
         {way}
         {demo}
       </div>
@@ -395,27 +400,27 @@ function Account({ role }: { role?: RoleNav }) {
   const copy = () => void navigator.clipboard.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   return (
     <details className={where} ref={menu}>
-      <summary aria-label="Your wallet">
+      <summary aria-label={t("Your wallet")}>
         {role ? (
           <span className="l-me-row">
             <span className="l-avatar" aria-hidden="true">{role.ident.letter}</span>
-            <span><b>{role.ident.name}</b><small className="l-mono"><i className="l-acct-dot" aria-hidden="true" />{short(address, 8, 4)}</small></span>
+            <span><b>{t(role.ident.name)}</b><small className="l-mono"><i className="l-acct-dot" aria-hidden="true" />{short(address, 8, 4)}</small></span>
             <Icon name="chevron" size={16} />
           </span>
         ) : <span className="l-wbtn"><i className="l-acct-dot" aria-hidden="true" />{short(address, 6, 4)}</span>}
       </summary>
       <div className="l-me-menu">
         <div className="l-me-head">
-          <span><small>Balance</small><b>{ada ?? "—"} <em>ADA</em></b></span>
-          <span className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />{wallet.networkId !== 0 ? "Wrong network" : wallet.kind === "demo" ? "Demo wallet · Preprod" : "Preprod"}</span>
+          <span><small>{t("Balance")}</small><b>{ada ?? "—"} <em>ADA</em></b></span>
+          <span className="l-me-net"><i className="l-acct-dot" aria-hidden="true" />{wallet.networkId !== 0 ? t("Wrong network") : wallet.kind === "demo" ? t("Demo wallet · Preprod") : "Preprod"}</span>
         </div>
-        <button type="button" className="l-me-addr" onClick={copy} title={address} aria-label={copied ? "Address copied" : "Copy address"}>
+        <button type="button" className="l-me-addr" onClick={copy} title={address} aria-label={copied ? t("Address copied") : t("Copy address")}>
           <span className="l-mono">{short(address, 12, 6)}</span>
-          <span className="l-me-copy">{copied ? <><Icon name="check" size={16} />Copied</> : <Icon name="copy" size={16} />}</span>
+          <span className="l-me-copy">{copied ? <><Icon name="check" size={16} />{t("Copied")}</> : <Icon name="copy" size={16} />}</span>
         </button>
-        {wallet.kind === "demo" && <p className="l-hint l-me-note">A demo wallet: its words live in this browser only and it holds test funds with no value.</p>}
-        <a className="l-me-item" href={addressUrl(address)} target="_blank" rel="noreferrer"><Icon name="external" size={18} />View on explorer</a>
-        <button type="button" className="l-me-item out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}><Icon name="logout" size={18} />{wallet.kind === "demo" ? "Exit demo (forgets this wallet)" : "Disconnect"}</button>
+        {wallet.kind === "demo" && <p className="l-hint l-me-note">{t("A demo wallet: its words live in this browser only and it holds test funds with no value.")}</p>}
+        <a className="l-me-item" href={addressUrl(address)} target="_blank" rel="noreferrer"><Icon name="external" size={18} />{t("View on explorer")}</a>
+        <button type="button" className="l-me-item out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}><Icon name="logout" size={18} />{wallet.kind === "demo" ? t("Exit demo (forgets this wallet)") : t("Disconnect")}</button>
       </div>
     </details>
   );
@@ -432,11 +437,11 @@ function Loader() {
   }, []);
   return (
     <div className="l-loader" role="status">
-      <span className="l-sr">Reading the market</span>
+      <span className="l-sr">{t("Reading the market")}</span>
       <span className="l-wheel" aria-hidden="true">
         {/* The key remounts both lines each turn, which restarts their animations. */}
-        {turn > 0 && <span key={`out-${turn}`} className="out">{LOADING[(turn - 1) % LOADING.length]}</span>}
-        <span key={`in-${turn}`} className="in">{LOADING[turn % LOADING.length]}</span>
+        {turn > 0 && <span key={`out-${turn}`} className="out">{t(LOADING[(turn - 1) % LOADING.length]!)}</span>}
+        <span key={`in-${turn}`} className="in">{t(LOADING[turn % LOADING.length]!)}</span>
       </span>
     </div>
   );

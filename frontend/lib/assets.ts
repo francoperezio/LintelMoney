@@ -1,5 +1,7 @@
 // What a wallet holds, in a shape the screen can show. Pure: no wallet, no network.
 
+import { t } from "./i18n";
+
 /** An asset as a CIP-30 wallet reports it (Mesh `Asset`). */
 export type Asset = { unit: string; quantity: string };
 
@@ -49,7 +51,7 @@ export function toHolding(asset: Asset): Holding {
   return {
     unit: asset.unit,
     policyId: asset.unit.slice(0, POLICY_HEX),
-    name: hexToText(asset.unit.slice(POLICY_HEX)) || "(no name)",
+    name: hexToText(asset.unit.slice(POLICY_HEX)) || t("(no name)"),
     quantity,
     display: formatUnits(quantity, 0),
   };

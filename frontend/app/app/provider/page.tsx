@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { t as tr } from "../../../lib/i18n";
 import { amount, percent, Sign } from "../shell";
 import { Icon } from "../icons";
 import { Amount, AssetChip, Chip, Hero, Row, Sheet, StatusChip, Tech, Top, Usage } from "../ui";
@@ -16,7 +17,7 @@ function Faucet({ label, children }: { label: string; children: React.ReactNode 
       <section className="l-sheet lst">
         <button type="button" className="l-row" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="p-ficha"><Icon name="deposit" /></span>
-          <span><b>{label}</b><small>Demo only</small></span>
+          <span><b>{label}</b><small>{tr("Demo only")}</small></span>
           <Icon name="chevron" />
         </button>
       </section>
@@ -36,36 +37,36 @@ export default function Page() {
       const to = (ticker: string) => `/app/provider/deposit?m=${ticker.toLowerCase()}`;
       return (
         <div className="p-home l-wide">
-          <Top eyebrow={<span className="l-only-d">Lender</span>} title="Your deposits" />
+          <Top eyebrow={<span className="l-only-d">{tr("Lender")}</span>} title={tr("Your deposits")} />
           <div className="p-head">
-            <Hero label="You deposited" actions={[
-              { label: "Deposit", icon: "deposit", href: "/app/provider/deposit" },
-              { label: "Withdraw", icon: "withdraw", href: "/app/provider/withdraw" },
+            <Hero label={tr("You deposited")} actions={[
+              { label: tr("Deposit"), icon: "deposit", href: "/app/provider/deposit" },
+              { label: tr("Withdraw"), icon: "withdraw", href: "/app/provider/withdraw" },
             ]}>
               <Amount value={usd(total, t)} currency={t.ticker} />
-              {monthly > 0n && <div><Chip>About +{t.ticker} {usd(monthly, t)} a month at today&apos;s yield</Chip></div>}
+              {monthly > 0n && <div><Chip>{tr("About +{amount} a month at today's yield", { amount: `${t.ticker} ${usd(monthly, t)}` })}</Chip></div>}
             </Hero>
           </div>
 
-          <div className="l-sech l-only-m"><h2 className="l-h2">By market</h2></div>
+          <div className="l-sech l-only-m"><h2 className="l-h2">{tr("By market")}</h2></div>
           <section className="l-sheet lst l-only-m">
             {rows.map(({ m, value, frozen }) => (
               <Row key={m.ix} chip={<AssetChip ticker={m.ticker} />} href={to(m.ticker)}
-                name={shortName(m)} sub={<>{t.ticker} {usd(value, t)}{frozen && " · paused"}</>}
-                value={m.pool ? <>{percent(m.pool.supplyRateBps)}<span className="p-sub">a year</span></> : "No pool"} />
+                name={shortName(m)} sub={<>{t.ticker} {usd(value, t)}{frozen && tr(" · paused")}</>}
+                value={m.pool ? <>{percent(m.pool.supplyRateBps)}<span className="p-sub">{tr("a year")}</span></> : tr("No pool")} />
             ))}
           </section>
           <section className="l-sheet tbl l-only-d">
             <table className="l-table">
-              <thead><tr><th>Market</th><th>Your dollars</th><th>Lent from the pool</th><th className="r">Yearly yield</th></tr></thead>
+              <thead><tr><th>{tr("Market")}</th><th>{tr("Your dollars")}</th><th>{tr("Lent from the pool")}</th><th className="r">{tr("Yearly yield")}</th></tr></thead>
               <tbody>
                 {rows.map(({ m, value, frozen }) => {
                   const p = m.pool, used = p ? Number(p.utilizationBps) / 10_000 : 0;
                   return (
                     <tr key={m.ix}>
-                      <td><Link className="who p-lnk" href={to(m.ticker)}><AssetChip ticker={m.ticker} />{shortName(m)}{frozen && <StatusChip tone="warn">Paused</StatusChip>}</Link></td>
+                      <td><Link className="who p-lnk" href={to(m.ticker)}><AssetChip ticker={m.ticker} />{shortName(m)}{frozen && <StatusChip tone="warn">{tr("Paused")}</StatusChip>}</Link></td>
                       <td>{t.ticker} {usd(value, t)}</td>
-                      <td className="p-use">{p ? <><Usage value={used} label={`${(used * 100).toFixed(0)}% of the ${m.ticker} pool is lent`} /><span className="p-sub">{(used * 100).toFixed(0)} %</span></> : <span className="p-sub">No pool yet</span>}</td>
+                      <td className="p-use">{p ? <><Usage value={used} label={tr("{pct}% of the {ticker} pool is lent", { pct: (used * 100).toFixed(0), ticker: m.ticker })} /><span className="p-sub">{(used * 100).toFixed(0)} %</span></> : <span className="p-sub">{tr("No pool yet")}</span>}</td>
                       <td className="r"><b>{p ? percent(p.supplyRateBps) : "—"}</b></td>
                     </tr>
                   );
@@ -74,18 +75,18 @@ export default function Page() {
             </table>
           </section>
 
-          <Faucet label={`Get test ${t.ticker}`}>
-            <Sheet className="p-faucet" title={`Test ${t.ticker} to lend`}>
-              <p className="l-p">Demo only: test {t.ticker} stands in for RealFi&apos;s dollar on preprod. Anyone can mint it and it has no value.{s.wallet ? ` You hold ${t.ticker} ${usd(s.wallet.stable, t)}.` : ""}</p>
-              <Sign label={`Get ${amount(faucet, t)}`} build={(st) => st.mintUsdrf(faucet)} />
+          <Faucet label={tr("Get test {ticker}", { ticker: t.ticker })}>
+            <Sheet className="p-faucet" title={tr("Test {ticker} to lend", { ticker: t.ticker })}>
+              <p className="l-p">{tr("Demo only: test {ticker} stands in for RealFi's dollar on preprod. Anyone can mint it and it has no value.", { ticker: t.ticker })}{s.wallet ? ` ${tr("You hold {amount}.", { amount: `${t.ticker} ${usd(s.wallet.stable, t)}` })}` : ""}</p>
+              <Sign label={tr("Get {amount}", { amount: amount(faucet, t) })} build={(st) => st.mintUsdrf(faucet)} />
             </Sheet>
           </Faucet>
           <Tech rows={[
-            ["Currency", t.ticker],
-            ["Your deposits are worth", "Each pool's share value today; it grows as borrowers pay interest"],
-            ["What you earn", "Borrow rate × share of the pool lent × (1 − protocol fee)"],
-            ["Pools", "One per market, isolated"],
-            ...s.markets.filter((m) => m.pool).map((m): [string, string] => [`${m.ticker} borrow rate`, `${percent(m.pool!.rateBpsYear)}, fee ${percent(m.pool!.feeBps)}`]),
+            [tr("Currency"), t.ticker],
+            [tr("Your deposits are worth"), tr("Each pool's share value today; it grows as borrowers pay interest")],
+            [tr("What you earn"), tr("Borrow rate × share of the pool lent × (1 − protocol fee)")],
+            [tr("Pools"), tr("One per market, isolated")],
+            ...s.markets.filter((m) => m.pool).map((m): [string, string] => [tr("{ticker} borrow rate", { ticker: m.ticker }), tr("{rate}, fee {fee}", { rate: percent(m.pool!.rateBpsYear), fee: percent(m.pool!.feeBps) })]),
           ]} />
         </div>
       );

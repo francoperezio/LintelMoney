@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { t } from "../../../lib/i18n";
 import { useWallet } from "../../../lib/wallet";
 import { useApp } from "../shell";
 import { Sheet, StatusChip, Top, TxLink } from "../ui";
@@ -11,6 +12,7 @@ import { Sheet, StatusChip, Top, TxLink } from "../ui";
 // and given lXAU by the issuer, then it mints its own test USDrf. Every later screen signs with it, in the page.
 
 type Step = { label: string; hint?: string; state: "todo" | "busy" | "done" | "error"; hash?: string; note?: string };
+// English here; labels, hints and error notes go through t() at render.
 const STEPS: Step[] = [
   { label: "Receive 30 test ada", hint: "Sent by Lintel, to pay the network fees.", state: "todo" },
   { label: "Receive 100 lXAU", hint: "The issuer adds your wallet to its KYC list and sends the gold. Up to five minutes: the list change waits a minute, then the chain confirms three transactions.", state: "todo" },
@@ -63,30 +65,30 @@ export default function Demo() {
   const ready = steps.every((s) => s.state === "done");
   return (
     <>
-      <Top eyebrow="Preprod" title="Try Lintel without a wallet" />
-      <Sheet title="A demo wallet in this browser">
-        <p className="l-p">Lintel makes a throwaway wallet on the Cardano test network and keeps its words in this browser only. It holds test funds with no value. Every screen then signs with it, with no extension to install. Exit it from the wallet menu.</p>
+      <Top eyebrow="Preprod" title={t("Try Lintel without a wallet")} />
+      <Sheet title={t("A demo wallet in this browser")}>
+        <p className="l-p">{t("Lintel makes a throwaway wallet on the Cardano test network and keeps its words in this browser only. It holds test funds with no value. Every screen then signs with it, with no extension to install. Exit it from the wallet menu.")}</p>
         {!demo ? (
-          <button type="button" className="l-btn" disabled={wallet.status === "connecting"} onClick={() => void wallet.startDemo()}>Create a demo wallet</button>
+          <button type="button" className="l-btn" disabled={wallet.status === "connecting"} onClick={() => void wallet.startDemo()}>{t("Create a demo wallet")}</button>
         ) : (
           <>
             <ol className="l-steps">
               {steps.map((s) => (
                 <li key={s.label}>
                   <div className="l-between">
-                    <b>{s.label}</b>
-                    <StatusChip tone={s.state === "done" ? "ok" : s.state === "busy" ? "warn" : s.state === "error" ? "bad" : "muted"}>{s.state === "done" ? "Done" : s.state === "busy" ? "Working…" : s.state === "error" ? "Failed" : "Next"}</StatusChip>
+                    <b>{t(s.label)}</b>
+                    <StatusChip tone={s.state === "done" ? "ok" : s.state === "busy" ? "warn" : s.state === "error" ? "bad" : "muted"}>{s.state === "done" ? t("Done") : s.state === "busy" ? t("Working…") : s.state === "error" ? t("Failed") : t("Next")}</StatusChip>
                   </div>
-                  {s.hint && <p className="l-hint">{s.hint}</p>}
+                  {s.hint && <p className="l-hint">{t(s.hint)}</p>}
                   {s.hash && <p className="l-hint"><TxLink hash={s.hash} /></p>}
-                  {s.note && <p className="l-err" role="alert">{s.note}</p>}
+                  {s.note && <p className="l-err" role="alert">{t(s.note)}</p>}
                 </li>
               ))}
             </ol>
             {ready ? (
-              <p className="l-p">Ready. <Link href="/app/user/borrow">Borrow against your lXAU</Link> or <Link href="/app/provider/deposit">lend USDrf</Link>.</p>
+              <p className="l-p">{t("Ready.")} <Link href="/app/user/borrow">{t("Borrow against your lXAU")}</Link> {t("or")} <Link href="/app/provider/deposit">{t("lend USDrf")}</Link>.</p>
             ) : (
-              <button type="button" className="l-btn" disabled={running} onClick={() => void run()}>{running ? "Setting up…" : "Fund it and get test assets"}</button>
+              <button type="button" className="l-btn" disabled={running} onClick={() => void run()}>{running ? t("Setting up…") : t("Fund it and get test assets")}</button>
             )}
           </>
         )}

@@ -82,17 +82,17 @@ export function clean(value: unknown, depth = 0): unknown {
   return out;
 }
 
-export type AskInput = { question: string; data: unknown };
+export type AskInput = { question: string; data: unknown; /** Set when the answer should be in Spanish or Portuguese; English otherwise. */ lang?: "es" | "pt" };
 /** The question and the cleaned data, or why the request is refused. */
 export function sanitizeAsk(body: unknown): AskInput | { reason: string } {
-  const b = (body ?? {}) as { question?: unknown; data?: unknown };
+  const b = (body ?? {}) as { question?: unknown; data?: unknown; lang?: unknown };
   if (typeof b.question !== "string" || !b.question.trim()) return { reason: "Ask a question" };
   const question = b.question.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
   if (question.length > MAX_QUESTION) return { reason: `Keep the question under ${MAX_QUESTION} characters` };
   const data = clean(b.data);
   if (!data || typeof data !== "object" || Array.isArray(data)) return { reason: "The data summary is missing" };
   if (JSON.stringify(data).length > MAX_DATA) return { reason: "The data summary is too large" };
-  return { question, data };
+  return b.lang === "es" || b.lang === "pt" ? { question, data, lang: b.lang } : { question, data };
 }
 
 export type Chart = { kind: "line" | "bars"; title: string; labels: string[]; values: number[]; unit: string };

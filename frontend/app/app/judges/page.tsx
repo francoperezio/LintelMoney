@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { t } from "../../../lib/i18n";
 import { ROLES, type RoleKey } from "../nav";
 import { useApp } from "../shell";
 import { Icon } from "../icons";
@@ -15,8 +16,8 @@ import "./judges.css";
 
 const REPO = "https://github.com/francoperezio/LintelMoney";
 
-/** One tile: an icon or a chip, a title and one line. */
-type Tile = { icon?: string; chip?: string; title: string; text: string };
+/** One tile: an icon or a chip, a title and one line. The lists below stay in English and go through t() at render; `raw` keeps the title as written (an on-chain action name). */
+type Tile = { icon?: string; chip?: string; title: string; text: string; raw?: boolean };
 
 /** The official criteria, one line each; the README holds the full table with links. */
 const CRITERIA: Tile[] = [
@@ -38,10 +39,10 @@ const STEPS: Tile[] = [
 
 /** What the validator checks, and who may do it. */
 const CHECKS: Tile[] = [
-  { chip: "Owner", title: "Spend", text: "Before the due date, within the limit, borrowable at 70% at a fresh price" },
-  { chip: "Owner", title: "ManageLine", text: "May only lower the limit; the due date and the debt cannot change" },
-  { chip: "Anyone", title: "Repay", text: "No price needed: a stale feed never blocks paying back" },
-  { chip: "Issuer", title: "Buyback", text: "Past 80% or past due plus the grace; pays the debt plus 1%, the rest goes to the owner" },
+  { chip: "Owner", title: "Spend", raw: true, text: "Before the due date, within the limit, borrowable at 70% at a fresh price" },
+  { chip: "Owner", title: "ManageLine", raw: true, text: "May only lower the limit; the due date and the debt cannot change" },
+  { chip: "Anyone", title: "Repay", raw: true, text: "No price needed: a stale feed never blocks paying back" },
+  { chip: "Issuer", title: "Buyback", raw: true, text: "Past 80% or past due plus the grace; pays the debt plus 1%, the rest goes to the owner" },
   { chip: "Vault", title: "Collateral", text: "Leaves only on close at zero debt, a withdrawal that stays borrowable, or a buyback" },
   { chip: "NFT", title: "Lines and vaults", text: "A line needs its NFT, minted only by OpenLine; a vault carries its line's id" },
   { chip: "KYC", title: "Collateral holder", text: "The vault stays at the CIP-113 address; only holders the issuer enabled receive" },
@@ -81,11 +82,11 @@ const TRY: { role: RoleKey; steps: [string, string][] }[] = [
 function Tiles({ items, three }: { items: Tile[]; three?: boolean }) {
   return (
     <ul className={three ? "lj-tiles three" : "lj-tiles"}>
-      {items.map(({ icon, chip, title, text }) => (
+      {items.map(({ icon, chip, title, text, raw }) => (
         <li key={title}>
           {icon && <span className="l-ficha"><Icon name={icon} /></span>}
-          <b>{title}{chip && <Chip>{chip}</Chip>}</b>
-          <span>{text}</span>
+          <b>{raw ? title : t(title)}{chip && <Chip>{t(chip)}</Chip>}</b>
+          <span>{t(text)}</span>
         </li>
       ))}
     </ul>
@@ -97,47 +98,47 @@ export default function Judges() {
   const live = market.status === "live";
   return (
     <>
-      <Top eyebrow="For judges" title="Dollars against tokenized gold" />
+      <Top eyebrow={t("For judges")} title={t("Dollars against tokenized gold")} />
       <div className="l-dg2 l-wide">
         <Sheet>
           <div><StatusChip tone={live ? "ok" : market.status === "error" ? "warn" : "muted"}>
-            {live ? `Live on preprod${market.snapshot.pool ? ` · ${market.snapshot.lines.length} open line${market.snapshot.lines.length === 1 ? "" : "s"}` : ""}` : market.status === "error" ? "Deployed · could not read it just now" : "No market deployed yet"}
+            {live ? `${t("Live on preprod")}${market.snapshot.pool ? ` · ${t(market.snapshot.lines.length === 1 ? "{n} open line" : "{n} open lines", { n: market.snapshot.lines.length })}` : ""}` : market.status === "error" ? t("Deployed · could not read it just now") : t("No market deployed yet")}
           </StatusChip></div>
-          <p className="l-p">A dollar credit line on Cardano against a CIP-113 token: one person per line, a due date, and the token&apos;s issuer as the only buyer on default.</p>
-          <Link className="l-btn" href="/app/demo">Try it without a wallet</Link>
-          <p className="l-hint">No Lace needed. Ready in about five minutes.</p>
+          <p className="l-p">{t("A dollar credit line on Cardano against a CIP-113 token: one person per line, a due date, and the token's issuer as the only buyer on default.")}</p>
+          <Link className="l-btn" href="/app/demo">{t("Try it without a wallet")}</Link>
+          <p className="l-hint">{t("No Lace needed. Ready in about five minutes.")}</p>
         </Sheet>
         <Sheet>
-          <div className="l-between"><p className="l-label">Rosa&apos;s line · 1,000 USDrf on 1 lXAU</p><Chip>Healthy</Chip></div>
+          <div className="l-between"><p className="l-label">{t("Rosa's line · 1,000 USDrf on 1 lXAU")}</p><Chip>{t("Healthy")}</Chip></div>
           <Gauge ratio={0.5} warnAt={0.7} sellAt={0.8}>50<small>%</small></Gauge>
           <GaugeLegend warnAt={0.7} sellAt={0.8} />
         </Sheet>
       </div>
       <div className="l-dg4 l-wide lj-facts">
-        {FACTS.map(([k, v]) => <div key={k} className="l-kpi"><span className="l-label">{k}</span><b>{v}</b></div>)}
+        {FACTS.map(([k, v]) => <div key={k} className="l-kpi"><span className="l-label">{t(k)}</span><b>{v}</b></div>)}
       </div>
 
       <div className="lj l-wide">
-        <Sheet title="Criteria and evidence">
+        <Sheet title={t("Criteria and evidence")}>
           <Tiles items={CRITERIA} three />
-          <p className="l-hint">Code, tests and preprod transactions for each are in the <a className="lj-a" href={`${REPO}#at-a-glance-criteria-and-evidence`} target="_blank" rel="noreferrer">README</a>, with the <a className="lj-a" href={`${REPO}#attacks-rejected-by-the-node`} target="_blank" rel="noreferrer">attacks rejected by the node</a>.</p>
+          <p className="l-hint">{t("Code, tests and preprod transactions for each are in the")} <a className="lj-a" href={`${REPO}#at-a-glance-criteria-and-evidence`} target="_blank" rel="noreferrer">README</a>{t(", with the")} <a className="lj-a" href={`${REPO}#attacks-rejected-by-the-node`} target="_blank" rel="noreferrer">{t("attacks rejected by the node")}</a>.</p>
         </Sheet>
       </div>
 
       <section className="lj-try l-wide" aria-labelledby="lj-try">
-        <div className="l-sech"><h2 id="lj-try" className="l-h2">Try this</h2></div>
+        <div className="l-sech"><h2 id="lj-try" className="l-h2">{t("Try this")}</h2></div>
         <div className="l-dg2e">
           {TRY.map(({ role, steps }) => {
             const r = ROLES.find((x) => x.key === role)!;
             return (
               <article key={role} className="l-sheet lj-role">
                 <header className="lj-role-h">
-                  <h3 className="l-h2">{r.title}</h3>
-                  <Chip>{r.sub}</Chip>
+                  <h3 className="l-h2">{t(r.title)}</h3>
+                  <Chip>{t(r.sub)}</Chip>
                 </header>
                 <ol>
                   {steps.map(([href, label], i) => (
-                    <li key={label}><Row chip={<span className="l-ficha lj-n">{i + 1}</span>} name={label} chevron href={href} /></li>
+                    <li key={label}><Row chip={<span className="l-ficha lj-n">{i + 1}</span>} name={t(label)} chevron href={href} /></li>
                   ))}
                 </ol>
               </article>
@@ -147,40 +148,40 @@ export default function Judges() {
       </section>
 
       <div className="lj l-wide">
-        <Sheet title="1. The problem, and Rosa's line">
-          <p className="l-p">Latin Americans working in Australia send money home every month and have no local credit history. Lintel gives them a dollar line against savings held as a tokenized asset, without selling it.</p>
+        <Sheet title={t("1. The problem, and Rosa's line")}>
+          <p className="l-p">{t("Latin Americans working in Australia send money home every month and have no local credit history. Lintel gives them a dollar line against savings held as a tokenized asset, without selling it.")}</p>
           <Tiles items={STEPS} />
         </Sheet>
 
-        <Sheet title="2. Architecture">
+        <Sheet title={t("2. Architecture")}>
           <div className="lj-cols">
             <div>
-              <p className="l-p">One Aiken <code>market</code> script per collateral token. The collateral sits apart from the line, so a payment is never a CIP-113 transfer.</p>
-              <Bars width={280} values={MEASURED.map(([, b]) => b)} labels={MEASURED.map(([k]) => k)} title="Bytes per transaction" highlight={1} />
-              <p className="l-hint">Yaci devnet, 2026-12-12. CPU steps: {MEASURED.map(([k, , s]) => `${k} ${s}`).join(", ")}.</p>
+              <p className="l-p">{t("One Aiken")} <code>market</code> {t("script per collateral token. The collateral sits apart from the line, so a payment is never a CIP-113 transfer.")}</p>
+              <Bars width={280} values={MEASURED.map(([, b]) => b)} labels={MEASURED.map(([k]) => k)} title={t("Bytes per transaction")} highlight={1} />
+              <p className="l-hint">{t("Yaci devnet, 2026-12-12. CPU steps: {list}.", { list: MEASURED.map(([k, , s]) => `${k} ${s}`).join(", ") })}</p>
             </div>
             <ArchViz />
           </div>
         </Sheet>
 
-        <Sheet title="3. Security">
+        <Sheet title={t("3. Security")}>
           <Tiles items={CHECKS} />
           <div className="lj-cols">
-            <p className="l-p">If gold falls, spending stops well before anything is bought back.</p>
+            <p className="l-p">{t("If gold falls, spending stops well before anything is bought back.")}</p>
             <DropViz />
           </div>
           <div className="lj-cols">
-            <p className="l-p">A feed price is good for one hour. Repaying never waits for it.</p>
+            <p className="l-p">{t("A feed price is good for one hour. Repaying never waits for it.")}</p>
             <PriceAgeViz />
           </div>
         </Sheet>
 
-        <Sheet title="4. Business">
+        <Sheet title={t("4. Business")}>
           <div className="lj-cols">
-            <p className="l-p">Lenders earn the interest the lines pay. Lintel keeps 10% of it and 1% of every buyback, both read from the market&apos;s Settings on chain.</p>
+            <p className="l-p">{t("Lenders earn the interest the lines pay. Lintel keeps 10% of it and 1% of every buyback, both read from the market's Settings on chain.")}</p>
             <MoneyViz />
           </div>
-          <p className="l-hint">Unit economics are in <a className="lj-a" href={`${REPO}/blob/main/docs/business-model.md`} target="_blank" rel="noreferrer">docs/business-model.md</a>.</p>
+          <p className="l-hint">{t("Unit economics are in")} <a className="lj-a" href={`${REPO}/blob/main/docs/business-model.md`} target="_blank" rel="noreferrer">docs/business-model.md</a>.</p>
         </Sheet>
       </div>
     </>

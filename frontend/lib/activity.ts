@@ -1,6 +1,8 @@
 // The wallet's movements: its transactions (Blockfrost, through /api/chain), named by the CIP-20 label 674
 // the off-chain library writes (["stocky", label]), with the wallet's net change of one token (USDrf).
 
+import { t } from "./i18n";
+
 export type AddressTx = { tx_hash: string; block_time: number; block_height?: number };
 export type TxMetadata = { label: string; json_metadata: unknown }[];
 type Amount = { unit: string; quantity: string };
@@ -44,9 +46,9 @@ export function netOf(utxos: TxUtxos | null | undefined, address: string, unit: 
 /** One movement: the title follows the label, and the direction for a send to oneself or a plain transfer. */
 export function movement(tx: AddressTx, meta: TxMetadata | null, utxos: TxUtxos | null, address: string, unit: string): Movement {
   const label = labelOf(meta), net = netOf(utxos, address, unit);
-  const title = label === "spend" && net > 0n ? "Received from a line"
-    : label ? TITLES[label] ?? label
-    : net > 0n ? "Received" : net < 0n ? "Sent" : "Transaction";
+  const title = label === "spend" && net > 0n ? t("Received from a line")
+    : label ? t(TITLES[label] ?? label)
+    : net > 0n ? t("Received") : net < 0n ? t("Sent") : t("Transaction");
   return { hash: tx.tx_hash, time: tx.block_time * 1000, label, title, net };
 }
 

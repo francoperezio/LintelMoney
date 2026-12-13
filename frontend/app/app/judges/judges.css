@@ -68,4 +68,4 @@
 /* The four facts share one height when a label wraps. */
 .lj-facts { align-items: stretch; }
 /* Inline links in the accent, with a taller hit area. */
-.lj-a { color: var(--porton); text-underline-offset: 2px; padding-block: 12px; }
+.lj-a { color: var(--porton-t); text-underline-offset: 2px; padding-block: 12px; }

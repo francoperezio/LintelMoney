@@ -5,6 +5,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { t } from "../../../lib/i18n";
 import { Icon } from "../icons";
 
 /** Small white card: a round icon (or any node, e.g. an AssetChip) over a label and a bold value. A link with `href`. Pair two inside `<div className="l-two">`. */
@@ -17,7 +18,7 @@ export function Mini({ icon, label, value, href }: { icon: ReactNode | string; l
 export function StepTitle({ step, of = 4, children }: { step: number; of?: number; children: ReactNode }) {
   return (
     <div className="l-step">
-      <div className="l-step-bar" role="img" aria-label={`Step ${step} of ${of}`}>{Array.from({ length: of }, (_, i) => <i key={i} className={i < step ? "on" : undefined} />)}</div>
+      <div className="l-step-bar" role="img" aria-label={t("Step {n} of {of}", { n: step, of })}>{Array.from({ length: of }, (_, i) => <i key={i} className={i < step ? "on" : undefined} />)}</div>
       <h2 className="l-q">{children}</h2>
     </div>
   );
@@ -42,7 +43,7 @@ export function Gauge({ ratio, warnAt, sellAt, next, children }: { ratio: number
   const pct = (p: number) => `${Math.round(p * 100)} %`;
   return (
     <div className="l-gauge">
-      <svg viewBox="0 0 220 120" role="img" aria-label={`Loan at ${pct(ratio)} of the collateral${next !== undefined ? `, ${pct(next)} after` : ""}; watch at ${pct(warnAt)}, sell at ${pct(sellAt)}`}>
+      <svg viewBox="0 0 220 120" role="img" aria-label={t(next !== undefined ? "Loan at {ratio} of the collateral, {next} after; watch at {warn}, sell at {sell}" : "Loan at {ratio} of the collateral; watch at {warn}, sell at {sell}", { ratio: pct(ratio), next: pct(next ?? 0), warn: pct(warnAt), sell: pct(sellAt) })}>
         {arc(0, warnAt, "z1")}{arc(warnAt, sellAt, "z2")}{arc(sellAt, 1, "z3")}{arc(warnAt + .015, sellAt - .015, "t2")}{arc(sellAt + .015, 1, "t3")}
         {ratio > 0 && arc(0, ratio, "zr")}
         {next !== undefined && next > ratio && arc(ratio, next, "zn")}
@@ -55,7 +56,7 @@ export function Gauge({ ratio, warnAt, sellAt, next, children }: { ratio: number
 
 /** Legend under a Gauge. */
 export function GaugeLegend({ warnAt, sellAt }: { warnAt: number; sellAt: number }) {
-  return <div className="l-legend"><span><i style={{ background: "var(--ink2)" }} />Healthy</span><span><i style={{ background: "var(--alerta)" }} />Warning {Math.round(warnAt * 100)} %</span><span><i style={{ background: "var(--peligro)" }} />Liquidation {Math.round(sellAt * 100)} %</span></div>;
+  return <div className="l-legend"><span><i style={{ background: "var(--ink2)" }} />{t("Healthy")}</span><span><i style={{ background: "var(--alerta)" }} />{t("Warning {n} %", { n: Math.round(warnAt * 100) })}</span><span><i style={{ background: "var(--peligro)" }} />{t("Liquidation {n} %", { n: Math.round(sellAt * 100) })}</span></div>;
 }
 
 /** One bar split by part (flex by `value`) with its legend: who adds how much. */
@@ -92,12 +93,12 @@ export function keypadApply(text: string, key: string, decimals = 2, ints = 7): 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"];
 
 /** The app's own numeric keypad; `value` is the raw text ("1250.5"). Physical digits, dot, comma and Backspace work while it has focus. */
-export function Keypad({ value, onChange, decimals = 2, label = "Keypad" }: { value: string; onChange: (text: string) => void; decimals?: number; label?: string }) {
+export function Keypad({ value, onChange, decimals = 2, label = t("Keypad") }: { value: string; onChange: (text: string) => void; decimals?: number; label?: string }) {
   const press = (k: string) => onChange(keypadApply(value, k, decimals));
   return (
     <div className="l-kp" role="group" aria-label={label}
       onKeyDown={(e) => { const k = /^[0-9]$/.test(e.key) ? e.key : e.key === "." || e.key === "," ? "." : e.key === "Backspace" ? "del" : null; if (k) { e.preventDefault(); press(k); } }}>
-      {KEYS.map((k) => <button key={k} type="button" aria-label={k === "del" ? "Delete" : k === "." ? "Decimal point" : k} onClick={() => press(k)}>{k === "del" ? <Icon name="backspace" size={26} /> : k}</button>)}
+      {KEYS.map((k) => <button key={k} type="button" aria-label={k === "del" ? t("Delete") : k === "." ? t("Decimal point") : k} onClick={() => press(k)}>{k === "del" ? <Icon name="backspace" size={26} /> : k}</button>)}
     </div>
   );
 }
@@ -125,12 +126,12 @@ export function Usage({ value, label }: { value: number; label: string }) {
 /** Stacked health bar (calm, watch, sell) with the three counts under it. `mini` draws only the bar, 120px wide, for tables. */
 export function HealthBar({ ok, warn, bad, mini }: { ok: number; warn: number; bad: number; mini?: boolean }) {
   const bar = (
-    <div className={`l-apil${mini ? " mini" : ""}`} role="img" aria-label={`${ok} healthy, ${warn} on warning, ${bad} to liquidate`}>
+    <div className={`l-apil${mini ? " mini" : ""}`} role="img" aria-label={t("{ok} healthy, {warn} on warning, {bad} to liquidate", { ok, warn, bad })}>
       {ok + warn + bad === 0 ? <i style={{ flex: 1, background: "var(--tinte)" }} /> : <>
         {ok > 0 && <i style={{ flex: ok, background: "var(--pos)" }} />}{warn > 0 && <i style={{ flex: warn, background: "var(--alerta)" }} />}{bad > 0 && <i style={{ flex: bad, background: "var(--peligro)" }} />}
       </>}
     </div>
   );
   if (mini) return bar;
-  return <>{bar}<div className="l-ley"><div><b>{ok}</b><i style={{ background: "var(--pos)" }} />healthy</div><div><b>{warn}</b><i style={{ background: "var(--alerta)" }} />on warning</div><div><b>{bad}</b><i style={{ background: "var(--peligro)" }} />to liquidate</div></div></>;
+  return <>{bar}<div className="l-ley"><div><b>{ok}</b><i style={{ background: "var(--pos)" }} />{t("healthy")}</div><div><b>{warn}</b><i style={{ background: "var(--alerta)" }} />{t("on warning")}</div><div><b>{bad}</b><i style={{ background: "var(--peligro)" }} />{t("to liquidate")}</div></div></>;
 }

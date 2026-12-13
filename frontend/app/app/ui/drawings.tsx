@@ -1,7 +1,10 @@
 // Technical drawings (prototype.md §9): pure SVG, plain numbers in, a `width` to fit. Dimension lines with end ticks, dashed guides, 12px mut labels.
 
-const C = { ink: "#15191A", mut: "#57605C", porton: "#1D4535", tinte: "#DCE6DF", bronce: "#B88A4A", warn: "#8F4508", warnF: "#F8E7D6", bad: "#8A2A1E", badF: "#F4DCD7", line: "#DDE2DD" };
-const TONE = { ok: C.porton, warn: C.warn, bad: C.bad } as const;
+import { t } from "../../../lib/i18n";
+
+// Brand kit palette: orange for the loan and the highlight, the status colours for the states.
+const C = { ink: "#1A1A1A", mut: "#6B6B6B", porton: "#AA450D", ok: "#2A7147", tinte: "#E6E6E6", bronce: "#8A5A00", warn: "#8A5A00", warnF: "#FFF0DD", bad: "#B42318", badF: "#F9E7E7", line: "#E6E6E6" };
+const TONE = { ok: C.ok, warn: C.warn, bad: C.bad } as const;
 const n = (x: number, digits = 0) => x.toLocaleString("en", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const pct = (x: number) => `${n(x * 100, x * 100 % 1 ? 1 : 0)}%`;
 const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -25,18 +28,18 @@ const Guide = ({ x, y1, y2, color = C.mut }: { x: number; y1: number; y2: number
 export function CollateralBand({ width, value, loan, warnAt, sellAt, currency = "USDrf" }: { width: number; value: number; loan: number; warnAt: number; sellAt: number; currency?: string }) {
   const p = 8, w = width - p * 2, ltv = value > 0 ? clamp(loan / value) : 0, X = (r: number) => p + r * w;
   return (
-    <svg className="l-draw" width={width} height={124} viewBox={`0 0 ${width} 124`} role="img" aria-label={`Collateral ${currency} ${n(value, 2)}; loan ${pct(ltv)} of it; warning at ${pct(warnAt)}, sell at ${pct(sellAt)}`}>
-      <Dim x1={X(0)} x2={X(1)} y={20} label={`Collateral ${currency} ${n(value, 2)}`} />
+    <svg className="l-draw" width={width} height={124} viewBox={`0 0 ${width} 124`} role="img" aria-label={t("Collateral {currency} {value}; loan {ltv} of it; warning at {warn}, sell at {sell}", { currency, value: n(value, 2), ltv: pct(ltv), warn: pct(warnAt), sell: pct(sellAt) })}>
+      <Dim x1={X(0)} x2={X(1)} y={20} label={t("Collateral {currency} {value}", { currency, value: n(value, 2) })} />
       <rect x={X(0)} y={36} width={X(warnAt) - X(0)} height={28} fill={C.tinte} rx={4} />
       <rect x={X(warnAt)} y={36} width={X(sellAt) - X(warnAt)} height={28} fill={C.warnF} />
       <rect x={X(sellAt)} y={36} width={X(1) - X(sellAt)} height={28} fill={C.badF} rx={4} />
       <rect x={X(0)} y={42} width={Math.max(0, X(ltv) - X(0))} height={16} fill={C.porton} rx={3} />
       <Guide x={X(warnAt)} y1={30} y2={84} color={C.warn} />
       <Guide x={X(sellAt)} y1={30} y2={104} color={C.bad} />
-      <text x={X(warnAt) - 4} y={80} textAnchor="end" style={{ fill: C.warn }}>Warning {pct(warnAt)}</text>
-      <text x={X(sellAt) + 4} y={100} textAnchor="start" style={{ fill: C.bad }}>Sell {pct(sellAt)}</text>
-      <Dim x1={X(0)} x2={Math.max(X(0) + 1, X(ltv))} y={118} label={ltv > .18 ? `Loan ${pct(ltv)}` : undefined} color={C.porton} />
-      {ltv <= .18 && <text x={X(ltv) + 6} y={122} style={{ fill: C.porton }}>Loan {pct(ltv)}</text>}
+      <text x={X(warnAt) - 4} y={80} textAnchor="end" style={{ fill: C.warn }}>{t("Warning {pct}", { pct: pct(warnAt) })}</text>
+      <text x={X(sellAt) + 4} y={100} textAnchor="start" style={{ fill: C.bad }}>{t("Sell {pct}", { pct: pct(sellAt) })}</text>
+      <Dim x1={X(0)} x2={Math.max(X(0) + 1, X(ltv))} y={118} label={ltv > .18 ? t("Loan {pct}", { pct: pct(ltv) }) : undefined} color={C.porton} />
+      {ltv <= .18 && <text x={X(ltv) + 6} y={122} style={{ fill: C.porton }}>{t("Loan {pct}", { pct: pct(ltv) })}</text>}
     </svg>
   );
 }
@@ -46,20 +49,20 @@ export function PriceAxis({ width, today, warn, sell, step, label, tone = "ok", 
   const p = 12, lo = Math.min(sell, warn, today) * 0.85, hi = Math.max(sell, warn, today) * 1.1, X = (v: number) => p + ((v - lo) / (hi - lo || 1)) * (width - p * 2);
   const raw = step ?? (hi - lo) / 5, mag = 10 ** Math.floor(Math.log10(raw || 1)), s = step ?? Math.ceil(raw / mag) * mag;
   const ticks: number[] = []; for (let v = Math.ceil(lo / s) * s; v <= hi; v += s) ticks.push(v);
-  const drop = (v: number) => (v >= today ? "already passed" : `−${pct(1 - v / today)}`);
+  const drop = (v: number) => (v >= today ? t("already passed") : `−${pct(1 - v / today)}`);
   return (
-    <svg className="l-draw" width={width} height={150} viewBox={`0 0 ${width} 150`} role="img" aria-label={`${label}: today ${currency} ${n(today, 2)}, warning at ${n(warn, 2)} (${drop(warn)}), sell at ${n(sell, 2)} (${drop(sell)})`}>
+    <svg className="l-draw" width={width} height={150} viewBox={`0 0 ${width} 150`} role="img" aria-label={t("{label}: today {currency} {today}, warning at {warn} ({warnDrop}), sell at {sell} ({sellDrop})", { label, currency, today: n(today, 2), warn: n(warn, 2), warnDrop: drop(warn), sell: n(sell, 2), sellDrop: drop(sell) })}>
       <text x={p} y={14}>{label}</text>
       <line x1={p} x2={width - p} y1={70} y2={70} stroke={C.ink} />
       {ticks.map((v) => <g key={v}><line x1={X(v)} x2={X(v)} y1={66} y2={74} stroke={C.mut} /><text x={X(v)} y={90} textAnchor="middle">{n(v)}</text></g>)}
-      <Dim x1={X(warn)} x2={X(today)} y={36} label={`Warning at ${n(warn, 2)}, ${drop(warn)}`} color={C.bronce} anchor={X(today) > width * .6 ? "end" : "start"} />
+      <Dim x1={X(warn)} x2={X(today)} y={36} label={t("Warning at {price}, {drop}", { price: n(warn, 2), drop: drop(warn) })} color={C.bronce} anchor={X(today) > width * .6 ? "end" : "start"} />
       <Dim x1={X(sell)} x2={X(today)} y={122} color={C.bad} />
-      <text x={X(sell)} y={140} textAnchor={X(sell) < width * .4 ? "start" : "end"} style={{ fill: C.bad }}>Sell at {n(sell, 2)}, {drop(sell)}</text>
+      <text x={X(sell)} y={140} textAnchor={X(sell) < width * .4 ? "start" : "end"} style={{ fill: C.bad }}>{t("Sell at {price}, {drop}", { price: n(sell, 2), drop: drop(sell) })}</text>
       <Guide x={X(today)} y1={36} y2={122} />
       <circle cx={X(sell)} cy={70} r={5} fill={C.bad} />
       <circle cx={X(warn)} cy={70} r={5} fill={C.bronce} />
       <circle cx={X(today)} cy={70} r={7} fill={TONE[tone]} stroke="#fff" strokeWidth={2} />
-      <text x={X(today)} y={56} textAnchor="middle" style={{ fill: TONE[tone], fontWeight: 700 }}>Today {n(today, 2)}</text>
+      <text x={X(today)} y={56} textAnchor="middle" style={{ fill: TONE[tone], fontWeight: 700 }}>{t("Today {price}", { price: n(today, 2) })}</text>
     </svg>
   );
 }
@@ -84,7 +87,7 @@ export function Series({ width, values, axes, unit }: { width: number; values: n
   const X = (i: number) => p + (values.length > 1 ? i / (values.length - 1) : 0.5) * (width - p * 2 - 40), Y = (v: number) => bot - ((v - lo) / (hi - lo || 1)) * (bot - top);
   const pts = values.map((v, i) => `${X(i)},${Y(v)}`).join(" "), last = values.at(-1) ?? 0;
   return (
-    <svg className="l-draw" width={width} height={h} viewBox={`0 0 ${width} ${h}`} role="img" aria-label={`Series from ${axes[0]} to ${axes[1]}: ${values.map((v) => n(v, 2)).join(", ")} ${unit}`}>
+    <svg className="l-draw" width={width} height={h} viewBox={`0 0 ${width} ${h}`} role="img" aria-label={t("Series from {from} to {to}: {values} {unit}", { from: axes[0], to: axes[1], values: values.map((v) => n(v, 2)).join(", "), unit })}>
       {[0, .5, 1].map((g) => <line key={g} x1={p} x2={width - p} y1={top + g * (bot - top)} y2={top + g * (bot - top)} stroke={C.line} strokeDasharray={g === 1 ? undefined : "3 3"} />)}
       {values.length > 0 && <polygon points={`${X(0)},${bot} ${pts} ${X(values.length - 1)},${bot}`} fill={C.tinte} />}
       <polyline points={pts} fill="none" stroke={C.porton} strokeWidth={2} />
@@ -118,14 +121,14 @@ export function Bars({ width, values, labels, title, highlight = 0 }: { width: n
 /** Stacked health bar of lines (healthy / warning / to sell) with a 3-number legend. */
 export function HealthStack({ width, ok, warn, bad }: { width: number; ok: number; warn: number; bad: number }) {
   const total = ok + warn + bad, p = 0, w = width, seg = (x: number) => (total ? (x / total) * w : 0);
-  const parts: [number, string, string][] = [[ok, C.porton, "healthy"], [warn, C.warn, "warning"], [bad, C.bad, "to sell"]];
+  const parts: [number, string, string][] = [[ok, C.ok, "healthy"], [warn, C.warn, "warning"], [bad, C.bad, "to sell"]];
   let x = p;
   return (
-    <svg className="l-draw" width={width} height={56} viewBox={`0 0 ${width} 56`} role="img" aria-label={`${ok} healthy, ${warn} warning, ${bad} to sell`}>
+    <svg className="l-draw" width={width} height={56} viewBox={`0 0 ${width} 56`} role="img" aria-label={t("{ok} healthy, {warn} warning, {bad} to sell", { ok, warn, bad })}>
       {total === 0 && <rect x={0} y={4} width={w} height={16} rx={4} fill={C.line} />}
       {parts.map(([v, color], i) => { const r = <rect key={i} x={x} y={4} width={Math.max(0, seg(v) - (v ? 2 : 0))} height={16} rx={3} fill={color} />; x += seg(v); return r; })}
       {parts.map(([v, color, label], i) => (
-        <g key={label}><circle cx={6 + i * (w / 3)} cy={42} r={4} fill={color} /><text x={14 + i * (w / 3)} y={46}><tspan style={{ fill: C.ink, fontWeight: 700 }}>{v}</tspan> {label}</text></g>
+        <g key={label}><circle cx={6 + i * (w / 3)} cy={42} r={4} fill={color} /><text x={14 + i * (w / 3)} y={46}><tspan style={{ fill: C.ink, fontWeight: 700 }}>{v}</tspan> {t(label)}</text></g>
       ))}
     </svg>
   );
@@ -135,9 +138,9 @@ export function HealthStack({ width, ok, warn, bad }: { width: number; ok: numbe
 export function HealthStackMini({ width = 96, ok, warn, bad }: { width?: number; ok: number; warn: number; bad: number }) {
   const total = ok + warn + bad, seg = (v: number) => (total ? (v / total) * width : 0);
   return (
-    <svg className="l-draw" width={width} height={8} viewBox={`0 0 ${width} 8`} role="img" aria-label={`${ok} healthy, ${warn} warning, ${bad} to sell`}>
+    <svg className="l-draw" width={width} height={8} viewBox={`0 0 ${width} 8`} role="img" aria-label={t("{ok} healthy, {warn} warning, {bad} to sell", { ok, warn, bad })}>
       <rect width={width} height={8} rx={4} fill={C.line} />
-      <rect width={seg(ok)} height={8} fill={C.porton} />
+      <rect width={seg(ok)} height={8} fill={C.ok} />
       <rect x={seg(ok)} width={seg(warn)} height={8} fill={C.warn} />
       <rect x={seg(ok) + seg(warn)} width={seg(bad)} height={8} fill={C.bad} />
     </svg>

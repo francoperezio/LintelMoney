@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { short } from "../../../lib/assets";
+import { t } from "../../../lib/i18n";
 import { Icon } from "../icons";
 
 const EXPLORER = "https://preprod.cardanoscan.io/";
@@ -19,14 +20,14 @@ export const TxLink = ({ hash, children }: { hash: string; children?: ReactNode 
 );
 
 /** Bottom sheet shown while Lace asks for approval. */
-export function SigningSheet({ text = "Review and approve in your wallet" }: { text?: string }) {
+export function SigningSheet({ title = t("Signing with Lace"), text = t("Review and approve in your wallet") }: { title?: string; text?: string }) {
   // Portaled into the frame's layer, outside the app container (container queries pin fixed layers to it).
   const layer = typeof document === "undefined" ? null : document.getElementById("l-layer");
   const sheet = (
     <div className="l-scrim" role="dialog" aria-modal="true" aria-labelledby="l-signing-t">
       <div className="l-signing" role="status">
         <span className="l-spin" aria-hidden="true" />
-        <b id="l-signing-t" className="l-h2">Signing with Lace</b>
+        <b id="l-signing-t" className="l-h2">{title}</b>
         <p className="l-p">{text}</p>
       </div>
     </div>
@@ -86,7 +87,7 @@ export function Success({ title, subtitle, hash, actions = [] }: { title: string
         <span className="l-success-mark" aria-hidden="true"><Icon name="check" size={44} /></span>
         <h2>{title}</h2>
         {subtitle && <p>{subtitle}</p>}
-        {hash && <TxLink hash={hash}>View on explorer</TxLink>}
+        {hash && <TxLink hash={hash}>{t("View on explorer")}</TxLink>}
       </div>
       {actions.length > 0 && <Actions actions={actions} />}
     </section>

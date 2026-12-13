@@ -5,6 +5,7 @@
 import deployment from "../../deployments/preprod.json";
 import type { Credential, Deployment, IssuedAsset, LineCard, LineDatum, MarketSettings, MarketView, OutRef, PoolDatum, Stocky, Wallet } from "stocky-off-chain";
 import { debtOf, maxDebt, RAY } from "./quote";
+import { t } from "./i18n";
 
 export type { Credential, IssuedAsset, LineCard, LineDatum, MarketSettings, OutRef, Stocky, Wallet };
 export const DEPLOYMENT = deployment as unknown as Deployment;
@@ -139,7 +140,7 @@ export function toSnapshot(raw: Raw): MarketSnapshot {
     assets: raw.assets,
     pool: v && poolOf(v),
     markets: raw.markets.map((m) => ({
-      ix: m.ix, ticker: m.collateral.ticker, name: NAMES[m.collateral.ticker] ?? m.collateral.ticker, collateral: m.collateral, share: { ...tokens.share, unit: m.share },
+      ix: m.ix, ticker: m.collateral.ticker, name: t(NAMES[m.collateral.ticker] ?? m.collateral.ticker), collateral: m.collateral, share: { ...tokens.share, unit: m.share },
       settings: { current: m.market.current, pending: pendingOf(m.market, (x) => x) },
       pool: m.view && poolOf(m.view), price: priceOf(m.view), lines: linesOf(m.view, m.market.current), shares: m.shares, source: m.source,
     })),
@@ -211,7 +212,7 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
   } catch (cause) {
     console.error(cause);
     const probe = await fetch("/api/chain/health").catch(() => null);
-    return { status: "error", reason: probe?.status === 503 ? NO_PROVIDER : `The market could not be read: ${errorText(cause)}` };
+    return { status: "error", reason: probe?.status === 503 ? t(NO_PROVIDER) : t("The market could not be read: {error}", { error: errorText(cause) }) };
   }
 }
 
@@ -219,8 +220,8 @@ export async function loadMarket(wallet: Wallet | null): Promise<MarketState> {
 export function errorText(cause: unknown): string {
   const e = cause as { message?: string; info?: string };
   const text = typeof cause === "string" ? cause : e?.info || e?.message || JSON.stringify(cause);
-  if (/StakeKeyRegisteredDELEG/.test(text)) return "These scripts are already registered: go on to the next step.";
-  if (/declin|reject|cancel|refus/i.test(text)) return "The signature was declined in Lace.";
+  if (/StakeKeyRegisteredDELEG/.test(text)) return t("These scripts are already registered: go on to the next step.");
+  if (/declin|reject|cancel|refus/i.test(text)) return t("The signature was declined in Lace.");
   return text.split("\n")[0].slice(0, 300);
 }
 
@@ -235,13 +236,13 @@ const NOT_ROLE: Record<Exclude<Need, "wallet">, string> = {
 };
 
 export function actionBlock(market: MarketState, wallet: { connected: boolean; networkId: number | null }, need: Need): Block {
-  if (market.status === "none") return { reason: "Market not deployed", hide: false };
+  if (market.status === "none") return { reason: t("Market not deployed"), hide: false };
   if (market.status === "error") return { reason: market.reason, hide: true };
-  if (!wallet.connected) return { reason: "Connect Lace", hide: true };
-  if (wallet.networkId !== 0) return { reason: "Switch Lace to Preprod", hide: true };
+  if (!wallet.connected) return { reason: t("Connect Lace"), hide: true };
+  if (wallet.networkId !== 0) return { reason: t("Switch Lace to Preprod"), hide: true };
   const roles = market.snapshot.wallet?.roles;
   // An owner or liquidator who is not enabled sees the button and why it is off; issuer and operator actions show only to their key.
-  if (need !== "wallet" && !roles?.[need]) return { reason: NOT_ROLE[need], hide: need !== "holder" };
+  if (need !== "wallet" && !roles?.[need]) return { reason: t(NOT_ROLE[need]), hide: need !== "holder" };
   return null;
 }
 
@@ -260,17 +261,16 @@ const RANK: Record<LineState, number> = { healthy: 0, watch: 1, liquidatable: 2 
 const riskier = (a: Line, b: Line) => RANK[b.state] - RANK[a.state] || (b.ltvBps > a.ltvBps ? 1 : b.ltvBps < a.ltvBps ? -1 : 0);
 export const byRisk = (lines: Line[]) => [...lines].sort(riskier);
 
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 export type Flag = { text: string; tone: "ok" | "warn" | "bad" | "muted" };
 /** The one thing that matters about a market now. */
 export function marketFlag(m: MarketColumn): Flag {
-  if (!m.pool) return { text: "No pool yet", tone: "muted" };
-  if (!m.price) return { text: "No price yet: spending paused", tone: "bad" };
-  if (!m.price.fresh) return { text: "Price stale: spending paused", tone: "bad" };
+  if (!m.pool) return { text: t("No pool yet"), tone: "muted" };
+  if (!m.price) return { text: t("No price yet: spending paused"), tone: "bad" };
+  if (!m.price.fresh) return { text: t("Price stale: spending paused"), tone: "bad" };
   const past = m.lines.filter((l) => l.state === "liquidatable").length, near = m.lines.filter((l) => l.state === "watch").length;
-  if (past) return { text: `${count(past, "line")} past the threshold`, tone: "bad" };
-  if (near) return { text: `${count(near, "line")} near the threshold`, tone: "warn" };
-  return m.lines.length ? { text: "All lines healthy", tone: "ok" } : { text: "No open lines", tone: "muted" };
+  if (past) return { text: t(past === 1 ? "{n} line past the threshold" : "{n} lines past the threshold", { n: past }), tone: "bad" };
+  if (near) return { text: t(near === 1 ? "{n} line near the threshold" : "{n} lines near the threshold", { n: near }), tone: "warn" };
+  return m.lines.length ? { text: t("All lines healthy"), tone: "ok" } : { text: t("No open lines"), tone: "muted" };
 }
 
 export type Borrower = { owner: string; lines: { market: MarketColumn; line: Line }[]; owed: bigint; worst: LineState };

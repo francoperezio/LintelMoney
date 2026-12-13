@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
+import { t } from "../../../lib/i18n";
 import { Icon } from "../icons";
 
 export * from "./kit";
@@ -16,7 +17,7 @@ type Tone = "ok" | "warn" | "bad" | "muted";
 export function Top({ eyebrow, title, avatar, back, right }: { eyebrow?: ReactNode; title: ReactNode; avatar?: ReactNode; back?: string; right?: ReactNode }) {
   return (
     <header className={`l-top${back ? " sub" : ""}`}>
-      {back && <Link className="l-back" href={back} aria-label="Back"><Icon name="back" /></Link>}
+      {back && <Link className="l-back" href={back} aria-label={t("Back")}><Icon name="back" /></Link>}
       <div>
         {eyebrow && <p className="l-label">{eyebrow}</p>}
         <h1 className="l-h1">{title}</h1>
@@ -97,7 +98,7 @@ export function OptionCard({ selected, onSelect, title, sub, right, disabled }: 
 export type PickItem = { id: string; ticker: string; name: ReactNode; sub?: ReactNode; /** Why it cannot be picked; dims the card. */ disabled?: string };
 
 /** 3-up asset cards; a disabled card stays focusable and calls `onBlocked(reason)` instead of `onPick`. */
-export function AssetPicker({ items, selected, onPick, onBlocked, label = "Asset" }: { items: PickItem[]; selected: string | null; onPick: (id: string) => void; onBlocked?: (reason: string) => void; label?: string }) {
+export function AssetPicker({ items, selected, onPick, onBlocked, label = t("Asset") }: { items: PickItem[]; selected: string | null; onPick: (id: string) => void; onBlocked?: (reason: string) => void; label?: string }) {
   return (
     <div className="l-picker" role="group" aria-label={label}>
       {items.map((it) => (
@@ -118,7 +119,7 @@ export function StatusChip({ tone = "ok", children }: { tone?: Tone; children: R
 }
 
 /** Collapsible "Technical details" (or `label`) holding label/value rows or any children. */
-export function Tech({ label = "Technical details", rows, children }: { label?: string; rows?: [ReactNode, ReactNode][]; children?: ReactNode }) {
+export function Tech({ label = t("Technical details"), rows, children }: { label?: string; rows?: [ReactNode, ReactNode][]; children?: ReactNode }) {
   return (
     <details className="l-tech">
       <summary>{label}</summary>
@@ -139,7 +140,7 @@ export function Receipt({ type, amount, currency = "USDrf", date, rows, chain }:
         <p className="l-hint">{date}</p>
       </div>
       <ListRows rows={rows} />
-      <Tech label="Chain data" rows={chain} />
+      <Tech label={t("Chain data")} rows={chain} />
     </Sheet>
   );
 }

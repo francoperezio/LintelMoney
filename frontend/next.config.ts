@@ -3,6 +3,8 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
+  // `next dev` behind an ngrok tunnel: without this the dev assets answer 403 to the tunnel's host.
+  allowedDevOrigins: ["*.ngrok-free.app"],
   // lib/quote.ts imports the quote formulas from ../off-chain/src, outside this folder.
   turbopack: {
     root: path.join(__dirname, ".."),
