@@ -126,7 +126,7 @@ describe("asset records", () => {
     const dep = JSON.parse(readFileSync(new URL("../../deployments/preprod.json", import.meta.url), "utf8")) as Deployment;
     const i = derive(dep).issuer!;
     expect(i.policy).toBe(dep.summary!.collateralPolicy);
-    expect(i.collateral.ticker).toBe("tXAU");
+    expect(i.collateral.ticker).toBe("lXAU");
     const ag = i.asset(assetParam("tAG", 2)), ag6 = i.asset(assetParam("tAG", 6));
     expect(ag).toMatchObject({ ticker: "tAG", decimals: 2, unit: ag.policy + "744147" });
     expect(new Set([i.policy, ag.policy, ag6.policy]).size).toBe(3);
@@ -135,7 +135,7 @@ describe("asset records", () => {
   it("lists every market, the first unchanged, each later one with its own collateral and market script", () => {
     const dep = JSON.parse(readFileSync(new URL("../../deployments/preprod.json", import.meta.url), "utf8")) as Deployment;
     const all = marketsOf(dep);
-    expect(all.map((d) => d.collateral.ticker)).toEqual(["tXAU", "tXAG", "tUSTB"]);
+    expect(all.map((d) => d.collateral.ticker)).toEqual(["lXAU", "lXAG", "lBRKB"]);
     expect(derive(all[0]!).market!.hash).toBe(dep.summary!.market);
     for (const [i, m] of dep.markets!.entries()) {
       const w = derive(all[i + 1]!);

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 const SCALE = 1_000_000n;
 /** USD per unit for feeds without a source. */
-const FIXED: Record<string, number> = { tUSTB: 1 };
+const FIXED: Record<string, number> = { lBRKB: 500 };
 /** Republish when less than this is left before the market stops accepting the price. */
 const MARGIN_MS = 20 * 60_000;
 /** Republish anyway past this age, so the price follows the market. */

@@ -2,7 +2,7 @@
 
 Lock tokenized gold and open a dollar credit line on Cardano. Send dollars from the line to any address, and the gold stays yours. What is sent becomes a dollar debt on the line, due on the date chosen at opening; the issuer buys the gold back only if its price falls past the liquidation line or the debt is still open a grace period after the due date.
 
-Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library). Live on preprod: three markets (tXAU, tXAG, tUSTB) against test USDrf.
+Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library). Live on preprod: three markets (lXAU, lXAG, lBRKB) against test USDrf.
 
 ![Landing](docs/screens/landing.png)
 
@@ -38,25 +38,55 @@ Every formula is integer arithmetic, the same in `math.ak` (on-chain) and `quote
 | Supply APY | `rate * utilization * (1 - fee)` |
 | Fresh price | `upper - created <= 96 h` and `upper <= expiry`, checked by the contract on every spend, withdrawal and liquidation |
 
-The three preprod pools, read from chain on 2026-12-13 04:05 UTC (fee 10% on all):
+The three preprod pools, read from chain on 2026-12-13 06:25 UTC, right after the redeploy (fee 10% on all):
 
 | Pool | Price (USDrf) | Rate | Max LTV | Threshold | Buyback discount | Cash | Utilization | Supply APY |
 |---|---|---|---|---|---|---|---|---|
-| tXAU (follows PAX Gold) | 3,707.19 | 8% | 70% | 80% | 5% | 458.00 | 23.41% | 1.68% |
-| tXAG (follows Kinesis Silver) | 43.78 | 8% | 70% | 80% | 5% | 400.00 | 0% | 0% |
-| tUSTB (fixed price) | 1.00 | 8% | 90% | 95% | 2% | 400.00 | 0% | 0% |
+| lXAU (follows PAX Gold) | 3,707.72 | 6% | 70% | 80% | 5% | 100.00 | 0% | 0% |
+| lXAG (follows Kinesis Silver) | 42.30 | 9% | 55% | 65% | 8% | 100.00 | 0% | 0% |
+| lBRKB (fixed price) | 500.00 | 7% | 60% | 70% | 7% | 100.00 | 0% | 0% |
 
 The same 1,000 USDrf line at a 50% target in each pool:
 
 | Pool | Lock | Can spend up to | Spending stops under | Liquidation under | Fall to liquidation | Issuer pays | Owner keeps |
 |---|---|---|---|---|---|---|---|
-| tXAU | 0.539493 | 1,400 | 2,647.99 | 2,316.99 | 37.5% | 1,010.00 | 0.082003 tXAU (190.00) |
-| tXAG | 45.682961 | 1,400 | 31.27 | 27.36 | 37.5% | 1,010.00 | 6.943810 tXAG (190.00) |
-| tUSTB | 2,000 | 1,800 | 0.56 | 0.53 | 47.4% | 1,010.00 | 42.997065 tUSTB (22.63) |
+| lXAU | 0.539415 | 1,400 | 2,648.37 | 2,317.32 | 37.5% | 1,010.00 | 0.081991 lXAU (190.00) |
+| lXAG | 47.281324 | 1,100 | 38.45 | 32.54 | 23.1% | 1,010.00 | 13.782506 lXAG (448.46) |
+| lBRKB | 4.000000 | 1,200 | 416.67 | 357.14 | 28.6% | 1,010.00 | 0.976000 lBRKB (348.57) |
 
 At the liquidation price the issuer pays the 1,000 owed to the pool plus Lintel's 1% fee to the reserve, and takes token worth the debt plus its buyback discount and the fee; the rest of the token stays with the owner. Only the issuer liquidates, as in Aave Horizon, where liquidation is permissioned and the issuer of the real-world asset buys it back.
 
-Borrowed at the full max LTV, a line is liquidated after a fall of `1 - max_ltv / threshold`: 12.5% on tXAU and tXAG, 5.3% on tUSTB, which barely moves. 1,000 USDrf owed for 30 days at 8% becomes 1,006.58.
+Borrowed at the full max LTV, a line is liquidated after a fall of `1 - max_ltv / threshold`: 12.5% on lXAU, 15.4% on lXAG, 14.3% on lBRKB. 1,000 USDrf owed for 30 days at 6% (lXAU) becomes 1,004.93.
+
+## Deployed on preprod
+
+Redeployed 2026-12-13. Everything below is derived from [`deployments/preprod.json`](deployments/preprod.json), which also lists every transaction.
+
+| What | Hash or address |
+|---|---|
+| Programmable logic base (CIP-113) | `89d737598d59f1dac90b3207b73a66915387020f4d63412932e0ea02` |
+| USDrf policy (test stable) | `e27d779a2bcb008d2bd61eaf2b1de8aa6b9b3b4dac988c520ebfb544` |
+| Registry node policy | `9716440ac148a23accebaf98a1661ee085b49656807366e48de7b2a0` |
+| Protocol params policy | `64cfca8fee0e87f4a4c2aaef3a41ab55829e61ad9fcd0ee16b34e9bb` |
+| Programmable logic global | `ccce611fbbd031d1e88210c40e64866b256fee3b7a34666eb1d43d60` |
+| Issuer Settings policy | `9a9c68c0f3790f4df22d3c4fc7f23761c4489e3e781c7d458adaf1e7` |
+| Issuer Settings address | `addr_test1wzdfc6xq7dus7n0j957yl3ljxasugjy78eupcl293td0recltpllz` |
+| lXAU policy | `8c7f4a114ceca8adfb078dfb98849d55d8d378760e7b3e2703c5a9a0` |
+| Mock oracle policy (lXAU) | `41949272a4a044c4d47e9d00fe1b51b29e7fca4a6abda2c6e7b87b43` |
+| Market Settings policy (lXAU) | `fc1428bc8db4f8823fe1ccf86694d6106581a4053b5984628d02cf58` |
+| Market script (lXAU) | `72cb05e06497c7aec452994b0b187b5e447412195af0b63fb28a5f10` |
+| Pool address (lXAU) | `addr_test1wpevkp0qvjtu0tky22v5kzcc0d0ygaqjr9d0pd3lk2997yq8f6ax9` |
+| Vault address (lXAU) | `addr_test1xzyawd6e34vlrkkfpveq0de6v6g48pczpaxkxsffxtsw5qnjevz7qeyhc7hvg55efv93s767g36pyx267zmrlv52tugqwge5jt` |
+| lXAG policy | `3d90273198de10494a246fadad6062f6f9349a2e955581aaad9c61fc` |
+| lXAG market script | `b22c9257174874e325d5ea9a3436f3033338105f037881f77cd4b50a` |
+| lXAG pool address | `addr_test1wzezeyjhzay8fce96h4f5dpk7vpnxwqstuph3q0h0n2t2zscxw9sv` |
+| lXAG mock oracle policy | `62aff9a87070da392a638f335785443069621b7073ac2bd4d788421a` |
+| lXAG market Settings policy | `a221b6faef0de0108f642241f3ee73280f849da5c1362415c3efda15` |
+| lBRKB policy | `ea327a796367759bd7ec05c222e0c23c8970b5d2222a3210d2b8d1ff` |
+| lBRKB market script | `abe31139ae8c410cd0d15f2a0e9f300ac504078ffebabfb0f10db01b` |
+| lBRKB pool address | `addr_test1wz47xyfe46xyzrxs690j5r5lxq9v2pq83llt40as7yxmqxclnrr2f` |
+| lBRKB mock oracle policy | `b931db674a16d11bc3f8253bef3112dc36bcba5334afbba4c309eef8` |
+| lBRKB market Settings policy | `50a322b6b168896d8e537dbc0c717289ea4d6724510c6541058f2449` |
 
 ## Screens
 
