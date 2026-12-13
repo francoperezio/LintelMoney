@@ -43,7 +43,7 @@ token-mint owner qty: _install
     npx tsx src/cli.ts token-mint {{owner}} {{qty}}
 token-transfer credential qty: _install
     npx tsx src/cli.ts token-transfer {{credential}} {{qty}}
-# Assets of the issuer beyond tXAU: create one (ticker, decimals), list them, mint or transfer one (issuer signs).
+# Assets of the issuer beyond lXAU: create one (ticker, decimals), list them, mint or transfer one (issuer signs).
 asset-create ticker decimals="6": _install
     npx tsx src/cli.ts asset-create {{ticker}} {{decimals}}
 assets: _install
@@ -107,6 +107,10 @@ sync: _install
     npx tsx src/cli.ts sync
 collect amount="": _install
     npx tsx src/cli.ts collect {{amount}}
+
+# Compile tx3/stocky.tx3 into tx3/stocky.tii (committed: the frontend build has no trix). Needs tx3up.
+tx3:
+    cd tx3 && trix build && cp .tx3/tii/local/stocky/0.1.0/main.tii stocky.tii
 
 clean:
     @rm -rf node_modules dist

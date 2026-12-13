@@ -16,6 +16,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
+import { PUBLIC_TRP, type Trp } from "./tx3.js";
 import { type Deployment, derive, marketsOf, type OutRef, refKey, Stocky, summarize } from "./lending.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -38,6 +39,8 @@ export type MarketEnv = {
   mnemonic: string[];
   /** Issuer of the collateral; optional until a command needs it. */
   issuerMnemonic: string[] | null;
+  /** Where Tx3 transactions resolve: TRP_URL (and TRP_API_KEY), else Demeter's public endpoint; none on a local devnet. */
+  trp: Trp | null;
 };
 
 export type EnvResult = { ok: true; env: MarketEnv } | { ok: false; missing: string[] };
@@ -66,7 +69,9 @@ export function loadEnv(envFiles = [resolve(ROOT, ".env"), resolve(ROOT, ".env.l
   if (mnemonic.length < 12) missing.push("MNEMONIC");
   if (missing.length) return { ok: false, missing };
   const issuer = words(process.env.ISSUER_MNEMONIC);
-  return { ok: true, env: { network, networkId: NETWORK_IDS[network], provider, mnemonic, issuerMnemonic: issuer.length >= 12 ? issuer : null } };
+  const trpUrl = (process.env.TRP_URL ?? "").trim();
+  const trp = trpUrl ? { url: trpUrl, key: (process.env.TRP_API_KEY ?? "").trim() || undefined } : indexer ? null : PUBLIC_TRP[network] ?? null;
+  return { ok: true, env: { network, networkId: NETWORK_IDS[network], provider, mnemonic, issuerMnemonic: issuer.length >= 12 ? issuer : null, trp } };
 }
 
 export function createProvider(c: ProviderConfig, network: Network = "preprod"): ChainProvider {
@@ -191,6 +196,6 @@ export async function actors(env: MarketEnv): Promise<Actors> {
   const issuer = env.issuerMnemonic ? await makeWallet(provider, env.networkId, env.issuerMnemonic) : null;
   return { env, provider, network, operator, issuer };
 }
-export const stockyFor = (a: Actors, dep: Deployment, wallet: MeshWallet) => new Stocky({ deployment: dep, provider: a.provider, network: a.network, wallet });
+export const stockyFor = (a: Actors, dep: Deployment, wallet: MeshWallet) => new Stocky({ deployment: dep, provider: a.provider, network: a.network, wallet, trp: a.env.trp });
 
 export { refKey };

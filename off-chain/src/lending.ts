@@ -53,6 +53,7 @@ import { bundledBlueprint } from "./blueprint.generated.js";
 import { applyCoreScripts } from "./cip113/scripts.js";
 import { issuanceMintCompiledCode } from "./cip113/blueprint.js";
 import * as q from "./quote.js";
+import { bytes as hexBytes, resolveTx3, type Trp } from "./tx3.js";
 import type { MarketSettings, PoolDatum } from "./quote.js";
 
 // ----------------------------------------------------------------- blueprint
@@ -92,7 +93,7 @@ export type Deployment = {
   usdrf: { tag: string; name: string; decimals: number };
   /**
    * `ticker` is the name the app shows; `name` is the asset name on-chain. `param` is `rwa_issuance`'s
-   * `asset` for an asset made with `asset-create` (`assetParam`); without it, the bare name (tXAU's).
+   * `asset` for an asset made with `asset-create` (`assetParam`); without it, the bare name (lXAU's).
    */
   collateral: { name: string; ticker?: string; decimals: number; param?: string };
   issuer?: { key: string; settings: SettingsRecord };
@@ -160,7 +161,7 @@ export function derive(dep: Deployment) {
       const name = hex(ticker);
       return { param, ticker, decimals, issuance, issuanceMint, transfer, policy, name, unit: policy + name };
     };
-    // tXAU keeps its first parameter, the bare asset name; a collateral made by asset-create has its `param`.
+    // lXAU keeps its first parameter, the bare asset name; a collateral made by asset-create has its `param`.
     const c = dep.collateral;
     const collateral = { ...assetOf(c.param ?? hex(c.name), c.name, c.decimals), ticker: c.ticker ?? c.name };
     return {
@@ -420,7 +421,8 @@ export type MarketView = Awaited<ReturnType<Stocky["marketView"]>>;
 export class Stocky {
   readonly w: World;
   readonly builder: TxBuilder;
-  constructor(readonly input: { deployment: Deployment; provider: Provider; network: NetworkInput; wallet?: Wallet }) {
+  /** `trp`: resolve the Tx3 transactions there (spec/tx3.md); without it every builder uses MeshJS. */
+  constructor(readonly input: { deployment: Deployment; provider: Provider; network: NetworkInput; wallet?: Wallet; trp?: Trp | null }) {
     this.w = derive(input.deployment);
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
   }
@@ -597,6 +599,45 @@ export class Stocky {
     const all = [...(parts as never[]), metadata({ metadataLabel: 674, value: { msg: ["stocky", label] } })];
     return this.builder.build(all as never, { payer: { changeAddress: p.address, utxos: p.utxos }, ...(canSelect ? { canSelect: canSelect as never } : {}) });
   }
+  /**
+   * Transaction `tx` of tx3/stocky.tx3, resolved through the TRP, or null to build it with
+   * MeshJS: no TRP configured, or the TRP refused (e.g. a wallet with no ADA-only UTxO for collateral).
+   */
+  private async viaTx3(tx: string, parties: Record<string, string>, args: Record<string, unknown>): Promise<BuiltTx | null> {
+    const trp = this.input.trp;
+    if (!trp) return null;
+    try {
+      return { tx: await resolveTx3(trp, tx, parties, args), via: "tx3" } as unknown as BuiltTx;
+    } catch (e) {
+      console.warn(`Tx3 could not resolve ${tx}; building it with MeshJS.`, e instanceof Error ? e.message : e);
+      return null;
+    }
+  }
+  /**
+   * An ADA-only UTxO of at least 5 ADA, the only collateral Tx3 accepts: the one a CIP-30 wallet
+   * sets aside (Lace's "collateral"), else one among its UTxOs. Withdraw names it, so its many-input source leaves it alone.
+   */
+  private async collateralRef(utxos: UTxO[]): Promise<string | null> {
+    const aside: UTxO[] = await (this.wallet as { getCollateral?: () => Promise<UTxO[]> }).getCollateral?.().catch(() => []) ?? [];
+    const u = [...aside, ...utxos].find((x) => x.output.amount.length === 1 && lovelaceOf(x) >= 5_000_000n);
+    return u ? refKey(refOf(u)) : null;
+  }
+  /** What deposit and withdraw share in tx3/stocky.tx3: the pool, the market and the pool's next datum. */
+  private poolArgs(pool: Pool, datum: PoolDatum, lower: number, upper: number) {
+    const m = this.market;
+    if (!m.refScript) return null;
+    return {
+      parties: { wallet: "", pool: m.poolAddress, market: this.w.reward(m.hash) },
+      args: {
+        pool_ref: refKey(refOf(pool.utxo)), market_ref: refKey(m.refScript), market_policy: hexBytes(m.hash),
+        usdrf_policy: hexBytes(this.w.usdrf.policy), usdrf_name: hexBytes(this.w.usdrf.name),
+        total_shares: datum.totalShares, borrowed_norm: datum.borrowedNorm, index: datum.index, last_accrual: datum.lastAccrual,
+        reserve: datum.reserve, rate_bps_year: datum.rateBpsYear, fee_bps: datum.feeBps,
+        since: this.builder.slotAt(lower), until: this.builder.slotAt(upper),
+      },
+    };
+  }
+
   /** Sign with the wallet and submit. Returns the transaction hash. */
   async send(built: BuiltTx): Promise<string> {
     const signed = await this.wallet.signTx(built.tx, true);
@@ -717,6 +758,9 @@ export class Stocky {
     const a = q.accrue(pool.datum, BigInt(lower));
     const shares = q.sharesFor(amount, a, pool.cash);
     if (amount <= 0n || shares <= 0n) throw new Error("The deposit is too small to buy a share");
+    const t = this.poolArgs(pool, { ...a, totalShares: a.totalShares + shares }, lower, upper);
+    const viaTx3 = t && await this.viaTx3("deposit", { ...t.parties, wallet: p.address }, { ...t.args, amount, shares });
+    if (viaTx3) return viaTx3;
     return this.build("deposit", [
       ...this.poolParts(pool, amount, { ...a, totalShares: a.totalShares + shares }),
       this.mintMarket({ [SHARE_NAME]: shares }),
@@ -735,6 +779,10 @@ export class Stocky {
     const paid = q.withdrawalFor(shares, a, pool.cash);
     if (shares <= 0n || paid <= 0n) throw new Error("Burn at least one share's worth");
     if (paid > pool.cash) throw new Error(`The pool holds ${pool.cash} in cash; withdraw fewer shares or wait for repayments`);
+    const t = this.poolArgs(pool, { ...a, totalShares: a.totalShares - shares }, lower, upper);
+    const collateralRef = t && await this.collateralRef(p.utxos);
+    const viaTx3 = t && collateralRef && await this.viaTx3("withdraw", { ...t.parties, wallet: p.address }, { ...t.args, shares, paid, collateral_ref: collateralRef });
+    if (viaTx3) return viaTx3;
     return this.build("withdraw", [
       ...this.poolParts(pool, -paid, { ...a, totalShares: a.totalShares - shares }),
       this.mintMarket({ [SHARE_NAME]: -shares }),

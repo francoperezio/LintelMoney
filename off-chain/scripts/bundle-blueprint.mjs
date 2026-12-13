@@ -32,5 +32,9 @@ if (existsSync(blueprintPath)) {
   console.log("No blueprint found; emitted a null placeholder.");
 }
 
+// The compiled Tx3 protocol (tx3/stocky.tii, built by `just tx3`), inlined the same way.
+const tiiPath = resolve(here, "..", "tx3", "stocky.tii");
+body += `export const bundledTii: string | null = ${existsSync(tiiPath) ? JSON.stringify(readFileSync(tiiPath, "utf-8")) : "null"};\n`;
+
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, header + body);

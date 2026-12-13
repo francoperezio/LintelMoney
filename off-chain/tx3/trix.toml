@@ -1,0 +1,7 @@
+[protocol]
+name = "stocky"
+version = "0.1.0"
+main = "stocky.tx3"
+
+[ledger]
+family = "cardano"

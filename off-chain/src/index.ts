@@ -3,3 +3,4 @@
 export * from "./lending.js";
 export * from "./quote.js";
 export * as setup from "./setup.js";
+export { PUBLIC_TRP, type Trp } from "./tx3.js";

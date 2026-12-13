@@ -1,0 +1,194 @@
+// Stocky's transactions that Tx3 can describe today: the pool's deposit and
+// withdrawal. Every other builder stays in MeshJS; why, in
+// ../../spec/tx3.md. Encodings follow on-chain/lib/stocky/types.ak.
+//
+// Parties are bound per call: Wallet (who signs and pays), Pool (the market's
+// pool address) and Market (the market's reward address, for its withdraw-zero).
+// Datums are computed off-chain by quote.ts (accrual needs the slot time).
+
+party Wallet;
+party Pool;
+party Market;
+
+type PoolDatum {
+    total_shares: Int,
+    borrowed_norm: Int,
+    index: Int,
+    last_accrual: Int,
+    reserve: Int,
+    rate_bps_year: Int,
+    fee_bps: Int,
+}
+
+// The first three cases of `Action`: the constructor index is the position.
+type Action {
+    Create { pool_out_ix: Int, },
+    Deposit { amount: Int, pool_out_ix: Int, },
+    Withdraw { shares: Int, pool_out_ix: Int, },
+}
+
+// Deposits `amount` USDrf for `shares`. The pool is output 0, as the redeemer says.
+tx deposit(
+    pool_ref: UtxoRef,
+    market_ref: UtxoRef,
+    market_policy: Bytes,
+    usdrf_policy: Bytes,
+    usdrf_name: Bytes,
+    amount: Int,
+    shares: Int,
+    total_shares: Int,
+    borrowed_norm: Int,
+    index: Int,
+    last_accrual: Int,
+    reserve: Int,
+    rate_bps_year: Int,
+    fee_bps: Int,
+    since: Int,
+    until: Int,
+) {
+    input pool {
+        ref: pool_ref,
+        redeemer: (),
+    }
+
+    input source {
+        from: Wallet,
+        min_amount: AnyAsset(usdrf_policy, usdrf_name, amount) + Ada(4000000) + fees,
+    }
+
+    reference market_script {
+        ref: market_ref,
+    }
+
+    mint {
+        amount: AnyAsset(market_policy, "share", shares),
+        redeemer: (),
+    }
+
+    cardano::withdrawal {
+        from: Market,
+        amount: 0,
+        redeemer: Action::Deposit { amount: amount, pool_out_ix: 0, },
+    }
+
+    collateral {
+        from: Wallet,
+        min_amount: Ada(5000000),
+    }
+
+    output {
+        to: Pool,
+        amount: pool + AnyAsset(usdrf_policy, usdrf_name, amount),
+        datum: PoolDatum {
+            total_shares: total_shares,
+            borrowed_norm: borrowed_norm,
+            index: index,
+            last_accrual: last_accrual,
+            reserve: reserve,
+            rate_bps_year: rate_bps_year,
+            fee_bps: fee_bps,
+        },
+    }
+
+    output {
+        to: Wallet,
+        amount: Ada(1500000) + AnyAsset(market_policy, "share", shares),
+    }
+
+    output {
+        to: Wallet,
+        amount: source - AnyAsset(usdrf_policy, usdrf_name, amount) - Ada(1500000) - fees,
+    }
+
+    validity {
+        since_slot: since,
+        until_slot: until,
+    }
+
+    metadata {
+        674: "stocky deposit",
+    }
+}
+
+// Burns `shares` for `paid` USDrf. The pool is output 0, as the redeemer says.
+tx withdraw(
+    pool_ref: UtxoRef,
+    market_ref: UtxoRef,
+    market_policy: Bytes,
+    usdrf_policy: Bytes,
+    usdrf_name: Bytes,
+    shares: Int,
+    paid: Int,
+    total_shares: Int,
+    borrowed_norm: Int,
+    index: Int,
+    last_accrual: Int,
+    reserve: Int,
+    rate_bps_year: Int,
+    fee_bps: Int,
+    since: Int,
+    until: Int,
+    collateral_ref: UtxoRef,
+) {
+    input pool {
+        ref: pool_ref,
+        redeemer: (),
+    }
+
+    input* source {
+        from: Wallet,
+        min_amount: AnyAsset(market_policy, "share", shares) + Ada(4000000) + fees,
+    }
+
+    reference market_script {
+        ref: market_ref,
+    }
+
+    burn {
+        amount: AnyAsset(market_policy, "share", shares),
+        redeemer: (),
+    }
+
+    cardano::withdrawal {
+        from: Market,
+        amount: 0,
+        redeemer: Action::Withdraw { shares: shares, pool_out_ix: 0, },
+    }
+
+    collateral {
+        ref: collateral_ref,
+    }
+
+    output {
+        to: Pool,
+        amount: pool - AnyAsset(usdrf_policy, usdrf_name, paid),
+        datum: PoolDatum {
+            total_shares: total_shares,
+            borrowed_norm: borrowed_norm,
+            index: index,
+            last_accrual: last_accrual,
+            reserve: reserve,
+            rate_bps_year: rate_bps_year,
+            fee_bps: fee_bps,
+        },
+    }
+
+    output {
+        to: Wallet,
+        amount: Ada(1500000) + AnyAsset(usdrf_policy, usdrf_name, paid),
+    }
+
+    output {
+        to: Wallet,
+        amount: source - AnyAsset(market_policy, "share", shares) - Ada(1500000) - fees,
+    }
+
+    validity {
+        since_slot: since,
+        until_slot: until,
+    }
+
+    metadata {
+        674: "stocky withdraw",
+    }
+}
