@@ -1,0 +1,29 @@
+/* User view: layouts only; the look comes from the l-* system in globals.css. */
+.u-stack { display: flex; flex-direction: column; gap: var(--sp4); }
+.u-home, .u-split, .u-cols, .u-line-grid { display: grid; gap: var(--sp4); }
+.u-onhero { color: inherit; opacity: .85; margin: var(--sp2) 0 0; display: block; }
+.u-owe { text-decoration: underline; text-underline-offset: 3px; }
+.u-chips { display: flex; flex-wrap: wrap; gap: var(--sp2); margin: var(--sp3) 0; }
+.u-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp3); width: 100%; }
+.u-more { font-size: 14px; font-weight: 500; }
+.u-field { display: flex; flex-direction: column; gap: var(--sp2); margin: var(--sp3) 0; }
+.u-field input:not([type="range"]) { min-height: 44px; padding: 0 var(--sp3); border: 1px solid var(--linea); border-radius: var(--r1); font: inherit; background: #fff; }
+.u-field input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--porton); }
+.u-range { display: flex; justify-content: space-between; font-size: 13px; opacity: .7; }
+.u-allow { display: flex; flex-direction: column; gap: var(--sp3); }
+.u-allow-row { border: 1px solid var(--linea); border-radius: var(--r2); padding: var(--sp3); margin: 0; }
+.u-allow-acts { display: flex; align-items: center; justify-content: space-between; gap: var(--sp3); }
+.u-check { display: inline-flex; align-items: center; gap: var(--sp2); min-height: 44px; }
+.u-table { width: 100%; border-collapse: collapse; margin: var(--sp3) 0; font-variant-numeric: tabular-nums; }
+.u-table th, .u-table td { text-align: left; padding: var(--sp2) 0; border-bottom: 1px solid var(--linea); }
+.u-num { text-align: right !important; }
+.u-receive { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--sp3); }
+.u-qr { width: min(280px, 100%); height: auto; border-radius: var(--r1); }
+.u-addr { word-break: break-all; margin: 0; }
+.u-line .l-draw, .u-result .l-draw, .u-cols .l-draw { max-width: 100%; height: auto; }
+@media (min-width: 900px) {
+  .u-home { grid-template-columns: 1.4fr 1fr; align-items: start; }
+  .u-split { grid-template-columns: 1fr 1fr; align-items: start; }
+  .u-cols { grid-template-columns: repeat(3, 1fr); }
+  .u-line-grid { grid-template-columns: 1fr 420px; align-items: start; }
+}

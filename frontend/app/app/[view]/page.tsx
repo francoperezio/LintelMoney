@@ -1,8 +1,8 @@
 import type { View } from "../../../lib/actions";
-import { Manage } from "../manage";
 import { Session } from "../session";
 
-const VIEWS: View[] = ["user", "provider", "issuer", "admin"];
+// issuer, provider and admin have their own routes (app/app/<view>).
+const VIEWS: View[] = []; // user has its own routes too (app/app/user)
 
 export const dynamicParams = false;
 export const generateStaticParams = () => VIEWS.map((view) => ({ view }));
@@ -10,5 +10,5 @@ export const generateStaticParams = () => VIEWS.map((view) => ({ view }));
 // One screen per actor. The key makes every screen open on a new chat session.
 export default async function Page({ params }: { params: Promise<{ view: View }> }) {
   const { view } = await params;
-  return view === "admin" ? <Manage /> : <Session key={view} view={view} />;
+  return <Session key={view} view={view} />;
 }

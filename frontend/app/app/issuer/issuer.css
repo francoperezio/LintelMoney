@@ -1,0 +1,23 @@
+/* Issuer view (/app/issuer): i-* classes; tokens and l-* primitives come from globals.css. */
+
+.i-grid { display: grid; gap: 16px; }
+@media (min-width: 900px) { .i-grid { grid-template-columns: 1.4fr 1fr; align-items: start; } }
+.i-side { display: grid; gap: 12px; }
+.i-figure { font-size: 48px; line-height: 52px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 4px 0 16px; }
+.i-figure small { display: block; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--mut); }
+.i-chart { width: 100%; min-height: 1px; margin-top: 12px; }
+.i-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--tinte); font-weight: 800; }
+.i-asset + .i-asset { border-top: 1px solid var(--linea); margin-top: 12px; padding-top: 12px; }
+.i-states { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+.i-chat { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 12px; }
+.i-chat li { display: grid; gap: 8px; }
+.i-bubble { max-width: 92%; padding: 12px 16px; border-radius: 16px 16px 16px 4px; background: var(--cal); margin: 0; }
+.i-bubble.me { justify-self: end; border-radius: 16px 16px 4px 16px; background: var(--porton); color: #fff; }
+.i-bubble p { margin: 0; }
+.i-ask { display: flex; gap: 8px; margin-top: 16px; }
+.i-ask input { flex: 1; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--linea); font: inherit; }
+
+.i-field { display: grid; gap: 6px; margin: 12px 0; }
+.i-field input { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--linea); font: inherit; font-variant-numeric: tabular-nums; }
+.i-keys { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; font-size: 13px; color: var(--mut); }

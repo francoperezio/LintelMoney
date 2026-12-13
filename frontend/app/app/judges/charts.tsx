@@ -23,7 +23,7 @@ const usd = (v: bigint) => Number(v) / 1e6;
 const n = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const pct = (p: bigint) => `${n(Math.round((1 - usd(p) / usd(PRICE)) * 1000) / 10)}%`;
 
-/** The UTxOs of one market and who touches them on a card payment. */
+/** The UTxOs of one market and who touches them on a payment. */
 export function ArchViz() {
   return (
     <figure className="viz">
@@ -75,8 +75,8 @@ export function PlanViz() {
         <text x={x0} y={16}>Locked: {n(usd(ROSA.qty))} lXAU × 2,000 = <tspan className="strong">{n(value)}</tspan></text>
         <rect className="tank" x={x0} y={30} width={span} height={40} rx={6} />
         <rect className="bar ink" x={x0} y={30} width={s(usd(LINE)) - x0} height={40} rx={6} />
-        <g className="limit"><path pathLength={1} d={`M${s(stopAt)} 22V80`} /><text x={s(stopAt) - 6} y={92} textAnchor="end">70% · spending stops</text></g>
-        <g className="limit"><path pathLength={1} d={`M${s(liqAt)} 22V80`} /><text x={s(liqAt) + 6} y={92}>80% · liquidation</text></g>
+        <g className="limit warn"><path pathLength={1} d={`M${s(stopAt)} 22V80`} /><text x={s(stopAt) - 6} y={92} textAnchor="end">70% · spending stops</text></g>
+        <g className="limit bad"><path pathLength={1} d={`M${s(liqAt)} 22V80`} /><text x={s(liqAt) + 6} y={92}>80% · liquidation</text></g>
         <text x={x0} y={114}>Line <tspan className="strong">1,000</tspan> at full use · <tspan className="strong">{n(usd(ROSA.costYear))}</tspan> a year at 8% · debt only on what is spent</text>
       </svg>
       <figcaption>The app answers the plan with <code>plan()</code>: the 50% target is the owner&apos;s safety margin; the chain enforces only 70% and 80%.</figcaption>
@@ -90,7 +90,7 @@ const CARDS: { name: string; card: Card }[] = [
   { name: "Rosa (Bali)", card: { limit: 300n * USD, spent: 0n, periodStart: 0n, frozen: false } },
 ];
 
-/** What each card has spent this period and what it can still spend, from `cardAvailable`. */
+/** What each allowance has spent this period and what it can still spend, from `cardAvailable`. */
 export function CardsViz() {
   const debt = CARDS.reduce((a, c) => a + c.card.spent, 0n);
   const line = { debt, creditLimit: LINE, collateralQty: ROSA.qty };
@@ -117,7 +117,7 @@ export function CardsViz() {
   );
 }
 
-/** Gold falls with the line fully used: cards stop first, liquidation later, and Rosa keeps the rest. */
+/** Gold falls with the line fully used: spending stops first, liquidation later, and Rosa keeps the rest. */
 export function DropViz() {
   const T = 24, B = 196, L = 64, R = 600, top = 2_100, bottom = 1_100;
   const y = (p: number) => T + ((top - p) / (top - bottom)) * (B - T);
@@ -130,8 +130,8 @@ export function DropViz() {
       <svg viewBox={`0 0 ${W} 226`} role="img" aria-label={`1,000 owed on 1 lXAU. Below ${n(stop)} (a ${pct(ROSA.stopPrice)} fall) spending stops. Below ${n(liq)} (a ${pct(ROSA.liquidationPrice)} fall) anyone may liquidate. At 1,240 the sale pays ${n(usd(toPool))} to the pool and ${n(usd(surplus))} to Rosa.`}>
         <rect className="zone grace" x={L} y={y(stop)} width={R - L} height={y(liq) - y(stop)} />
         <rect className="zone bad" x={L} y={y(liq)} width={R - L} height={B - y(liq)} />
-        <g className="threshold"><path pathLength={1} d={`M${L} ${y(stop)}H${R}`} /><text x={R} y={y(stop) - 6} textAnchor="end">{n(stop)} · −{pct(ROSA.stopPrice)} · spending stops, Rosa is told</text></g>
-        <g className="threshold"><path pathLength={1} d={`M${L} ${y(liq)}H${R}`} /><text x={R} y={y(liq) - 6} textAnchor="end">{n(liq)} · −{pct(ROSA.liquidationPrice)} · liquidation</text></g>
+        <g className="threshold warn"><path pathLength={1} d={`M${L} ${y(stop)}H${R}`} /><text x={R} y={y(stop) - 6} textAnchor="end">{n(stop)} · −{pct(ROSA.stopPrice)} · spending stops, Rosa is told</text></g>
+        <g className="threshold bad"><path pathLength={1} d={`M${L} ${y(liq)}H${R}`} /><text x={R} y={y(liq) - 6} textAnchor="end">{n(liq)} · −{pct(ROSA.liquidationPrice)} · liquidation</text></g>
         {[2_000, 1_600, 1_200].map((p) => <text key={p} x={L - 10} y={y(p) + 4} textAnchor="end">{n(p)}</text>)}
         <path className="price" pathLength={1} d={`M${L} ${y(2_000)}H200L280 ${y(1_700)}L360 ${y(1_400)}`} />
         <path className="price alt" pathLength={1} d={`M360 ${y(1_400)}L430 ${y(1_240)}`} />

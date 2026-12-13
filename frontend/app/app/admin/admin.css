@@ -1,0 +1,28 @@
+/* Lintel operator screens (/app/admin). Shared look comes from the l-* classes in globals.css. */
+.a-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp4); }
+.a-kpi { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.a-on-hero { color: inherit; opacity: .8; }
+.a-desk { display: none; }
+.a-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.a-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--mut); padding: var(--sp2); }
+.a-table td { padding: var(--sp3) var(--sp2); border-top: 1px solid var(--linea); vertical-align: middle; }
+.a-table .num { text-align: right; }
+.a-table a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: var(--sp2); min-height: 44px; }
+.a-use { display: grid; gap: var(--sp1); min-width: 140px; }
+.a-bar { display: block; height: 8px; border-radius: 4px; background: var(--tinte); overflow: hidden; }
+.a-bar i { display: block; height: 100%; background: var(--porton); }
+.a-cols, .a-col { display: grid; gap: var(--sp4); align-content: start; }
+.a-sub { display: grid; gap: var(--sp2); padding-top: var(--sp3); border-top: 1px solid var(--linea); margin-top: var(--sp3); }
+.a-fields { display: grid; gap: var(--sp3); }
+.a-field { display: grid; gap: var(--sp1); }
+.a-ops { display: grid; gap: var(--sp3); }
+@media (min-width: 900px) {
+  .a-kpis { grid-template-columns: repeat(4, 1fr); }
+  .a-phone { display: none; }
+  .a-desk { display: block; }
+  .a-cols { grid-template-columns: 1fr 1fr; }
+  .a-fields { grid-template-columns: 1fr 1fr; }
+}
+.a-chip { display: block; margin: 4px 0; }
+.a-phone .a-kpi, .a-kpis .a-kpi { font-size: 20px; }
+@media (min-width: 900px) { .a-kpis .a-kpi { font-size: 24px; } }
