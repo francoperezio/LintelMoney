@@ -95,7 +95,7 @@ const poolOf = (v: PoolView): Pool => ({
 });
 
 // ponytail: the registry carries tickers only; one name per preprod asset.
-const NAMES: Record<string, string> = { lXAU: "Gold", lXAG: "Silver", lBRKB: "Berkshire Hathaway B" };
+export const NAMES: Record<string, string> = { lXAU: "Gold", lXAG: "Silver", lBRKB: "Berkshire Hathaway B" };
 const pendingOf = <T, U>(x: Settings<T>, f: (y: T) => U) => (x.next && x.nextApply !== null ? { ...f(x.next), applyAfter: x.nextApply } : null);
 const priceOf = (v: Omit<MarketView, "settings"> | null): Price | null => (v?.feed ? { price: v.price, created: v.feed.created, expiry: v.feed.expiry, fresh: v.fresh } : null);
 const linesOf = (v: Omit<MarketView, "settings"> | null, s: MarketSettings): Line[] => (v?.lines ?? []).map((l) => ({
@@ -261,7 +261,7 @@ const riskier = (a: Line, b: Line) => RANK[b.state] - RANK[a.state] || (b.ltvBps
 export const byRisk = (lines: Line[]) => [...lines].sort(riskier);
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
-export type Flag = { text: string; tone: "warn" | "bad" | "muted" };
+export type Flag = { text: string; tone: "ok" | "warn" | "bad" | "muted" };
 /** The one thing that matters about a market now. */
 export function marketFlag(m: MarketColumn): Flag {
   if (!m.pool) return { text: "No pool yet", tone: "muted" };
@@ -270,7 +270,7 @@ export function marketFlag(m: MarketColumn): Flag {
   const past = m.lines.filter((l) => l.state === "liquidatable").length, near = m.lines.filter((l) => l.state === "watch").length;
   if (past) return { text: `${count(past, "line")} past the threshold`, tone: "bad" };
   if (near) return { text: `${count(near, "line")} near the threshold`, tone: "warn" };
-  return { text: m.lines.length ? "All lines healthy" : "No open lines", tone: "muted" };
+  return m.lines.length ? { text: "All lines healthy", tone: "ok" } : { text: "No open lines", tone: "muted" };
 }
 
 export type Borrower = { owner: string; lines: { market: MarketColumn; line: Line }[]; owed: bigint; worst: LineState };

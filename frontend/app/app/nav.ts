@@ -1,7 +1,7 @@
 // The nav of every role: tabs (bottom bar under 900px, sidebar from 900px), an optional sidebar button and section, and the identity footer.
 // View agents add routes here, nowhere else.
 
-import { slugOf, TICKERS } from "../../lib/market";
+import { NAMES, slugOf, TICKERS } from "../../lib/market";
 
 export type RoleKey = "user" | "provider" | "admin" | "issuer";
 export type NavItem = { href: string; label: string; icon: string };
@@ -43,10 +43,10 @@ export const ROLES: RoleNav[] = [
   {
     key: "admin", title: "Lintel", sub: "runs the markets",
     tabs: [
-      { href: "/app/admin", label: "Markets", icon: "markets" },
+      { href: "/app/admin", label: "Markets", icon: "assets" },
       { href: "/app/admin/borrowers", label: "Borrowers", icon: "people" },
     ],
-    section: { title: "By asset", items: TICKERS.map((ticker) => ({ href: `/app/admin/${slugOf(ticker)}`, label: ticker, icon: "price" })) },
+    section: { title: "By asset", items: TICKERS.map((ticker) => ({ href: `/app/admin/${slugOf(ticker)}`, label: (NAMES[ticker] ?? ticker).split(" ")[0], icon: `asset:${ticker}` })) },
     ident: { letter: "L", name: "Lintel", detail: "Operator" },
   },
   {

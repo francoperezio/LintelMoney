@@ -111,7 +111,7 @@ describe("manage market", () => {
     expect(flag(viewOf([line(8500n, true)], false))).toEqual({ text: "Price stale: spending paused", tone: "bad" });
     expect(flag(viewOf([line(8500n, true), line(9000n, true)]))).toEqual({ text: "2 lines past the threshold", tone: "bad" });
     expect(flag(viewOf([line(7500n, false), line(1000n, false)]))).toEqual({ text: "1 line near the threshold", tone: "warn" });
-    expect(flag(viewOf([line(1000n, false)]))).toEqual({ text: "All lines healthy", tone: "muted" });
+    expect(flag(viewOf([line(1000n, false)]))).toEqual({ text: "All lines healthy", tone: "ok" });
     expect(flag(viewOf([]))).toEqual({ text: "No open lines", tone: "muted" });
   });
   it("sorts lines closest to the threshold first", () => {

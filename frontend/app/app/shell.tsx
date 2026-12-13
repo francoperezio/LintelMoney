@@ -10,7 +10,7 @@ import { useWallet, WalletProvider } from "../../lib/wallet";
 import { Icon } from "./icons";
 import { activeHref, roleOf, ROLES, type RoleNav } from "./nav";
 import { addressUrl, SigningSheet, ToastProvider, TxLink, txUrl } from "./ui/feedback";
-import { ISO_PATHS } from "./ui";
+import { AssetChip, ISO_PATHS } from "./ui";
 
 export { TxLink, txUrl };
 
@@ -291,7 +291,7 @@ function Sidebar({ role, pathname }: { role: RoleNav; pathname: string }) {
   const items = [...role.tabs, ...(role.section?.items ?? []), ...(role.cta ? [role.cta] : [])];
   const current = activeHref(pathname, items.map((i) => i.href));
   const link = (i: { href: string; label: string; icon: string }) => (
-    <Link key={i.href} href={i.href} className="l-navi" aria-current={current === i.href ? "page" : undefined}><Icon name={i.icon} />{i.label}</Link>
+    <Link key={i.href} href={i.href} className="l-navi" aria-current={current === i.href ? "page" : undefined}>{i.icon.startsWith("asset:") ? <AssetChip ticker={i.icon.slice(6)} /> : <Icon name={i.icon} />}{i.label}</Link>
   );
   return (
     <aside className="l-side" aria-label={`${role.title} navigation`}>

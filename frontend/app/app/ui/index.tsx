@@ -166,7 +166,26 @@ export function assetMark(ticker: string): [string, "au" | "ag" | "sp" | "other"
 /** Round asset chip (Au/Ag/BK colored). */
 export function AssetChip({ ticker }: { ticker: string }) {
   const [text, kind] = assetMark(ticker);
-  return <span className={`l-achip ${kind}`} aria-hidden="true">{text}</span>;
+  const k = useId();
+  const c = kind === "au" ? ["#FFF3C4", "#F5C640", "#D9951A", "#9C620C"] : kind === "ag" ? ["#FFFFFF", "#D3DAE2", "#97A3B1", "#5F6A77"] : null;
+  if (!c) return <span className={`l-achip ${kind}`} aria-hidden="true">{kind === "sp" ? "BH" : text}</span>;
+  // A 3D ingot: light top, metal front, shaded side and a stamp.
+  return (
+    <span className={`l-achip bar ${kind}`} aria-hidden="true">
+      <svg viewBox="1 7.6 28 15.4">
+        <defs>
+          <linearGradient id={`${k}f`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c[1]} /><stop offset="1" stopColor={c[2]} /></linearGradient>
+          <linearGradient id={`${k}t`} x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor={c[1]} /><stop offset=".55" stopColor={c[0]} /></linearGradient>
+          <linearGradient id={`${k}s`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c[2]} /><stop offset="1" stopColor={c[3]} /></linearGradient>
+        </defs>
+        <path d="M3 14 L8.9 9.2 L27 9.2 L21.2 14 Z" fill={`url(#${k}t)`} stroke={`url(#${k}t)`} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M3 14 H21.2 V21.4 H3 Z" fill={`url(#${k}f)`} stroke={`url(#${k}f)`} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M21.2 14 L27 9.2 V16.4 L21.2 21.4 Z" fill={`url(#${k}s)`} stroke={`url(#${k}s)`} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M3.6 14.1 H20.6 M21.6 13.6 L26.4 9.6" stroke="#fff" strokeWidth=".9" opacity=".75" strokeLinecap="round" />
+        <rect x="6.8" y="16.2" width="10.4" height="3.4" rx="1.7" fill={c[3]} opacity=".22" />
+      </svg>
+    </span>
+  );
 }
 
 /** The big amount (44px) with a small currency prefix, or after it with `after`. */

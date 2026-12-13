@@ -185,6 +185,10 @@ a.l-mono { color: var(--porton); text-underline-offset: 2px; } /* transaction li
 .l-achip.ag { background: linear-gradient(150deg, #C3CCD6 0%, #98A3B1 55%, #77828F 100%); }
 .l-achip.sp { background: linear-gradient(150deg, #2F5BA8 0%, #1E3F7C 60%, #16305F 100%); }
 .l-achip.other { background: var(--tinte); color: var(--ink2); }
+.l-achip.sp { background: #2B2F86; font-family: Georgia, "Times New Roman", serif; font-size: 14px; letter-spacing: 0; } .l-achip.sp::after { display: none; }
+.l-achip.bar { background: var(--cal); } .l-achip.bar::after { display: none; } .l-achip.bar svg { width: 64%; height: auto; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.14)); }
+.l-sheet .l-achip.bar, .l-hero .l-achip.bar, .l-mini .l-achip.bar { background: var(--cal); } .l-stack .l-achip.sp { font-size: 11px; }
+.l-navi .l-achip { width: 28px; height: 28px; margin: 0 -2px; } .l-navi .l-achip.sp { font-size: 10px; }
 .l-avatar { background: var(--tinte); color: var(--ink2); font-size: 15px; }
 .l-stack { display: flex; } .l-stack .l-achip { width: 34px; height: 34px; margin-left: -10px; box-shadow: 0 0 0 2.5px #fff; font-size: 9px; }
 .l-stack .l-achip:first-child { margin-left: 0; }
