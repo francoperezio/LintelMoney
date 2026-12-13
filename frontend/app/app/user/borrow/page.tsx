@@ -62,7 +62,7 @@ function Body({ s, confirm, setConfirm }: { s: MarketSnapshot; confirm: boolean;
       <p className="l-label">What you lock</p>
       <CollateralBand width={400} value={value} loan={amountWhole} warnAt={Number(cfg.maxLtvBps) / 10_000} sellAt={Number(cfg.liquidationThresholdBps) / 10_000} currency={t.ticker} />
       <p className="l-p">You lock {formatShort(lock.qty, m.collateral.decimals, 4)} {m.ticker} of {m.name}. It stays yours and comes back when you repay.</p>
-      <p className="l-hint">A suggested plan: pay any time, no fixed due date on-chain.</p>
+      <p className="l-hint">A suggested plan: pay any time. The term sets the line's due date on-chain: repay in full by then, or the issuer may buy the gold back a week later.</p>
       <Tech rows={[
         ["Rate", `${percent(rate)} a year, on what you owe`], ["Plan", "Equal monthly payments (suggested)"],
         ["Loan to value", `${percent(targetBps(m))} when you borrow`], ["Watch at", percent(cfg.maxLtvBps)], ["Sell at", `${percent(cfg.liquidationThresholdBps)}, ${percent(cfg.liquidationBonusBps)} discount`],
@@ -104,7 +104,7 @@ function Confirm({ s, mIx, amt, qty, months, sched }: { s: MarketSnapshot; mIx: 
           ["First payment", sched.rows[0] ? date(sched.rows[0].due) : "—"], ["Total to repay", `${t.ticker} ${fmt(sched.total)}`],
           ["You lock", `${formatShort(qty, m.collateral.decimals, 4)} ${m.ticker}`],
         ]} />
-        <p className="l-hint">The collateral sits in a contract and only moves with your signature. Pay any time, no fixed due date on-chain.</p>
+        <p className="l-hint">The collateral sits in a contract and comes back to you when you repay. Pay any time before the due date; if the debt is still open a week after it, or the gold falls past the sell line, the issuer buys it back and you keep the rest.</p>
       </Sheet>
       <Flow title={`You got ${t.ticker} ${money(amt, t)}`} subtitle="The dollars are in your balance." next={[{ label: "See my loan", href: "/app/user/loan" }]}>
         {!opened ? (

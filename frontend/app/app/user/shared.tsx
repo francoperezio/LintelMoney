@@ -5,7 +5,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { formatShort, formatUnits, parseUnits } from "../../../lib/assets";
+import { formatShort, parseUnits } from "../../../lib/assets";
 import { addMonths, schedule } from "../../../lib/installments";
 import { scoped, type Line, type MarketColumn, type MarketSnapshot, type Token } from "../../../lib/market";
 import { maxDebt, valueOf } from "../../../lib/quote";
@@ -19,7 +19,8 @@ export const RECEIPT = (hash: string) => `/app/user/receipt/${hash}`;
 /** Money as text, two decimals at most. */
 export const money = (q: bigint, t: Token) => formatShort(q, t.decimals, 2);
 /** For drawings and the UI plan only. */
-export const num = (q: bigint, t: Token) => Number(formatUnits(q, t.decimals));
+// Never Number(formatUnits(...)): it groups thousands with commas, and Number("3,700") is NaN.
+export const num = (q: bigint, t: Token) => Number(q) / 10 ** t.decimals;
 export const fmt = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const units = (text: string, t: Token) => parseUnits(text.replace(",", "."), t.decimals) ?? 0n;
 export const date = (d: Date | number) => new Date(d).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
