@@ -13,13 +13,13 @@ Lintel is a lending platform on Cardano for people who hold tokenized assets. Wh
 
 *Interviews with real customers*
 
-- [Mercado Cripto](https://github.com/francoperezio/LintelMoney/blob/main/docs/mercado_crypto_interview.pdf) (PDF)
-- [DOB Protocol](https://github.com/francoperezio/LintelMoney/blob/main/docs/DOB_protocol_interview.pdf) (PDF)
+- [Mercado Cripto](https://github.com/francoperezio/LintelMoney/blob/main/mercado_crypto_interview.pdf) (PDF)
+- [DOB Protocol](https://github.com/francoperezio/LintelMoney/blob/main/DOB_protocol_interview.pdf) (PDF)
 
 *About the project*
 
-- [Business Model Canvas](https://github.com/francoperezio/LintelMoney/blob/main/docs/business_model_canvas.pdf) (PDF)
-- [Pitch deck](https://github.com/francoperezio/LintelMoney/blob/main/docs/pitch_deck.pdf) (PDF)
+- [Business Model Canvas](https://github.com/francoperezio/LintelMoney/blob/main/business_model_canvas.pdf) (PDF)
+- [Pitch deck](https://github.com/francoperezio/LintelMoney/blob/main/pitch_deck.pdf) (PDF)
 
 Built for the DevEx Hackathon (Input Output and AlwaysTrue), December 10 to 13, 2026, with [cardano-init](https://github.com/input-output-hk/cardano-init) and [ContractsLibrary](https://github.com/input-output-hk/contracts-library).
 
@@ -139,7 +139,7 @@ Gold's parameters are in line with the market: 70/80 sits between Aave (70/75) a
 
 We interviewed Mercado Cripto, a rental car tokenizer with 200 clients. Today it receives few loan requests because it is still small, and it can cover them with its own liquidity. But if 10% of its clients asked for a loan, that would be 20 loans at the same time, and it could no longer fund them. That is the ceiling a tokenizer hits when it wants to scale, and that is where Lintel comes in: RealFi provides the liquidity, the tokenizer only buys back on default, and its clients keep earning their token's yield.
 
-[Read the full interview](https://github.com/francoperezio/LintelMoney/blob/main/docs/mercado_crypto_interview.pdf) (PDF).
+[Read the full interview](https://github.com/francoperezio/LintelMoney/blob/main/mercado_crypto_interview.pdf) (PDF).
 
 ## Principles
 
@@ -267,7 +267,7 @@ The user screens (borrow, loan, send, pay, receive) need a wallet: Lace on prepr
 | Criterion | What Lintel does | Where to check |
 |---|---|---|
 | **Technical execution** | One Aiken validator, `market.ak`, holds the pool, the lines, the vaults and every NFT and share token of a market. Interest, shares and the buyback are integer formulas in `math.ak`, mirrored line for line by `quote.ts` and shown before signing. | [`on-chain/validators/market.ak`](on-chain/validators/market.ak), [`on-chain/lib/stocky/math.ak`](on-chain/lib/stocky/math.ak), [`off-chain/src/quote.ts`](off-chain/src/quote.ts) |
-| **Innovation and applicability** | Credit against tokenized real-world assets (CIP-113, with the issuer's KYC) where the issuer buys the collateral back at a discount instead of an open-market auction, as in Aave Horizon. Deposit and withdraw are also written in Tx3. The issuer asks its data in plain language. | [`spec/lending.md`](spec/lending.md), [`off-chain/tx3/stocky.tx3`](off-chain/tx3/stocky.tx3), [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) |
+| **Innovation and applicability** | Credit against tokenized real-world assets (CIP-113, with the issuer's KYC) where the issuer buys the collateral back at a discount instead of an open-market auction, as in Aave Horizon. Deposit and withdraw are also written in Tx3. The issuer asks its data in plain language. | [`spec/lending.md`](spec/lending.md), [`off-chain/tx3/stocky.tx3`](off-chain/tx3/stocky.tx3), [`business_model_canvas.pdf`](business_model_canvas.pdf) |
 | **Completeness** | Three live markets on preprod (lXAU, lXAG, lBRKB), a web app per role (borrower, lender, operator, issuer), and a demo wallet so anyone can try it without an extension. Every deployment transaction is below. | [lintelmoney.vercel.app](https://lintelmoney.vercel.app), [`/app/demo`](https://lintelmoney.vercel.app/app/demo), [Deployed on preprod](#deployed-on-preprod) |
 | **Protocol security** | 192 Aiken tests, 129 of them attacks that must fail. Ten attacks are also submitted as real transactions to a devnet and rejected by the node, each next to an honest control that passes. | [`spec/lending.md`](spec/lending.md#threat-model-and-assumptions), [Attacks rejected by the node](#attacks-rejected-by-the-node), [`off-chain/src/attacks.integration.test.ts`](off-chain/src/attacks.integration.test.ts) |
 | **cardano-init and ContractsLibrary** | Generated with cardano-init (first commit). Two ContractsLibrary Settings instances per market (the issuer's KYC list, the market's risk), the CIP-113 core and transfer rules, and `registerWithdrawalScript` from `@contracts-library/meshjs`. | [`off-chain/src/setup.ts`](off-chain/src/setup.ts), [`on-chain/validators/rwa.ak`](on-chain/validators/rwa.ak) |
@@ -391,14 +391,14 @@ Redeployed 2026-12-13. Everything below is derived from [`deployments/preprod.js
 
 ## Docs
 
-Everything in [`docs/`](docs/). A new document gets a row here.
+The four PDFs sit at the root of the repo; diagrams and screenshots are in [`docs/`](docs/). A new document gets a row here.
 
 | Document | What it holds |
 |---|---|
-| [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) | The pitch deck, 12 pages |
-| [`docs/business_model_canvas.pdf`](docs/business_model_canvas.pdf) | The Business Model Canvas on one page. |
-| [`docs/mercado_crypto_interview.pdf`](docs/mercado_crypto_interview.pdf) | The interview with Mercado Cripto, a rental car tokenizer with 200 users, held 2026-12-11, 4 pages |
-| [`docs/DOB_protocol_interview.pdf`](docs/DOB_protocol_interview.pdf) | The conversation with DOB Protocol, a Chilean platform that tokenizes revenue from real-world infrastructure, held 2026-12-12, 3 pages |
+| [`pitch_deck.pdf`](pitch_deck.pdf) | The pitch deck, 12 pages |
+| [`business_model_canvas.pdf`](business_model_canvas.pdf) | The Business Model Canvas on one page. |
+| [`mercado_crypto_interview.pdf`](mercado_crypto_interview.pdf) | The interview with Mercado Cripto, a rental car tokenizer with 200 users, held 2026-12-11, 4 pages |
+| [`DOB_protocol_interview.pdf`](DOB_protocol_interview.pdf) | The conversation with DOB Protocol, a Chilean platform that tokenizes revenue from real-world infrastructure, held 2026-12-12, 3 pages |
 | [`docs/transfer.puml`](docs/transfer.puml) | Source of the "A transfer, end to end" diagram |
 | [`docs/screens/`](docs/screens/) | Screenshots used in this README |
 
