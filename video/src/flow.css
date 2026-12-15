@@ -1,0 +1,47 @@
+/* The walkthrough's own layer over the app's CSS: the stage, the captions and the cursor (`v-`), and the frame-driven
+   stand-ins for the app's CSS animations, which are all switched off (a render has no clock). */
+:root { --font: Inter, system-ui, sans-serif; }
+.v-root, .v-root *, .v-root *::before, .v-root *::after { animation: none !important; transition: none !important; }
+.v-root { position: absolute; inset: 0; overflow: hidden; background: var(--cal); font-family: var(--font); color: var(--hierro); }
+.v-glow { position: absolute; width: 1500px; height: 1500px; border-radius: 50%; background: radial-gradient(closest-side, rgba(249,100,0,.26), rgba(249,100,0,0)); }
+.v-iso { position: absolute; color: #fff; opacity: .9; }
+.v-logo { position: absolute; left: 120px; top: 84px; height: 44px; }
+
+.v-cap { position: absolute; left: 120px; top: 292px; width: 800px; }
+.v-kicker { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; background: #fff; color: var(--porton-t); font-size: 22px; font-weight: 600; box-shadow: var(--shadow); }
+.v-title { font-size: 92px; line-height: 96px; font-weight: 700; letter-spacing: -.04em; margin-top: 28px; text-wrap: balance; }
+.v-title span { display: inline-block; white-space: pre; } .v-title .hl { color: var(--porton); }
+.v-note { font-size: 30px; line-height: 40px; color: var(--mut); margin-top: 28px; max-width: 640px; }
+.v-chapters { position: absolute; left: 120px; bottom: 88px; display: flex; background: #fff; border-radius: 30px; padding: 6px; box-shadow: var(--shadow); }
+.v-chapters span { width: 170px; height: 48px; display: grid; place-items: center; font-size: 19px; font-weight: 600; color: var(--mut); position: relative; }
+.v-chapters span.on { color: #fff; } .v-chapters i { position: absolute; left: 6px; top: 6px; width: 170px; height: 48px; border-radius: 24px; background: var(--hierro); }
+
+.v-cam { position: absolute; left: 1410px; top: 540px; perspective: 2600px; }
+.v-cam .l-phone { margin: -436px 0 0 -209px; transform-origin: center; }
+.v-layers { position: relative; flex: 1; min-height: 0; }
+.v-layer { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--cal); }
+.v-over { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+.v-cursor { position: absolute; z-index: 45; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(26,26,26,.3); border: 2.5px solid rgba(255,255,255,.95); box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+.v-ring { position: absolute; z-index: 44; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 3px solid var(--porton); }
+
+/* Screen entry: the blocks of a screen rise one after the other; --p runs 0 → 1 from the layer. */
+.v-layer .l-main > :not(.l-top):not(.l-pie):not(.u-stack), .v-layer .u-home > div:first-child, .v-layer .u-side > * {
+  --e: clamp(0, calc(var(--p, 1) * 5 - var(--i, 0) * .55), 1); opacity: var(--e); transform: translateY(calc((1 - var(--e)) * 18px));
+}
+.v-layer .l-main > :nth-child(3), .v-layer .u-side > :nth-child(1) { --i: 1; } .v-layer .l-main > :nth-child(4), .v-layer .u-side > :nth-child(2) { --i: 2; }
+.v-layer .l-main > :nth-child(5) { --i: 3; } .v-layer .l-main > :nth-child(6) { --i: 4; } .v-layer .l-main > :nth-child(7) { --i: 5; }
+.v-layer .l-main > :nth-child(n + 8) { --i: 6; }
+
+/* The app's animations, by the frame. */
+.v-root .l-big .n i { opacity: var(--blink, 1); }
+.v-root .l-spin { transform: rotate(var(--spin, 0deg)); }
+.v-root .l-scrim { opacity: var(--scrim, 1); } .v-root .l-signing { transform: translateY(var(--sheet, 0px)); }
+.v-root .l-success-mark { transform: scale(var(--pop, 1)); }
+
+/* Intro and outro: the brand panel. */
+.v-panel { position: absolute; inset: 0; z-index: 60; background: var(--grad); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; overflow: hidden; isolation: isolate; }
+.v-panel img { height: 150px; }
+.v-panel h1 { font-size: 64px; line-height: 72px; font-weight: 700; letter-spacing: -.035em; text-align: center; max-width: 1100px; margin: 0; }
+.v-panel h1 span { display: inline-block; white-space: pre; }
+.v-panel p { font-size: 30px; font-weight: 600; margin: 0; display: flex; gap: 16px; align-items: center; }
+.v-panel .l-pattern { opacity: .16; -webkit-mask-image: none; mask-image: none; }

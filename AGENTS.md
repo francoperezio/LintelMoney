@@ -34,7 +34,8 @@ stocky/
 ├── devnet/                     # Yaci DevKit — local throwaway chain
 ├── frontend/                   # Next.js — Lintel: the landing ("/") and one set of screens per role ("/app/<role>")
 ├── pitch/                      # Product brief and pitch
-├── docs/                       # Documents, diagrams and screenshots, indexed in the README's "Docs" section
+├── video/                      # Remotion walkthrough of the phone flow (borrow, then send), on mock values
+├── docs/                       # Diagrams and screenshots; the PDFs (deck, canvas, interviews) sit at the root. All indexed in the README's "Docs" section
 ├── blueprint/                  # CIP-57 Plutus blueprint (plutus.json lands here after on-chain build)
 ├── deployments/                # One JSON per network: what is deployed where
 ├── spec/                       # Protocol specification (plain Markdown, not executed)
@@ -101,6 +102,10 @@ Ask your data (`app/api/ask/route.ts`) sends one question plus a sanitized snaps
 The app is in English, Spanish and Portuguese (Brazil). Every string is written in English in the code and passes through `t("…", { slots })` (`lib/i18n.ts`); its Spanish lives in `lib/es/` and its Portuguese in `lib/pt/` (`core`, `user`, `ops`, `issuer` in each, with the same keys), keyed by the English text, and a string without an entry shows in English. `LangRoot` (`app/lang.tsx`, in the root layout) reads the choice from `localStorage["lintel.lang"]` and remounts the tree when it changes; `LangToggle` is the EN / ES / PT switch in the landing's top bar; the app's bar has its own language menu, which calls `pickLang` from the same file. The texts of the bar and of the judges' tour live in `app/app/bar/copy.ts` in the three languages (read with `COPY[getLang()]`), outside `t()` and `lib/es` / `lib/pt`. Constants evaluated at import time (nav labels, option lists) keep their English and go through `t(x)` at render. Files where `t` already names the stable token import it as `tr`. `lib/i18n.test.ts` fails when a literal passed to `t()` or `tr()` has no Spanish, or when a string has Spanish and no Portuguese. Dates follow the language (`dateLocale()`); numbers keep the English grouping. API routes answer in English and the screens translate the fixed reasons.
 
 Keys are read from the root `.env.local` (see `.env.example`). In user-facing copy the per-person monthly limit is an "allowance": never "card" or "family". Official docs: https://nextjs.org/docs
+
+### Video — Remotion (`video/`, TypeScript)
+
+A 29 second walkthrough of the user's phone flow: Home and assets, the four steps of Borrow with its two signatures, then Send. It is outside the stack: no chain, no wallet, and `just build` does not run it. `src/screens.tsx` rebuilds the screens of `frontend/app/app/user/` with the app's own primitives and CSS (imported from `../frontend`, `next/link` aliased to an anchor in `remotion.config.ts`) on mock values, each screen a function of the scene's frame, with its taps (a CSS selector and a frame) and its caption. `src/Flow.tsx` is the stage: the phone frame with a camera pose per scene, the cursor that lands on each tap's element, the captions and the brand panels. The app's CSS animations are off in the video and driven by the frame (`src/flow.css`). When a user screen changes, change its scene to match. From `video/`: `npm install`, `npm run studio` to preview, `npm run render` writes `out/lintel-flow.mp4` and `npm run render:short` the 25 second cut (`Short`: Home, the amount, the signatures, Send), `out/lintel-short.mp4`; both are gitignored. A cut is a list of scenes, a speed and an intro length (`CUTS` in `src/Flow.tsx`). The music is `public/music.m4a`, also gitignored: bring a track.
 
 ## Specification (`spec/`)
 

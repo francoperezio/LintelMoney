@@ -1,0 +1,21 @@
+{
+  "name": "stocky-video",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lintel walkthrough video (Remotion): the phone flow of borrowing and sending, on mock values",
+  "scripts": {
+    "studio": "remotion studio src/index.tsx",
+    "render": "remotion render src/index.tsx Flow out/lintel-flow.mp4",
+    "render:short": "remotion render src/index.tsx Short out/lintel-short.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.0.0"
+  }
+}
