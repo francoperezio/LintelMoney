@@ -181,7 +181,7 @@ export default function Judges() {
             <p className="l-p">{t("Lenders earn the interest the lines pay. Lintel keeps 10% of it and 1% of every buyback, both read from the market's Settings on chain.")}</p>
             <MoneyViz />
           </div>
-          <p className="l-hint">{t("Unit economics are in")} <a className="lj-a" href={`${REPO}/blob/main/docs/business_model_canvas.pdf`} target="_blank" rel="noreferrer">docs/business_model_canvas.pdf</a>.</p>
+          <p className="l-hint">{t("Unit economics are in")} <a className="lj-a" href={`${REPO}/blob/main/business_model_canvas.pdf`} target="_blank" rel="noreferrer">business_model_canvas.pdf</a>.</p>
         </Sheet>
       </div>
     </>
