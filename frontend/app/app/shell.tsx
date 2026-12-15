@@ -120,9 +120,10 @@ export function Dots() {
  */
 export async function waitFor(hash: string, address?: string | null) {
   const s = await stockyFor(null);
-  for (let i = 0; i < 60; i++) {
-    await new Promise((r) => setTimeout(r, 5000));
-    if (address && i < 12) {
+  const start = Date.now();
+  while (Date.now() - start < 300_000) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (address && Date.now() - start < 60_000) {
       if ((await s.provider.fetchAddressUTxOs(address).catch(() => [])).some((u) => u.input.txHash === hash)) return;
     } else if ((await s.provider.fetchUTxOs(hash).catch(() => [])).length) return;
   }

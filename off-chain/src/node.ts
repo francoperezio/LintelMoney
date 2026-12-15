@@ -158,7 +158,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function waitTx(provider: ChainProvider, hash: string, address?: string, timeoutMs = 600_000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
-    await sleep(provider instanceof YaciProvider ? 1000 : 5000);
+    await sleep(1000);
     try {
       const outs = address ? (await provider.fetchAddressUTxOs(address)).filter((u) => u.input.txHash === hash) : await provider.fetchUTxOs(hash);
       if (outs.length) return;
