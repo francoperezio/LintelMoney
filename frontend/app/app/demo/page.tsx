@@ -8,8 +8,8 @@ import { useWallet } from "../../../lib/wallet";
 import { useApp } from "../shell";
 import { Sheet, StatusChip, Top, TxLink } from "../ui";
 
-// Try it without a wallet: a throwaway preprod wallet in this browser, funded by the operator (ada), enabled
-// and given lXAU by the issuer, then it mints its own test USDrf. Every later screen signs with it, in the page.
+// Try it without a wallet: a throwaway preprod wallet in this browser. One prepared in advance is ready at once; with
+// none left, a fresh one runs the steps below: ada from the operator, KYC and lXAU from the issuer, its own test USDrf. Every later screen signs with it, in the page.
 
 type Step = { label: string; hint?: string; state: "todo" | "busy" | "done" | "error"; hash?: string; note?: string };
 // English here; labels, hints and error notes go through t() at render.
@@ -62,17 +62,19 @@ export default function Demo() {
     }
   }
 
-  const ready = steps.every((s) => s.state === "done");
+  // USDrf comes last in both paths, so a wallet that holds it is set up.
+  const stocked = wallet.holdings.some((h) => h.name === "USDrf");
+  const ready = stocked || steps.every((s) => s.state === "done");
   return (
     <>
       <Top eyebrow="Preprod" title={t("Try Lintel without a wallet")} />
       <Sheet title={t("A demo wallet in this browser")}>
-        <p className="l-p">{t("Lintel makes a throwaway wallet on the Cardano test network and keeps its words in this browser only. It holds test funds with no value. Every screen then signs with it, with no extension to install. Exit it from the wallet menu.")}</p>
+        <p className="l-p">{t("Lintel gives you a throwaway wallet on the Cardano test network, kept in this browser. It holds test funds with no value: never send real funds to it. Every screen then signs with it, with no extension to install. Exit it from the wallet menu.")}</p>
         {!demo ? (
-          <button type="button" className="l-btn" disabled={wallet.status === "connecting"} onClick={() => void wallet.startDemo()}>{t("Create a demo wallet")}</button>
+          <button type="button" className="l-btn" disabled={wallet.status === "connecting"} onClick={() => void wallet.startDemo()}>{wallet.status === "connecting" ? t("Setting up…") : t("Create a demo wallet")}</button>
         ) : (
           <>
-            <ol className="l-steps">
+            {stocked && !running && steps.every((s) => s.state === "todo") ? <p className="l-p">{t("Your wallet holds test ada, gold, silver, Berkshire shares and USDrf, and the issuer already enabled it.")}</p> : <ol className="l-steps">
               {steps.map((s) => (
                 <li key={s.label}>
                   <div className="l-between">
@@ -84,7 +86,7 @@ export default function Demo() {
                   {s.note && <p className="l-err" role="alert">{t(s.note)}</p>}
                 </li>
               ))}
-            </ol>
+            </ol>}
             {ready ? (
               <p className="l-p">{t("Ready.")} <Link href="/app/user/borrow">{t("Borrow against your lXAU")}</Link> {t("or")} <Link href="/app/provider/deposit">{t("lend USDrf")}</Link>.</p>
             ) : (

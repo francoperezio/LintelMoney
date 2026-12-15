@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { assetParam, type Credential, DAY_MS, type IssuerKyc, type LineCard, type MarketSettings, marketsOf, type OutRef, parseRef, qtyOf, type Deployment, Stocky, walletKey } from "./index.js";
 import { actors, type Actors, loadEnv, marketDeployment, readDeployment, run, runParts, stockyFor, topupOnDevnet, writeDeployment } from "./node.js";
 import { registerWithdrawalScript } from "@contracts-library/meshjs";
+import { fillDemoPool } from "./demo-pool.js";
 import * as setup from "./setup.js";
 
 const DEC = 6;
@@ -250,6 +251,14 @@ async function main() {
     case "faucet-usdrf": {
       const s = op();
       await run(s, "faucet-usdrf", s.mintUsdrf(units(args[0] ?? "1000000"), args[1]), need());
+      return;
+    }
+    case "demo-pool": {
+      // demo-pool <total>: wallets 0 to total - 1 ready for visitors (see demo-pool.ts). Run it again with a larger total to add more.
+      if (network === "mainnet") throw new Error("Demo wallets are for testnets");
+      const total = Number(arg(0, "total"));
+      if (!Number.isInteger(total) || total < 1 || total > 100) throw new Error("total must be 1 to 100");
+      await fillDemoPool(op(), iss(), { operator: a.operator, issuer: a.issuer! }, a.provider, loaded.env.issuerMnemonic!, total);
       return;
     }
     case "issuer-allow": {

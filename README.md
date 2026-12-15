@@ -228,6 +228,7 @@ Then `just build && just frontend`: the app now runs on your deployment, the dem
 |---|---|
 | What is deployed, lines and balances | `j status` · `j markets` · `j assets` |
 | Republish a price (the app also does it when a feed is over an hour old) | `MARKET=<ticker> j oracle-publish [usd]` |
+| Demo wallets ready in advance, so `/app/demo` waits for no transaction (run again with a larger total to add more) | `j demo-pool 20` |
 | Give a wallet tokens from the CLI | `j issuer-allow <key hash>` · `j issuer-apply` · `j asset-mint <ticker> <key hash> <qty>` |
 | Change a market's rate or risk | `j market-propose <field> <value>` · `j market-apply` · `j sync` |
 | Every recipe | `just -f off-chain/Justfile --list` |

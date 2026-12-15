@@ -180,7 +180,8 @@ export const issuer: Record<string, string> = {
   // demo/page.tsx
   "Try Lintel without a wallet": "Teste a Lintel sem carteira",
   "A demo wallet in this browser": "Uma carteira de demo neste navegador",
-  "Lintel makes a throwaway wallet on the Cardano test network and keeps its words in this browser only. It holds test funds with no value. Every screen then signs with it, with no extension to install. Exit it from the wallet menu.": "A Lintel cria uma carteira descartável na rede de testes da Cardano e guarda suas palavras só neste navegador. Ela tem fundos de teste sem valor. Depois cada tela assina com ela, sem instalar nenhuma extensão. Saia dela pelo menu da carteira.",
+  "Lintel gives you a throwaway wallet on the Cardano test network, kept in this browser. It holds test funds with no value: never send real funds to it. Every screen then signs with it, with no extension to install. Exit it from the wallet menu.": "A Lintel te dá uma carteira descartável na rede de testes da Cardano, guardada neste navegador. Ela tem fundos de teste sem valor: nunca envie fundos reais para ela. Depois cada tela assina com ela, sem instalar nenhuma extensão. Saia dela pelo menu da carteira.",
+  "Your wallet holds test ada, gold, silver, Berkshire shares and USDrf, and the issuer already enabled it.": "Sua carteira tem ada, ouro, prata, ações da Berkshire e USDrf de teste, e o emissor já a habilitou.",
   "Create a demo wallet": "Criar uma carteira de demo",
   "Receive 30 test ada": "Receber 30 ada de teste",
   "Sent by Lintel, to pay the network fees.": "Enviados pela Lintel, para pagar as taxas da rede.",

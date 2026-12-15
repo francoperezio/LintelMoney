@@ -432,7 +432,7 @@ function Account({ role }: { role?: RoleNav }) {
           <span className="l-mono">{short(address, 12, 6)}</span>
           <span className="l-me-copy">{copied ? <><Icon name="check" size={16} />{t("Copied")}</> : <Icon name="copy" size={16} />}</span>
         </button>
-        {wallet.kind === "demo" && <p className="l-hint l-me-note">{t("A demo wallet: its words live in this browser only and it holds test funds with no value.")}</p>}
+        {wallet.kind === "demo" && <p className="l-hint l-me-note">{t("A demo wallet: it lives in this browser and holds test funds with no value. Never send real funds to it.")}</p>}
         <a className="l-me-item" href={addressUrl(address)} target="_blank" rel="noreferrer"><Icon name="external" size={18} />{t("View on explorer")}</a>
         <button type="button" className="l-me-item out" onClick={() => { menu.current?.removeAttribute("open"); wallet.disconnect(); }}><Icon name="logout" size={18} />{wallet.kind === "demo" ? t("Exit demo (forgets this wallet)") : t("Disconnect")}</button>
       </div>

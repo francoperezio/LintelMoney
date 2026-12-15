@@ -141,7 +141,7 @@ export const core: Record<string, string> = {
   "Address copied": "Endereço copiado",
   "Copy address": "Copiar endereço",
   "Copied": "Copiado",
-  "A demo wallet: its words live in this browser only and it holds test funds with no value.": "Uma carteira demo: suas palavras vivem só neste navegador e ela tem fundos de teste sem valor.",
+  "A demo wallet: it lives in this browser and holds test funds with no value. Never send real funds to it.": "Uma carteira demo: ela vive neste navegador e tem fundos de teste sem valor. Nunca envie fundos reais para ela.",
   "View on explorer": "Ver no explorador",
   "Exit demo (forgets this wallet)": "Sair da demo (esquece esta carteira)",
   "Disconnect": "Desconectar",

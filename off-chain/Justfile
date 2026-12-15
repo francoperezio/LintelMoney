@@ -48,6 +48,9 @@ asset-create ticker decimals="6": _install
     npx tsx src/cli.ts asset-create {{ticker}} {{decimals}}
 assets: _install
     npx tsx src/cli.ts assets
+# Demo wallets made ready in advance, 0 to total - 1: KYC, 100 of each asset, USDrf and ada. Run again with a larger total to add more.
+demo-pool total: _install
+    npx tsx src/cli.ts demo-pool {{total}}
 asset-mint ticker owner qty: _install
     npx tsx src/cli.ts asset-mint {{ticker}} {{owner}} {{qty}}
 asset-transfer ticker credential qty: _install

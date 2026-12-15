@@ -10,7 +10,7 @@ import type { Wallet } from "./market";
 
 const WALLET = "lace";
 const STORAGE_KEY = "stocky.wallet";
-/** The demo wallet's words: a throwaway preprod wallet that lives in this browser only. */
+/** The demo wallet's words: a throwaway preprod wallet, kept in this browser. */
 const DEMO_KEY = "stocky.demo";
 
 type Status = "idle" | "connecting" | "connected" | "error";
@@ -28,7 +28,7 @@ type WalletContext = {
   /** Lace, or the demo wallet that signs in this page. */
   kind: "lace" | "demo" | null;
   connect: () => Promise<void>;
-  /** A fresh demo wallet (preprod), kept in this browser; /app/demo funds it. */
+  /** A demo wallet (preprod), kept in this browser: one prepared in advance, else a fresh one that /app/demo funds. */
   startDemo: () => Promise<void>;
   disconnect: () => void;
   refresh: () => Promise<void>;
@@ -110,8 +110,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const startDemo = useCallback(async () => {
-    const { MeshWallet } = await import("@meshsdk/core");
-    const words = MeshWallet.brew() as string[];
+    setStatus("connecting");
+    const ready = await fetch("/api/demo/claim", { method: "POST" }).then((r) => r.json()).then((j: { words?: string[] | null }) => j.words).catch(() => null);
+    const words = ready ?? ((await import("@meshsdk/core")).MeshWallet.brew() as string[]);
     localStorage.setItem(DEMO_KEY, JSON.stringify(words));
     localStorage.removeItem(STORAGE_KEY);
     await openDemo(words);

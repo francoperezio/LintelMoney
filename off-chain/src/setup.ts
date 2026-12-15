@@ -44,6 +44,7 @@ import {
   type Stocky,
   unitData,
   walletKey,
+  type Credential,
 } from "./lending.js";
 import { RAY } from "./quote.js";
 
@@ -118,10 +119,11 @@ export const coreReserved = (cfg: CoreConfig) => notSeed([cfg.protocolParamsRef,
  * ContractsLibrary `proposeParts`, except the output tops up its lovelace: a
  * pending value makes the datum larger than the launch's minimum covered.
  */
-function propose(p: { script: PlutusScript; settingsUtxo: UTxO; datum: SettingsDatum; newValue: Data; validFrom: number; key: string; applyDelay: number }) {
+function propose(p: { script: PlutusScript; settingsUtxo: UTxO; datum: SettingsDatum; newValue: Data; validFrom: number; key: string; applyDelay: number; minLovelace?: bigint }) {
   const t = proposalTiming({ validFrom: p.validFrom, applyDelay: p.applyDelay, ttlMs: 240_000 });
   const value = Object.fromEntries(p.settingsUtxo.output.amount.map((a) => [a.unit, BigInt(a.quantity)]));
-  if ((value.lovelace ?? 0n) < 5_000_000n) value.lovelace = 5_000_000n;
+  const floor = p.minLovelace ?? 5_000_000n;
+  if ((value.lovelace ?? 0n) < floor) value.lovelace = floor;
   return [
     ...authorizationParts({ kind: "key", hash: p.key }, undefined),
     spend.plutus({ utxo: p.settingsUtxo, script: p.script, redeemer: { data: ((tx: Ctx) => proposeRedeemer(tx.output("settings"))) as never } }),
@@ -142,7 +144,9 @@ export async function launchIssuerParts(s: Stocky, kyc: IssuerKyc): Promise<Part
 export async function proposeKycParts(s: Stocky, next: IssuerKyc, now = Date.now()): Promise<PartsInput> {
   const cur = await s.readIssuer();
   const { settings, key } = s.issuer;
-  return propose({ script: settings.script, settingsUtxo: cur.utxo, datum: { current: kycToData(cur.current), next: null, nextApply: null },
+  // A holder is 34 bytes of datum (about 0.15 ada), and a pending list sits next to the current one.
+  const minLovelace = 5_000_000n + 150_000n * BigInt(cur.current.holders.length + next.holders.length);
+  return propose({ minLovelace, script: settings.script, settingsUtxo: cur.utxo, datum: { current: kycToData(cur.current), next: null, nextApply: null },
     newValue: kycToData(next), validFrom: s.bounds(now).lower, key, applyDelay: s.w.dep.issuer!.settings.applyDelay }) as never;
 }
 export async function applyKycParts(s: Stocky, now = Date.now()): Promise<PartsInput> {
@@ -234,18 +238,18 @@ export async function insertNodeParts(s: Stocky, asset: IssuedAsset = s.issuer.c
   ] as never;
 }
 
-/** Mints `asset` (default the collateral) to `owner`'s PLB address. Issuer signs. */
-export async function mintCollateralParts(s: Stocky, owner: { kind: "key" | "script"; hash: string }, qty: bigint, asset: IssuedAsset = s.issuer.collateral): Promise<PartsInput> {
-  const i = { ...s.issuer, ...asset };
+/** Mints `qty` of `asset` (default the collateral) to the PLB address of each `owner`, in one transaction. Issuer signs. */
+export async function mintCollateralParts(s: Stocky, owner: Credential | Credential[], qty: bigint, asset: IssuedAsset = s.issuer.collateral): Promise<PartsInput> {
+  const i = { ...s.issuer, ...asset }, owners = [owner].flat();
   const { params } = await s.coreRefs();
   const node = (await s.registryNodes()).find((n) => n.key === i.policy);
   if (!node) throw new Error(`Register ${asset.ticker} first`);
   return [
     guard.pubKey({ keyHash: i.key }),
-    mint.plutus({ script: i.issuanceMint, redeemer: { data: ((tx: Ctx) => issuanceMintRedeemer(tx.referenceInput(params))) as never }, assets: { [i.name]: qty } }),
+    mint.plutus({ script: i.issuanceMint, redeemer: { data: ((tx: Ctx) => issuanceMintRedeemer(tx.referenceInput(params))) as never }, assets: { [i.name]: qty * BigInt(owners.length) } }),
     withdrawal.plutus({ script: i.issuance, redeemer: { data: unitData }, amount: 0n }),
     withdrawal.plutus({ script: s.w.core.issuanceLogic, redeemer: { data: ((tx: Ctx) => issuanceLogicRedeemer([{ policy: i.policy, index: tx.referenceInput(node.utxo), proof: "ref" }])) as never }, amount: 0n }),
-    output({ address: s.w.plbAddress(owner), value: { ...ADA2, [i.unit]: qty } }),
+    ...owners.map((o) => output({ address: s.w.plbAddress(o), value: { ...ADA2, [i.unit]: qty } })),
     referenceInput({ utxo: params }), referenceInput({ utxo: node.utxo }),
   ] as never;
 }
